@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/auth";
 import { writeAudit } from "@/lib/admin/audit";
 import { createServerClient } from "@/lib/supabase/server";
-import { maskName, normalizePhoneFull } from "@/lib/tracking/mask";
+import { formString } from "@/lib/admin/validation";
 
 export interface QuoteAdminActionState {
   ok?: boolean;
@@ -76,169 +76,91 @@ export async function updateQuoteAction(
 const NegotiateItemSchema = z.object({
   quote_id: z.string().uuid(),
   item_id: z.string().uuid(),
-  negotiated_unit_price: z.coerce.number().finite().min(0).max(10_000_000),
+  negotiated_unit_price: z.string().trim().regex(/^\d+(?:\.\d{1,2})?$/)
+    .transform(Number).pipe(z.number().min(0).max(10_000_000)),
+  price_basis: z.enum(["GST_INCLUSIVE", "GST_EXCLUSIVE"]).nullable(),
 });
+
+function quoteWriteError(error: { code?: string; message: string } | null, fallback: string) {
+  if (error?.code === "P0001") return error.message;
+  if (error?.code === "P0002") return "Quotation not found.";
+  if (error?.code === "22003") return "The amount is too large for this quotation.";
+  return fallback;
+}
 
 export async function negotiateQuoteItemAction(
   _prev: QuoteAdminActionState,
-  formData: FormData
+  formData: FormData,
 ): Promise<QuoteAdminActionState> {
   const session = await requireAdmin();
-  const db = createServerClient();
-
   const parsed = NegotiateItemSchema.safeParse({
     quote_id: formData.get("quote_id"),
     item_id: formData.get("item_id"),
     negotiated_unit_price: formData.get("negotiated_unit_price"),
+    price_basis: formData.get("price_basis"),
   });
-
-  if (!parsed.success) {
-    return { ok: false, error: "Invalid negotiated unit price." };
-  }
+  if (!parsed.success) return { ok: false, error: "Enter a negotiated price with up to two decimal places." };
 
   const d = parsed.data;
-  const { data: item } = await db
-    .from("quote_items")
-    .select("quantity")
-    .eq("id", d.item_id)
-    .single();
-
-  if (!item) {
-    return { ok: false, error: "Quote item not found." };
+  try {
+    const db = createServerClient();
+    const { error } = await db.rpc("admin_negotiate_quotation_item", {
+      p_quote_id: d.quote_id,
+      p_item_id: d.item_id,
+      p_unit_price: d.negotiated_unit_price,
+      p_price_basis: d.price_basis,
+      p_actor: session.email,
+    });
+    if (error) return { ok: false, error: quoteWriteError(error, "Failed to save the negotiated price.") };
+    revalidatePath(`/admin/quotes/${d.quote_id}`);
+    revalidatePath("/admin/leads");
+    revalidatePath("/admin/audit");
+    return { ok: true, message: "Negotiated price saved." };
+  } catch {
+    return { ok: false, error: "Failed to save the negotiated price." };
   }
-
-  const lineTotal =
-    Math.round(d.negotiated_unit_price * Number(item.quantity) * 100) / 100;
-
-  await db
-    .from("quote_items")
-    .update({
-      negotiated_unit_price: d.negotiated_unit_price,
-      line_total: lineTotal,
-      requires_quote: false,
-    })
-    .eq("id", d.item_id);
-
-  // Recompute quote subtotal
-  const { data: allItems } = await db
-    .from("quote_items")
-    .select("line_total")
-    .eq("quote_id", d.quote_id);
-
-  const subtotal = (allItems ?? []).reduce(
-    (sum, r) => sum + Number(r.line_total ?? 0),
-    0
-  );
-
-  await db
-    .from("quotes")
-    .update({
-      subtotal: Math.round(subtotal * 100) / 100,
-      total_amount: Math.round(subtotal * 100) / 100,
-      status: "NEGOTIATION",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", d.quote_id);
-
-  await writeAudit(db, session.email, {
-    action: "NEGOTIATE_QUOTE_ITEM",
-    target_table: "quote_items",
-    target_id: d.item_id,
-    summary: `Set negotiated unit price ₹${d.negotiated_unit_price} on quote ${d.quote_id}`,
-  });
-
-  revalidatePath(`/admin/quotes/${d.quote_id}`);
-  revalidatePath("/admin/leads");
-  return { ok: true, message: "Negotiated price saved." };
 }
 
 export async function convertQuoteToOrderAction(
   _prev: QuoteAdminActionState,
-  formData: FormData
+  formData: FormData,
 ): Promise<QuoteAdminActionState> {
   const session = await requireAdmin();
-  const db = createServerClient();
-
-  const quoteId = String(formData.get("quote_id") ?? "");
+  const quoteId = formString(formData.get("quote_id"));
   if (!z.string().uuid().safeParse(quoteId).success) {
     return { ok: false, error: "Invalid quote ID." };
   }
 
-  const [{ data: quote }, { data: items }] = await Promise.all([
-    db.from("quotes").select("*").eq("id", quoteId).maybeSingle(),
-    db.from("quote_items").select("*").eq("quote_id", quoteId),
-  ]);
-
-  if (!quote) {
-    return { ok: false, error: "Quote not found." };
-  }
-  if (quote.converted_order_id) {
-    redirect(`/admin/orders/${quote.converted_order_id}`);
+  const name = formString(formData.get("customer_name")).trim();
+  const phone = formString(formData.get("customer_phone")).trim();
+  if (name.length > 160 || phone.length > 32) {
+    return { ok: false, error: "Check the customer name and mobile number." };
   }
 
-  const rawPhone = normalizePhoneFull(quote.phone || "9999999999");
-  const phone =
-    rawPhone.length === 12 && rawPhone.startsWith("91")
-      ? rawPhone.slice(2)
-      : rawPhone.slice(-10).padStart(10, "9");
-  const customerName = (quote.customer_name || "Customer").trim();
-  const totalAmount = Math.max(0, Number(quote.total_amount ?? 0));
-
-  const configuredItems = (items ?? []).map((item) => ({
-    sku: item.sku,
-    name: item.product_name,
-    quantity: item.quantity,
-    unit_price: item.negotiated_unit_price ?? item.unit_price ?? 0,
-    config: item.public_snapshot_json ?? {},
-  }));
-
-  const { data: order, error: orderErr } = await db
-    .from("orders")
-    .insert({
-      customer_name_full: customerName,
-      customer_name_masked: maskName(customerName),
-      customer_phone_full: phone,
-      phone_last_4: phone.slice(-4),
-      configured_items_json: configuredItems,
-      total_amount: totalAmount,
-      advance_paid: 0,
-      balance_due: totalAmount,
-      current_stage: "CONFIRMED",
-      warranty_years: 3,
-      notes_internal: `Converted from quotation ${quote.reference}`,
-      quote_id: quote.id,
-    })
-    .select("id")
-    .single();
-
-  if (orderErr || !order) {
-    return { ok: false, error: "Failed to create order from quotation." };
+  let orderId: string;
+  try {
+    const db = createServerClient();
+    const { data, error } = await db.rpc("admin_convert_quotation_to_order", {
+      p_quote_id: quoteId,
+      p_customer_name: name || null,
+      p_customer_phone: phone || null,
+      p_actor: session.email,
+    });
+    if (error || typeof data !== "string") {
+      if (error && !["P0001", "P0002", "22003"].includes(error.code)) {
+        console.error("Quotation conversion failed", { quoteId, code: error.code });
+      }
+      return { ok: false, error: quoteWriteError(error, "Failed to create order from quotation. Please try again.") };
+    }
+    orderId = data;
+  } catch {
+    return { ok: false, error: "Unable to confirm the conversion. Try again to open or create the order." };
   }
-
-  await db.from("order_stage_events").insert({
-    order_id: order.id,
-    stage: "CONFIRMED",
-    note: `Order created from quotation ${quote.reference}`,
-  });
-
-  await db
-    .from("quotes")
-    .update({
-      status: "CONFIRMED",
-      converted_order_id: order.id,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", quote.id);
-
-  await writeAudit(db, session.email, {
-    action: "CONVERT_QUOTE_TO_ORDER",
-    target_table: "orders",
-    target_id: order.id,
-    summary: `Converted quotation ${quote.reference} to order ${order.id}`,
-  });
 
   revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/admin/leads");
-  revalidatePath(`/admin/quotes/${quote.id}`);
-  redirect(`/admin/orders/${order.id}`);
+  revalidatePath("/admin/audit");
+  revalidatePath(`/admin/quotes/${quoteId}`);
+  redirect(`/admin/orders/${orderId}`);
 }

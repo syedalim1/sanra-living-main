@@ -8,6 +8,8 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { signOrderPhotoRecords } from "@/lib/tracking/storage";
 import { STAGE_LABELS, type Stage } from "@/lib/tracking/types";
+import type { QuotedOrderPricing } from "@/lib/admin/quote-pricing";
+import { formatINRExact } from "@/lib/format";
 import { getNextStage } from "@/lib/admin/orderValidation";
 import type {
   AdminOrder,
@@ -113,6 +115,7 @@ export default async function AdminOrderDetailPage({
   }));
 
   const nextStage = getNextStage(order.current_stage);
+  const quotePricing = row.quote_pricing_snapshot as QuotedOrderPricing | null;
 
   return (
     <div className="space-y-6 pb-12">
@@ -169,6 +172,20 @@ export default async function AdminOrderDetailPage({
         nextStage={nextStage}
         events={events}
       />
+
+      {quotePricing && (
+        <section className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 text-sm">
+          <h2 className="font-semibold text-neutral-950">Original quotation pricing</h2>
+          {row.quote_id ? (
+            <Link href={`/admin/quotes/${row.quote_id}`} className="inline-block underline underline-offset-4">{quotePricing.reference}</Link>
+          ) : <p>{quotePricing.reference}</p>}
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div><dt className="text-neutral-600">Subtotal before GST</dt><dd>{formatINRExact(quotePricing.subtotal)}</dd></div>
+            <div><dt className="text-neutral-600">GST</dt><dd>{formatINRExact(quotePricing.gst_amount)}</dd></div>
+            <div><dt className="text-neutral-600">Total including GST</dt><dd>{formatINRExact(quotePricing.total_amount)}</dd></div>
+          </dl>
+        </section>
+      )}
 
       <OrderAdvanceForm
         orderId={order.id}

@@ -6,7 +6,7 @@ import { IndianRupee, Loader2 } from "lucide-react";
 import AdminToast, { type ToastKind } from "@/components/admin/Toast";
 import { markAdvanceReceivedAction } from "@/app/admin/(dashboard)/orders/actions";
 import type { OrderActionResult } from "@/lib/admin/order-types";
-import { formatINR } from "@/lib/format";
+import { formatINRExact } from "@/lib/format";
 
 const initial: OrderActionResult = {};
 
@@ -59,7 +59,7 @@ export default function OrderAdvanceForm({
               Total
             </p>
             <p className="text-sm font-black text-neutral-900">
-              ₹{formatINR(total)}
+              {formatINRExact(total)}
             </p>
           </div>
           <div className="p-3 rounded-lg bg-neutral-50 border border-neutral-200">
@@ -67,7 +67,7 @@ export default function OrderAdvanceForm({
               Advance
             </p>
             <p className="text-sm font-black text-neutral-900">
-              ₹{formatINR(advance)}
+              {formatINRExact(advance)}
             </p>
           </div>
           <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
@@ -75,7 +75,7 @@ export default function OrderAdvanceForm({
               Balance
             </p>
             <p className="text-sm font-black text-emerald-900">
-              ₹{formatINR(balance)}
+              {formatINRExact(balance)}
             </p>
           </div>
         </div>

@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import Link from "next/link";
+import type { QuotePricingSummary } from "@/lib/admin/quote-pricing";
+import { formatINRExact } from "@/lib/format";
 import { FileDown, ArrowRight, Loader2, Save } from "lucide-react";
 import {
   convertQuoteToOrderAction,
@@ -15,6 +17,7 @@ const initialState: QuoteAdminActionState = {};
 export default function QuoteDetailClient({
   quote,
   items,
+  totals,
 }: {
   quote: {
     id: string;
@@ -28,8 +31,7 @@ export default function QuoteDetailClient({
     lead_source: string;
     status: string;
     price_basis: string | null;
-    subtotal: number;
-    total_amount: number;
+    gst_rate: number | null;
     valid_until: string;
     notes_internal: string | null;
     converted_order_id: string | null;
@@ -44,8 +46,11 @@ export default function QuoteDetailClient({
     unit_price: number | null;
     negotiated_unit_price: number | null;
     line_total: number | null;
+    price_basis: string | null;
+    gst_rate: number | null;
     requires_quote: boolean;
   }>;
+  totals: QuotePricingSummary;
 }) {
   const [updateState, updateAction, updating] = useActionState(
     updateQuoteAction,
@@ -71,7 +76,7 @@ export default function QuoteDetailClient({
             {quote.reference}
           </h1>
           <p className="text-xs text-neutral-600 mt-1">
-            Customer: {quote.customer_name || "Anonymous"} · {quote.phone || "No phone"}
+            {quote.customer_name || "Name missing"} · {quote.phone || "Mobile number missing"}
             {quote.city ? ` · ${quote.city}` : ""}
           </p>
           {quote.delivery_notes && (
@@ -90,30 +95,50 @@ export default function QuoteDetailClient({
             Download PDF
           </a>
 
-          {quote.converted_order_id ? (
+          {quote.converted_order_id && (
             <Link
               href={`/admin/orders/${quote.converted_order_id}`}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold"
             >
               View Order <ArrowRight className="w-3.5 h-3.5" />
             </Link>
-          ) : (
-            <form action={convAction}>
-              <input type="hidden" name="quote_id" value={quote.id} />
-              <button
-                type="submit"
-                disabled={converting}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 disabled:opacity-50"
-              >
-                {converting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Convert to Order
-              </button>
-            </form>
           )}
         </div>
       </div>
 
-      {convState.error && <p className="text-xs text-red-600">{convState.error}</p>}
+      {!quote.converted_order_id && (
+        <form
+          action={convAction}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            startTransition(() => convAction(data));
+          }}
+          className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5"
+        >
+          <input type="hidden" name="quote_id" value={quote.id} />
+          <h2 className="text-sm font-bold text-neutral-950">Convert to Order</h2>
+          <p className="text-sm text-neutral-600">Use the customer’s actual contact details. They’ll use the last four digits of this number to track the order.</p>
+          <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
+            <label className="text-sm font-medium">
+              Customer name
+              <input name="customer_name" autoComplete="name" required minLength={2} maxLength={160}
+                defaultValue={quote.customer_name ?? ""} className="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2" />
+            </label>
+            <label className="text-sm font-medium">
+              Customer mobile number
+              <input name="customer_phone" type="tel" autoComplete="tel" required maxLength={32}
+                defaultValue={quote.phone ?? ""} className="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2" />
+            </label>
+            <button type="submit" disabled={converting}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              {converting && <Loader2 className="size-4 animate-spin" />}
+              {converting ? "Converting…" : "Convert to Order"}
+            </button>
+          </div>
+          {convState.error && <p role="alert" className="text-sm text-red-700">{convState.error}</p>}
+        </form>
+      )}
 
       {/* Line Items & Authorized Selling-Price Negotiation */}
       <div className="bg-white rounded-xl border border-neutral-200 p-5 space-y-4">
@@ -148,6 +173,8 @@ export default function QuoteDetailClient({
                 ]
                   .filter(Boolean)
                   .join(" · ");
+                const hasTaxBasis = item.price_basis === "GST_INCLUSIVE" || item.price_basis === "GST_EXCLUSIVE";
+                const gstRate = item.gst_rate ?? quote.gst_rate ?? 18;
                 return (
                   <tr key={item.id} className="border-b border-neutral-100">
                     <td className="py-2.5 pr-3 font-bold">
@@ -156,33 +183,40 @@ export default function QuoteDetailClient({
                     <td className="py-2.5 pr-3 text-neutral-600">{configText}</td>
                     <td className="py-2.5 pr-3 font-bold">{item.quantity}</td>
                     <td className="py-2.5 pr-3">
-                      {item.unit_price != null ? `₹${item.unit_price}` : "Quote"}
+                      {item.unit_price != null ? formatINRExact(item.unit_price) : "Quote"}
                     </td>
                     <td className="py-2.5 pr-3">
-                      <form action={negAction} className="flex items-center gap-1.5">
-                        <input type="hidden" name="quote_id" value={quote.id} />
-                        <input type="hidden" name="item_id" value={item.id} />
-                        <input
-                          name="negotiated_unit_price"
-                          type="number"
-                          step="0.01"
-                          defaultValue={
-                            item.negotiated_unit_price ?? item.unit_price ?? ""
-                          }
-                          className="w-24 px-2 py-1 rounded border border-neutral-300 text-xs"
-                        />
-                        <button
-                          type="submit"
-                          disabled={negotiating}
-                          className="p-1.5 rounded bg-[#111111] text-white"
-                          aria-label="Save negotiated price"
-                        >
-                          <Save className="w-3 h-3" />
-                        </button>
-                      </form>
+                      {quote.converted_order_id ? (
+                        item.negotiated_unit_price != null ? formatINRExact(item.negotiated_unit_price) : "—"
+                      ) : (
+                        <form action={negAction} className="space-y-1">
+                          <input type="hidden" name="quote_id" value={quote.id} />
+                          <input type="hidden" name="item_id" value={item.id} />
+                          <div className="flex items-center gap-1.5">
+                            <input name="negotiated_unit_price" type="number" min="0" max="10000000" step="0.01" required
+                              aria-label={`Negotiated unit price for ${item.product_name}`}
+                              defaultValue={item.negotiated_unit_price ?? item.unit_price ?? ""}
+                              className="w-28 rounded border border-neutral-300 px-2 py-1 text-sm" />
+                            <button type="submit" disabled={negotiating} className="rounded bg-neutral-900 p-1.5 text-white disabled:opacity-50"
+                              aria-label={`Save negotiated price for ${item.product_name}`}>
+                              <Save className="size-4" />
+                            </button>
+                          </div>
+                          {hasTaxBasis ? (
+                            <p className="text-neutral-600">{item.price_basis === "GST_INCLUSIVE" ? "Incl." : "Excl."} {gstRate}% GST</p>
+                          ) : (
+                            <select name="price_basis" aria-label={`GST treatment for ${item.product_name}`}
+                              defaultValue={quote.price_basis === "GST_INCLUSIVE" ? "GST_INCLUSIVE" : "GST_EXCLUSIVE"}
+                              className="rounded border border-neutral-300 px-1 py-1 text-xs">
+                              <option value="GST_EXCLUSIVE">Excl. {gstRate}% GST</option>
+                              <option value="GST_INCLUSIVE">Incl. {gstRate}% GST</option>
+                            </select>
+                          )}
+                        </form>
+                      )}
                     </td>
                     <td className="py-2.5 font-bold">
-                      {item.line_total != null ? `₹${item.line_total}` : "Quote"}
+                      {item.line_total != null ? formatINRExact(item.line_total) : "Quote"}
                     </td>
                   </tr>
                 );
@@ -190,6 +224,14 @@ export default function QuoteDetailClient({
             </tbody>
           </table>
         </div>
+        <dl className="ml-auto grid max-w-xs grid-cols-2 gap-x-3 gap-y-1 border-t border-neutral-200 pt-3 text-sm tabular-nums">
+          <dt>Subtotal before GST</dt><dd className="text-right">{formatINRExact(totals.subtotal)}</dd>
+          <dt>GST</dt><dd className="text-right">{formatINRExact(totals.gst_amount)}</dd>
+          <dt className="font-semibold">Total including GST</dt><dd className="text-right font-semibold">{formatINRExact(totals.total_amount)}</dd>
+        </dl>
+        {totals.priced_count < totals.item_count && (
+          <p className="text-right text-sm text-neutral-600">Confirm a price for every item before converting.</p>
+        )}
       </div>
 
       {/* Status, Validity & Internal Notes */}

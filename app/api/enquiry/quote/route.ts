@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase/server";
-import { calculateVariantPrice } from "@/lib/pricing/variantPricingEngine";
+import { applyGstCalculation, calculateVariantPrice } from "@/lib/pricing/variantPricingEngine";
 import { checkSharedRateLimit } from "@/lib/rateLimit";
 import { whatsappHref } from "@/lib/company";
 import { SITE_URL, productPath } from "@/lib/site";
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
     const d = parsed.data;
     const variantIds = [...new Set(d.items.map((i) => i.variant_id))];
 
-    const [variantsRes, buildCatsRes, surfacesRes, pricingPrivateRes] =
+    const [variantsRes, buildCatsRes, surfacesRes] =
       await Promise.all([
         supabaseServer
           .from("product_variants")
@@ -80,10 +80,6 @@ export async function POST(req: NextRequest) {
           .eq("status", "PUBLISHED"),
         supabaseServer.from("build_categories").select("id, public_label"),
         supabaseServer.from("surface_options").select("id, label"),
-        supabaseServer
-          .from("variant_pricing_private")
-          .select("variant_id, manufacturing_cost, cost_source")
-          .in("variant_id", variantIds),
       ]);
 
     const variantMap = new Map(
@@ -112,9 +108,6 @@ export async function POST(req: NextRequest) {
     const surfaceLabelMap = new Map(
       (surfacesRes.data ?? []).map((s) => [s.id as string, s.label as string])
     );
-    const privateCostMap = new Map(
-      (pricingPrivateRes.data ?? []).map((p) => [p.variant_id as string, p])
-    );
 
     const pricedLines: Array<{
       variant_id: string;
@@ -132,7 +125,6 @@ export async function POST(req: NextRequest) {
       line_total: number | null;
       price_basis: "GST_INCLUSIVE" | "GST_EXCLUSIVE" | null;
       gst_rate: number | null;
-      gst_amount: number | null;
       requires_quote: boolean;
       quote_reason: string | null;
       lead_time_days: number | null;
@@ -140,6 +132,7 @@ export async function POST(req: NextRequest) {
 
     let subtotal = 0;
     let totalGst = 0;
+    let gstToAdd = 0;
     let hasQuoteOnly = false;
     const bases = new Set<string>();
 
@@ -171,8 +164,13 @@ export async function POST(req: NextRequest) {
         hasQuoteOnly = true;
       } else {
         subtotal += calc.total_price;
-        totalGst += calc.gst_amount ?? 0;
-        if (calc.price_basis) bases.add(calc.price_basis);
+        if (calc.price_basis) {
+          const inclusive = calc.price_basis === "GST_INCLUSIVE";
+          const { gstAmount } = applyGstCalculation(calc.total_price, calc.gst_rate ?? 18, inclusive ? "INCLUSIVE" : "EXCLUSIVE");
+          totalGst += gstAmount;
+          if (!inclusive) gstToAdd += gstAmount;
+          bases.add(calc.price_basis);
+        }
       }
 
       pricedLines.push({
@@ -191,7 +189,6 @@ export async function POST(req: NextRequest) {
         line_total: calc.total_price,
         price_basis: calc.price_basis,
         gst_rate: calc.gst_rate,
-        gst_amount: calc.gst_amount,
         requires_quote: calc.requires_quote,
         quote_reason: calc.quote_reason,
         lead_time_days: calc.lead_time_days,
@@ -221,9 +218,8 @@ export async function POST(req: NextRequest) {
       const expiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       validUntil = expiry.toISOString().slice(0, 10);
 
-      const { data: quoteRow, error: qErr } = await supabaseServer
-        .from("quotes")
-        .insert({
+      const { data: quoteId, error: quoteError } = await supabaseServer.rpc("submit_catalog_quotation", {
+        p_quote: {
           reference,
           customer_name: d.customer_name || null,
           phone: d.phone || null,
@@ -232,57 +228,33 @@ export async function POST(req: NextRequest) {
           city: d.city || null,
           delivery_notes: d.delivery_notes || null,
           lead_source: d.intent === "WHATSAPP" ? "WHATSAPP_ENQUIRY" : "WEB_ENQUIRY",
-          status: "NEW_ENQUIRY",
-          price_basis: priceBasis,
-          gst_rate: 18,
-          subtotal: Math.round(subtotal * 100) / 100,
-          gst_amount: Math.round(totalGst * 100) / 100,
-          total_amount: Math.round((subtotal + (priceBasis === "GST_EXCLUSIVE" ? totalGst : 0)) * 100) / 100,
           valid_until: validUntil,
           whatsapp_clicked_at: d.intent === "WHATSAPP" ? new Date().toISOString() : null,
-        })
-        .select("id")
-        .single();
+        },
+        p_items: pricedLines.map((line) => ({
+          product_id: line.product_id,
+          variant_id: line.variant_id,
+          sku: line.sku,
+          product_name: line.product_name,
+          public_snapshot_json: {
+            frame_material: line.frame_material,
+            build_category: line.build_category,
+            surface: line.surface,
+            size: line.size_label,
+            finish: line.finish_label,
+            product_url: line.product_url,
+          },
+          quantity: line.quantity,
+          unit_price: line.unit_price,
+          price_basis: line.price_basis,
+          gst_rate: line.gst_rate,
+          requires_quote: line.requires_quote,
+          lead_time_days: line.lead_time_days,
+        })),
+      });
 
-      if (qErr || !quoteRow) {
+      if (quoteError || typeof quoteId !== "string") {
         throw new Error("Failed to persist quotation.");
-      }
-
-      for (const line of pricedLines) {
-        const { data: qiRow } = await supabaseServer
-          .from("quote_items")
-          .insert({
-            quote_id: quoteRow.id,
-            product_id: line.product_id,
-            variant_id: line.variant_id,
-            sku: line.sku,
-            product_name: line.product_name,
-            public_snapshot_json: {
-              frame_material: line.frame_material,
-              build_category: line.build_category,
-              surface: line.surface,
-              size: line.size_label,
-              finish: line.finish_label,
-              product_url: line.product_url,
-            },
-            quantity: line.quantity,
-            unit_price: line.unit_price,
-            line_total: line.line_total,
-            price_basis: line.price_basis,
-            requires_quote: line.requires_quote,
-            lead_time_days: line.lead_time_days,
-          })
-          .select("id")
-          .single();
-
-        if (qiRow) {
-          const priv = privateCostMap.get(line.variant_id);
-          await supabaseServer.from("quote_item_costs").insert({
-            quote_item_id: qiRow.id,
-            manufacturing_cost_snapshot: priv?.manufacturing_cost ?? null,
-            cost_source: priv?.cost_source ?? null,
-          });
-        }
       }
 
       if (d.intent === "WHATSAPP") {
@@ -306,7 +278,7 @@ export async function POST(req: NextRequest) {
         msgLines.push("");
         if (subtotal > 0) {
           msgLines.push(
-            `Estimated Reference Total: ₹${subtotal.toLocaleString("en-IN")} (${priceBasis === "GST_INCLUSIVE" ? "Incl. GST" : "GST Extra"})`
+            `Estimated Reference Total: ₹${(subtotal + gstToAdd).toLocaleString("en-IN", { maximumFractionDigits: 2 })} (Incl. GST)`
           );
         }
         if (hasQuoteOnly) {

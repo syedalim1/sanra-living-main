@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Search, Plus, ClipboardList } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
-import { formatINR } from "@/lib/format";
+import { formatINRExact } from "@/lib/format";
 import { STAGES, STAGE_LABELS, type Stage } from "@/lib/tracking/types";
 
 export const metadata = {
@@ -182,7 +182,7 @@ export default async function AdminOrdersPage({ searchParams }: OrdersPageProps)
                       </span>
                     </td>
                     <td className="px-3 py-3 font-bold text-neutral-900">
-                      ₹{formatINR(Number(order.balance_due))}
+                      {formatINRExact(Number(order.balance_due))}
                     </td>
                     <td className="px-3 py-3 text-[11px] text-neutral-500 whitespace-nowrap">
                       {new Date(order.created_at).toLocaleDateString("en-IN", {

@@ -3,7 +3,7 @@ import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, degrees, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { company, GST_NOTE } from "@/lib/company";
-import { formatINR } from "@/lib/format";
+import { formatINRExact } from "@/lib/format";
 
 export interface BulkQuoteLine {
   item: string;
@@ -319,7 +319,7 @@ export async function buildBulkQuotePdf(
 
     drawRight(
       page,
-      line.unitPrice == null ? "Quote on WhatsApp" : `₹${formatINR(line.unitPrice)}`,
+      line.unitPrice == null ? "Quote on WhatsApp" : formatINRExact(line.unitPrice),
       COL_UNIT + 45,
       y,
       regular,
@@ -328,7 +328,7 @@ export async function buildBulkQuotePdf(
     );
     drawRight(
       page,
-      line.lineTotal == null ? "—" : `₹${formatINR(line.lineTotal)}`,
+      line.lineTotal == null ? "—" : formatINRExact(line.lineTotal),
       COL_TOTAL,
       y,
       bold,
@@ -372,7 +372,7 @@ export async function buildBulkQuotePdf(
   });
   drawRight(
     page,
-    `₹${formatINR(input.grandTotal)}`,
+    formatINRExact(input.grandTotal),
     RIGHT,
     y,
     bold,
