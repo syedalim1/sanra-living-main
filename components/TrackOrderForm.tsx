@@ -487,13 +487,14 @@ export default function TrackOrderForm({
           <input
             value={code}
             onChange={(event) => setCode(event.target.value.toUpperCase())}
-            placeholder="SANRA-7K9P"
+            placeholder="SLO-A1B2C3D4"
+            aria-describedby="tracking-code-format"
             autoComplete="off"
             spellCheck={false}
             className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-black"
           />
-          <span className="block text-[10px] text-neutral-500">
-            With or without the SANRA- prefix.
+          <span id="tracking-code-format" className="block text-[10px] text-neutral-500">
+            Use your SLO or SANRA tracking code.
           </span>
         </label>
 

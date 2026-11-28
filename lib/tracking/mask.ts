@@ -1,15 +1,14 @@
-export const TRACKING_CODE_PATTERN = /^SANRA-[2-9A-HJ-NP-Z]{4}$/;
+export const TRACKING_CODE_PATTERN = /^(?:SANRA-[2-9A-HJ-NP-Z]{4}|SLO-[0-9A-F]{8})$/;
 
 export function normalizeTrackingCode(value: string | null | undefined): string | null {
   if (!value) return null;
 
-  let code = value.trim().toUpperCase().replace(/\s+/g, "");
-  if (!code) return null;
+  const compact = value.trim().toUpperCase().replace(/\s+/g, "");
+  const match = /^(?:(SANRA|SLO)-?)?([A-Z0-9]+)$/.exec(compact);
+  if (!match) return null;
 
-  if (!code.startsWith("SANRA-")) {
-    code = code.startsWith("SANRA") ? `SANRA-${code.slice(5)}` : `SANRA-${code}`;
-  }
-
+  const [, prefix, serial] = match;
+  const code = `${prefix ?? (serial.length === 8 ? "SLO" : "SANRA")}-${serial}`;
   return TRACKING_CODE_PATTERN.test(code) ? code : null;
 }
 

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Check, Copy, MessageCircle } from "lucide-react";
-import { STAGE_LABELS, type Stage } from "@/lib/tracking/types";
+import { trackingShareText, trackingWhatsAppUrl } from "@/lib/tracking/share";
+import type { Stage } from "@/lib/tracking/types";
 
 export default function OrderShareButtons({
   code,
@@ -16,8 +17,7 @@ export default function OrderShareButtons({
   const [copied, setCopied] = useState(false);
 
   const copyTracking = async () => {
-    const origin = window.location.origin;
-    const text = `Tracking code: ${code}\nTrack: ${origin}/track`;
+    const text = trackingShareText(code);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -28,16 +28,7 @@ export default function OrderShareButtons({
   };
 
   const openWhatsApp = () => {
-    const origin = window.location.origin;
-    const message = `Hi, your SANRA LIVING order ${code} is now ${
-      STAGE_LABELS[stage]
-    }. To track it, open ${origin}/track and enter your code with the last 4 digits of your phone.`;
-    const phone = customerPhone.replace(/\D/g, "").slice(-10);
-    window.open(
-      `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`,
-      "_blank",
-      "noopener,noreferrer"
-    );
+    window.open(trackingWhatsAppUrl(code, customerPhone, stage), "_blank", "noopener,noreferrer");
   };
 
   return (
