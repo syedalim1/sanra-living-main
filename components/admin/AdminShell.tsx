@@ -130,7 +130,7 @@ export default function AdminShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7]">
+    <div className="min-h-screen bg-[#F5F5F7] overflow-x-hidden">
       <aside className="hidden lg:block fixed inset-y-0 left-0 w-64 z-40">
         <SidebarContent email={email} newLeadCount={newLeadCount} />
       </aside>
@@ -178,8 +178,8 @@ export default function AdminShell({
         </div>
       )}
 
-      <main className="lg:pl-64">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10">{children}</div>
+      <main className="lg:pl-64 min-w-0">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 min-w-0">{children}</div>
       </main>
     </div>
   );

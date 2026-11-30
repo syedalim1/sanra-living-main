@@ -374,3 +374,53 @@ export async function previewPricingAction(params: {
     quoteReason: res.quote_reason,
   };
 }
+
+const BuildCategoryWarrantySchema = z.object({
+  id: z.string().uuid(),
+  warranty_years: z.coerce.number().int().min(0).max(50),
+  warranty_terms: z.string().trim().max(800).nullable(),
+});
+
+export async function saveBuildCategoryWarrantyAction(
+  _prev: PricingRulesActionState,
+  formData: FormData
+): Promise<PricingRulesActionState> {
+  const session = await requireAdmin();
+  const db = createServerClient();
+
+  const rawTerms = String(formData.get("warranty_terms") ?? "").trim();
+  const parsed = BuildCategoryWarrantySchema.safeParse({
+    id: formData.get("id"),
+    warranty_years: formData.get("warranty_years"),
+    warranty_terms: rawTerms || null,
+  });
+
+  if (!parsed.success) {
+    return { ok: false, error: "Enter a warranty period between 0 and 50 years." };
+  }
+
+  const d = parsed.data;
+  const { data: cat, error } = await db
+    .from("build_categories")
+    .update({
+      warranty_years: d.warranty_years,
+      warranty_terms: d.warranty_terms,
+    })
+    .eq("id", d.id)
+    .select("code")
+    .single();
+
+  if (error || !cat) {
+    return { ok: false, error: "Failed to save material warranty settings." };
+  }
+
+  await writeAudit(db, session.email, {
+    action: "SAVE_MATERIAL_WARRANTY",
+    target_table: "build_categories",
+    target_id: d.id,
+    summary: `Updated ${cat.code} warranty to ${d.warranty_years} year(s)`,
+  });
+
+  revalidatePath("/admin/pricing-rules");
+  return { ok: true, message: `Saved warranty settings for ${cat.code}.` };
+}

@@ -11,7 +11,9 @@ const { fakeStore } = vi.hoisted(() => {
     current_stage: "WELDED",
     configured_items_json: [{ name: "Cafe Table", size: "4x2 ft", quantity: 1 }],
     warranty_years: 10,
-    warranty_expiry_date: "2036-11-17",
+    warranty_terms: "10-year SS structural TIG weld guarantee.",
+    delivered_on: null as string | null,
+    warranty_expiry_date: null as string | null,
     created_at: "2026-11-17T10:00:00.000Z",
     archived: false,
   };
@@ -20,8 +22,17 @@ const { fakeStore } = vi.hoisted(() => {
     fakeStore: {
       async findOrderByCode(code: string) {
         if (code === order.tracking_code) return order;
+        if (code === "SLO-B1B2C3D4") {
+          return { ...order, tracking_code: code, current_stage: "READY", delivered_on: null, warranty_expiry_date: null };
+        }
         return code === "SLO-A1B2C3D4"
-          ? { ...order, tracking_code: code, current_stage: "READY" }
+          ? {
+              ...order,
+              tracking_code: code,
+              current_stage: "DELIVERED",
+              delivered_on: "2026-11-17",
+              warranty_expiry_date: "2036-11-17",
+            }
           : null;
       },
       async countRecentFailures() {
@@ -75,8 +86,11 @@ describe("customer tracking and warranty routes", () => {
     expect(tracking.headers.get("cache-control")).toBe("no-store");
     const result = await tracking.json();
     expect(result).toMatchObject({
-      current_stage: "READY",
+      current_stage: "DELIVERED",
       warranty_available: true,
+      warranty_start_date: "2026-11-17",
+      warranty_expiry_date: "2036-11-17",
+      warranty_years: 10,
       customer_phone_masked: "+91 ******5303",
     });
     expect(result).not.toHaveProperty("tracking_code");
@@ -88,27 +102,29 @@ describe("customer tracking and warranty routes", () => {
     expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe("%PDF");
   }, 10000);
 
-  it("refuses to issue a warranty certificate before READY", async () => {
+  it("refuses to issue a warranty certificate before DELIVERED handover", async () => {
     const { POST } = await import("@/app/api/warranty-pdf/route");
 
-    const request = new Request("http://localhost/api/warranty-pdf", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-forwarded-for": "198.51.100.201",
-      },
-      body: JSON.stringify({
-        tracking_code: "SANRA-AAAA",
-        phone_last_4: "5303",
-      }),
-    });
+    for (const code of ["SANRA-AAAA", "SLO-B1B2C3D4"]) {
+      const request = new Request("http://localhost/api/warranty-pdf", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.201",
+        },
+        body: JSON.stringify({
+          tracking_code: code,
+          phone_last_4: "5303",
+        }),
+      });
 
-    const response = await POST(request as never);
+      const response = await POST(request as never);
 
-    expect(response.status).toBe(409);
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    await expect(response.json()).resolves.toEqual({
-      error: "Warranty certificate is not available yet.",
-    });
+      expect(response.status).toBe(409);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      await expect(response.json()).resolves.toEqual({
+        error: "Warranty certificate is not available yet.",
+      });
+    }
   });
 });

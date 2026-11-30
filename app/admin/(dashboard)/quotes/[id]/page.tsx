@@ -28,7 +28,7 @@ export default async function AdminQuoteDetailPage({
     db
       .from("quote_items")
       .select(
-        "id, sku, product_name, public_snapshot_json, quantity, unit_price, negotiated_unit_price, line_total, price_basis, gst_rate, requires_quote"
+        "id, product_id, variant_id, sku, product_name, public_snapshot_json, quantity, unit_price, negotiated_unit_price, line_total, price_basis, gst_rate, requires_quote"
       )
       .eq("quote_id", id)
       .order("created_at"),
@@ -42,6 +42,43 @@ export default async function AdminQuoteDetailPage({
   if (!quote) notFound();
   const totals = totalsResult.data;
 
+  const itemsData = itemResult.data ?? [];
+  const variantIds = [...new Set(itemsData.map((i) => i.variant_id).filter(Boolean) as string[])];
+  const productIds = [...new Set(itemsData.map((i) => i.product_id).filter(Boolean) as string[])];
+
+  const [variantsRes, productsRes, buildCatsRes] = await Promise.all([
+    variantIds.length
+      ? db.from("product_variants").select("id, product_id, frame_material, build_category_id").in("id", variantIds)
+      : Promise.resolve({ data: [] as Array<{ id: string; product_id: string; frame_material: string; build_category_id: string }> }),
+    productIds.length
+      ? db.from("products").select("id, frame_material, warranty_years, warranty_terms, warranty_text").in("id", productIds)
+      : Promise.resolve({ data: [] as Array<{ id: string; frame_material: string; warranty_years: number | null; warranty_terms: string | null; warranty_text: string | null }> }),
+    db.from("build_categories").select("id, warranty_years, warranty_terms"),
+  ]);
+
+  const variantMap = new Map((variantsRes.data ?? []).map((v) => [v.id, v]));
+  const productMap = new Map((productsRes.data ?? []).map((p) => [p.id, p]));
+  const buildMap = new Map((buildCatsRes.data ?? []).map((b) => [b.id, b]));
+
+  const resolvedYears: number[] = [];
+  const resolvedTerms = new Set<string>();
+  for (const item of itemsData) {
+    const variant = item.variant_id ? variantMap.get(item.variant_id) : undefined;
+    const product = item.product_id
+      ? productMap.get(item.product_id)
+      : variant?.product_id
+      ? productMap.get(variant.product_id)
+      : undefined;
+    const build = variant?.build_category_id ? buildMap.get(variant.build_category_id) : undefined;
+    const material = variant?.frame_material ?? product?.frame_material ?? "MS";
+    const years = product?.warranty_years ?? build?.warranty_years ?? (material === "SS" ? 10 : 5);
+    resolvedYears.push(years);
+    const terms = product?.warranty_terms?.trim() || build?.warranty_terms?.trim() || product?.warranty_text?.trim();
+    if (terms) resolvedTerms.add(terms);
+  }
+  const suggestedWarrantyYears = resolvedYears.length > 0 ? Math.max(...resolvedYears) : 5;
+  const suggestedWarrantyTerms = resolvedTerms.size > 0 ? [...resolvedTerms].join(" ") : null;
+
   return (
     <div className="space-y-6 pb-12">
       <Link
@@ -52,13 +89,19 @@ export default async function AdminQuoteDetailPage({
         Back to Enquiries &amp; Quotations
       </Link>
 
-      <QuoteDetailClient quote={quote} items={itemResult.data ?? []} totals={{
-        item_count: totals.item_count,
-        priced_count: totals.priced_count,
-        subtotal: totals.subtotal,
-        gst_amount: totals.gst_amount,
-        total_amount: totals.total_amount,
-      }} />
+      <QuoteDetailClient
+        quote={quote}
+        items={itemsData}
+        totals={{
+          item_count: totals.item_count,
+          priced_count: totals.priced_count,
+          subtotal: totals.subtotal,
+          gst_amount: totals.gst_amount,
+          total_amount: totals.total_amount,
+        }}
+        suggestedWarrantyYears={suggestedWarrantyYears}
+        suggestedWarrantyTerms={suggestedWarrantyTerms}
+      />
     </div>
   );
 }

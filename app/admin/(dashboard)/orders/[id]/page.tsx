@@ -10,11 +10,14 @@ import { signOrderPhotoRecords } from "@/lib/tracking/storage";
 import { STAGE_LABELS, type Stage } from "@/lib/tracking/types";
 import type { QuotedOrderPricing } from "@/lib/admin/quote-pricing";
 import { formatINRExact } from "@/lib/format";
+import { formatDateIST, formatDateTimeIST } from "@/lib/dates";
 import { getNextStage } from "@/lib/admin/orderValidation";
 import type {
   AdminOrder,
   AdminOrderEvent,
+  AdminOrderPayment,
   AdminOrderPhoto,
+  PaymentMethod,
 } from "@/lib/admin/order-types";
 import OrderForm from "@/app/admin/(dashboard)/orders/OrderForm";
 import OrderStagePanel from "@/app/admin/(dashboard)/orders/[id]/OrderStagePanel";
@@ -48,7 +51,7 @@ export default async function AdminOrderDetailPage({
     notFound();
   }
 
-  const [orderResult, eventResult, photoResult] = await Promise.all([
+  const [orderResult, eventResult, photoResult, paymentResult] = await Promise.all([
     db.from("orders").select("*").eq("id", id).maybeSingle(),
     db
       .from("order_stage_events")
@@ -60,6 +63,12 @@ export default async function AdminOrderDetailPage({
       .select("id, storage_path, caption, at, is_visible_to_customer")
       .eq("order_id", id)
       .order("at", { ascending: false }),
+    db
+      .from("order_payments")
+      .select("id, order_id, payment_date, amount, method, reference, note, recorded_by, created_at")
+      .eq("order_id", id)
+      .order("payment_date", { ascending: false })
+      .order("created_at", { ascending: false }),
   ]);
 
   if (orderResult.error || !orderResult.data) {
@@ -79,7 +88,8 @@ export default async function AdminOrderDetailPage({
     advance_paid: Number(row.advance_paid),
     balance_due: Number(row.balance_due),
     current_stage: row.current_stage as Stage,
-    warranty_years: Number(row.warranty_years ?? 10),
+    warranty_years: Number(row.warranty_years ?? 5),
+    warranty_terms: row.warranty_terms ?? null,
     warranty_expiry_date: row.warranty_expiry_date ?? null,
     delivered_on: row.delivered_on ?? null,
     notes_internal: row.notes_internal ?? null,
@@ -114,6 +124,18 @@ export default async function AdminOrderDetailPage({
     signed_url: signedByPath.get(photo.storage_path) ?? null,
   }));
 
+  const payments: AdminOrderPayment[] = (paymentResult.data ?? []).map((payment) => ({
+    id: payment.id,
+    order_id: payment.order_id,
+    payment_date: payment.payment_date,
+    amount: Number(payment.amount),
+    method: payment.method as PaymentMethod,
+    reference: payment.reference ?? null,
+    note: payment.note ?? null,
+    recorded_by: payment.recorded_by ?? null,
+    created_at: payment.created_at,
+  }));
+
   const nextStage = getNextStage(order.current_stage);
   const quotePricing = row.quote_pricing_snapshot as QuotedOrderPricing | null;
 
@@ -146,12 +168,14 @@ export default async function AdminOrderDetailPage({
                 </span>
               )}
               <span className="text-[10px] text-neutral-500">
-                Created{" "}
-                {new Date(order.created_at).toLocaleString("en-IN", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
+                Created {formatDateTimeIST(order.created_at)}
               </span>
+              {order.delivered_on && (
+                <span className="text-[10px] text-emerald-700 font-semibold">
+                  Handover: {formatDateIST(order.delivered_on)} · Warranty till{" "}
+                  {formatDateIST(order.warranty_expiry_date)} ({order.warranty_years} yr)
+                </span>
+              )}
             </div>
           </div>
 
@@ -192,6 +216,7 @@ export default async function AdminOrderDetailPage({
         total={order.total_amount}
         advance={order.advance_paid}
         balance={order.balance_due}
+        payments={payments}
       />
 
       <section className="space-y-3">

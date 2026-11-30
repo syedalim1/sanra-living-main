@@ -2,7 +2,7 @@ import "server-only";
 
 import Link from "next/link";
 import { connection } from "next/server";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Upload } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
@@ -83,13 +83,22 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
           </p>
         </div>
 
-        <Link
-          href="/admin/products/new"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-black text-white text-[11px] font-bold uppercase tracking-wider"
-        >
-          <Plus className="w-4 h-4" />
-          Add New Product
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/products/bulk"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-800 text-[11px] font-bold uppercase tracking-wider"
+          >
+            <Upload className="w-4 h-4" />
+            Bulk Upload CSV
+          </Link>
+          <Link
+            href="/admin/products/new"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-black text-white text-[11px] font-bold uppercase tracking-wider"
+          >
+            <Plus className="w-4 h-4" />
+            Add New Product
+          </Link>
+        </div>
       </div>
 
       <form method="get" className="flex items-center gap-2 max-w-md">

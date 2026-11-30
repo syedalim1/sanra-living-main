@@ -223,6 +223,9 @@ describe("public tracking payload", () => {
         "stage_timeline",
         "warranty_available",
         "warranty_expiry_date",
+        "warranty_start_date",
+        "warranty_terms",
+        "warranty_years",
       ].sort()
     );
 
@@ -238,19 +241,28 @@ describe("public tracking payload", () => {
     });
   });
 
-  it("marks warranty unavailable before READY", () => {
+  it("marks warranty unavailable before DELIVERED / handover", () => {
     expect(isWarrantyEligible(order)).toBe(false);
     expect(
       isWarrantyEligible({
         current_stage: "READY",
-        warranty_expiry_date: "2027-11-17",
+        delivered_on: null,
+        warranty_expiry_date: null,
+      })
+    ).toBe(false);
+    expect(
+      isWarrantyEligible({
+        current_stage: "DELIVERED",
+        delivered_on: "2026-11-17",
+        warranty_expiry_date: "2036-11-17",
       })
     ).toBe(true);
     expect(
       isWarrantyEligible({
         current_stage: "READY",
-        warranty_expiry_date: null,
+        delivered_on: "2026-11-17",
+        warranty_expiry_date: "2031-11-17",
       })
-    ).toBe(false);
+    ).toBe(true);
   });
 });

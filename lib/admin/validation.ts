@@ -67,8 +67,8 @@ export const MATERIAL_TAGS = ["MS", "SS", "WOOD", "GRANITE", "PLYWOOD"] as const
 export const TOP_CATEGORIES = ["WOOD", "STONE"] as const;
 export const FRAME_MATERIALS = ["MS", "SS"] as const;
 export const WARRANTY_PRESETS = {
-  MS: "3-Yr Welding Warranty",
-  SS: "3-Yr SS Replacement Guarantee",
+  MS: "5-Yr Welding Warranty",
+  SS: "10-Yr Structural & Rust-Free Warranty",
 } as const;
 export const PRODUCT_TYPES = [
   "TABLE",
@@ -126,6 +126,8 @@ export const ProductFormSchema = z.object({
   material_tags: z.array(z.string().trim().min(1).max(40)).max(20),
   sort_order: z.number().int().min(0).max(100000),
   warranty_text: z.string().trim().min(2).max(240),
+  warranty_years: z.number().int().min(0).max(50).nullable().optional(),
+  warranty_terms: z.string().trim().max(800).nullable().optional(),
   is_knockdown_available: z.boolean(),
   allowed_top_categories: z.array(z.enum(TOP_CATEGORIES)).max(TOP_CATEGORIES.length),
   direct_price: NonNegativeMoney.max(100000000).nullable().optional(),

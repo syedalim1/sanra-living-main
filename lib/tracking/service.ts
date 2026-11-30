@@ -4,6 +4,7 @@ import {
   normalizePhoneLast4,
   normalizeTrackingCode,
 } from "@/lib/tracking/mask";
+import { calculateWarrantyExpiryIST, isValidIsoDate } from "@/lib/dates";
 import {
   STAGES,
   type PublicProductLine,
@@ -27,9 +28,23 @@ export const TRACKING_MAX_FAILURES = 5;
 export const TRACKING_LOCK_WINDOW_MS = 15 * 60 * 1000;
 
 export function isWarrantyEligible(
-  order: Pick<TrackingOrder, "current_stage" | "warranty_expiry_date">
+  order: Pick<TrackingOrder, "current_stage" | "delivered_on" | "warranty_expiry_date">
 ): boolean {
-  return order.current_stage === "READY" && Boolean(order.warranty_expiry_date);
+  const handedOver =
+    order.current_stage === "DELIVERED" ||
+    (order.current_stage === "READY" && isValidIsoDate(order.delivered_on));
+  return handedOver && (isValidIsoDate(order.warranty_expiry_date) || Boolean(order.warranty_expiry_date));
+}
+
+export function resolveWarrantyDates(
+  order: Pick<TrackingOrder, "delivered_on" | "warranty_years" | "warranty_expiry_date">
+): { startDate: string | null; expiryDate: string | null } {
+  const startDate = isValidIsoDate(order.delivered_on) ? order.delivered_on : null;
+  const computedExpiry = startDate
+    ? calculateWarrantyExpiryIST(startDate, Number(order.warranty_years ?? 0))
+    : null;
+  const expiryDate = computedExpiry ?? (isValidIsoDate(order.warranty_expiry_date) ? order.warranty_expiry_date : order.warranty_expiry_date ?? null);
+  return { startDate, expiryDate };
 }
 
 function isStage(value: unknown): value is Stage {
@@ -68,7 +83,20 @@ export function toPublicProductLines(items: unknown): PublicProductLine[] {
         ? Math.min(rawQuantity, 999)
         : 1;
 
-    return [{ name, size, quantity }];
+    const rawYears = Number(row.warranty_years);
+    const warrantyLabel =
+      typeof row.warranty_text === "string" && row.warranty_text.trim()
+        ? row.warranty_text.trim()
+        : Number.isInteger(rawYears) && rawYears > 0
+        ? `${rawYears}-Year Warranty`
+        : null;
+
+    return [{
+      name,
+      size,
+      quantity,
+      ...(warrantyLabel ? { warranty_label: warrantyLabel } : {}),
+    }];
   });
 }
 
@@ -94,6 +122,8 @@ export function buildPublicTrackingResponse(input: {
   signedPhotos: SignedPhoto[];
 }): PublicTrackingResponse {
   const { order, events, signedPhotos } = input;
+  const available = isWarrantyEligible(order);
+  const { startDate, expiryDate } = resolveWarrantyDates(order);
 
   return {
     customer_name_masked: maskName(order.customer_name_masked),
@@ -103,10 +133,14 @@ export function buildPublicTrackingResponse(input: {
     photos: signedPhotos.slice(0, 30).map((photo) => ({
       url: photo.url,
       caption: photo.caption ?? null,
+      at: photo.at ?? null,
     })),
     product_lines: toPublicProductLines(order.configured_items_json),
-    warranty_expiry_date: order.warranty_expiry_date,
-    warranty_available: isWarrantyEligible(order),
+    warranty_start_date: available ? startDate : null,
+    warranty_expiry_date: available ? expiryDate : null,
+    warranty_years: available ? Number(order.warranty_years ?? 0) : null,
+    warranty_terms: available ? order.warranty_terms ?? null : null,
+    warranty_available: available,
   };
 }
 

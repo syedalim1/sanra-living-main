@@ -15,18 +15,20 @@ interface EditableItem {
   size: string;
   configuration: string;
   quantity: number;
+  warranty_years?: number | null;
+  warranty_text?: string | null;
 }
 
 const initialResult: OrderActionResult = {};
 
 function toEditableItems(order?: AdminOrder): EditableItem[] {
   if (!order || !Array.isArray(order.configured_items_json)) {
-    return [{ name: "", size: "Standard", configuration: "", quantity: 1 }];
+    return [{ name: "", size: "Standard", configuration: "", quantity: 1, warranty_years: null, warranty_text: null }];
   }
 
   const rows = order.configured_items_json as Array<Record<string, unknown>>;
   if (rows.length === 0) {
-    return [{ name: "", size: "Standard", configuration: "", quantity: 1 }];
+    return [{ name: "", size: "Standard", configuration: "", quantity: 1, warranty_years: null, warranty_text: null }];
   }
 
   return rows.map((row) => ({
@@ -37,6 +39,14 @@ function toEditableItems(order?: AdminOrder): EditableItem[] {
     quantity: Number.isInteger(Number(row.quantity)) && Number(row.quantity) > 0
       ? Number(row.quantity)
       : 1,
+    warranty_years:
+      row.warranty_years != null && Number.isInteger(Number(row.warranty_years))
+        ? Number(row.warranty_years)
+        : null,
+    warranty_text:
+      typeof row.warranty_text === "string" && row.warranty_text.trim()
+        ? row.warranty_text.trim()
+        : null,
   }));
 }
 
@@ -318,25 +328,39 @@ export default function OrderForm({
               min={0}
               max={50}
               step={1}
-              defaultValue={order?.warranty_years ?? 10}
+              defaultValue={order?.warranty_years ?? 5}
               className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
             />
           </label>
 
-          {order?.current_stage === "READY" && (
+          {(order?.current_stage === "DELIVERED" || (order?.current_stage === "READY" && Boolean(order?.delivered_on))) && (
             <label className="space-y-1.5">
               <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                Delivered on
+                Handover / Delivered on (IST)
               </span>
               <input
                 name="delivered_on"
                 type="date"
                 defaultValue={order.delivered_on ?? ""}
-                required
+                required={order?.current_stage === "DELIVERED"}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
               />
             </label>
           )}
+
+          <label className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+              Custom Warranty Terms (optional — overrides default statement on certificate)
+            </span>
+            <textarea
+              name="warranty_terms"
+              rows={2}
+              maxLength={800}
+              defaultValue={order?.warranty_terms ?? ""}
+              placeholder="e.g. 10-year structural TIG weld & rust-free warranty on SS 304 frame; 5-year powder-coated MS weld warranty."
+              className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-sm"
+            />
+          </label>
         </div>
       </section>
 

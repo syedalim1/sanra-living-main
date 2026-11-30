@@ -537,6 +537,9 @@ html:has(.sanra-site) { scroll-padding-top: 84px; }
   .sanra-quote .sanra-actions { justify-content: start; }
   .sanra-footer-grid { grid-template-columns: 1fr 1fr; }
 }
+@media (max-width: 480px) {
+  .sanra-footer-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 360px) {
   .sanra-hero h1 { font-size: 2.45rem; }
   .sanra-chairs { grid-template-columns: 1fr; }

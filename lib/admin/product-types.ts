@@ -18,6 +18,8 @@ export interface AdminProduct {
   short_description?: string | null;
   is_knockdown_available: boolean;
   warranty_text: string;
+  warranty_years?: number | null;
+  warranty_terms?: string | null;
   main_image_url: string;
   hover_blueprint_img: string | null;
   is_active: boolean;

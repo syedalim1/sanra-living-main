@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { STAGES } from "@/lib/tracking/types";
+import { calculateWarrantyExpiryIST, isValidIsoDate } from "@/lib/dates";
+import { PAYMENT_METHODS } from "@/lib/admin/order-types";
 
 function atMostTwoDecimals(value: number): boolean {
   return Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
@@ -12,11 +14,18 @@ const MoneySchema = z
   .max(100000000)
   .refine(atMostTwoDecimals, { message: "Use at most 2 decimal places." });
 
+const IsoDateSchema = z
+  .string()
+  .trim()
+  .refine(isValidIsoDate, { message: "Enter a valid calendar date (YYYY-MM-DD)." });
+
 export const OrderLineItemSchema = z.object({
   name: z.string().trim().min(1).max(160),
   size: z.string().trim().max(80).default("Standard"),
   configuration: z.string().trim().max(600).default(""),
   quantity: z.number().int().min(1).max(999),
+  warranty_years: z.number().int().min(0).max(50).nullable().optional(),
+  warranty_text: z.string().trim().max(240).nullable().optional(),
 });
 
 export type OrderFormValues = z.infer<typeof OrderLineItemSchema>;
@@ -33,7 +42,8 @@ const OrderFieldsSchema = z.object({
   items: z.array(OrderLineItemSchema).min(1).max(30),
   total_amount: MoneySchema,
   advance_paid: MoneySchema,
-  warranty_years: z.number().int().min(0).max(50).default(10),
+  warranty_years: z.number().int().min(0).max(50).default(5),
+  warranty_terms: z.string().trim().max(800).nullable().optional(),
 });
 
 function orderRefinement(
@@ -52,36 +62,36 @@ function orderRefinement(
 export const OrderCreateSchema = OrderFieldsSchema.superRefine(orderRefinement);
 
 export const OrderUpdateSchema = OrderFieldsSchema.extend({
-  delivered_on: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .optional(),
+  delivered_on: IsoDateSchema.nullable().optional(),
 }).superRefine(orderRefinement);
 
 export const OrderStageSchema = z.object({
   order_id: z.string().uuid(),
   next_stage: z.enum(STAGES),
   note: z.string().trim().max(300).nullable().optional(),
-  delivered_on: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .optional(),
+  delivered_on: IsoDateSchema.nullable().optional(),
 });
 
 export const OrderUndoSchema = z.object({
   order_id: z.string().uuid(),
 });
 
-export const AdvanceAmountSchema = z.object({
+export const RecordPaymentSchema = z.object({
   order_id: z.string().uuid(),
+  payment_date: IsoDateSchema,
   amount: z
     .number()
     .finite()
     .positive()
     .max(100000000)
     .refine(atMostTwoDecimals, { message: "Use at most 2 decimal places." }),
+  method: z.enum(PAYMENT_METHODS),
+  reference: z.string().trim().max(120).nullable().optional(),
+  note: z.string().trim().max(300).nullable().optional(),
+});
+
+export const DeletePaymentSchema = z.object({
+  payment_id: z.string().uuid(),
 });
 
 export const OrderArchiveSchema = z.object({
@@ -117,11 +127,7 @@ export function calculateWarrantyExpiry(
   deliveredOn: string | null | undefined,
   warrantyYears: number
 ): string | null {
-  if (!deliveredOn) return null;
-  const date = new Date(`${deliveredOn}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return null;
-  date.setUTCFullYear(date.getUTCFullYear() + warrantyYears);
-  return date.toISOString().slice(0, 10);
+  return calculateWarrantyExpiryIST(deliveredOn, warrantyYears);
 }
 
 export function parseItemsJson(value: string): unknown {

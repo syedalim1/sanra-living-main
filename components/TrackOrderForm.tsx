@@ -5,6 +5,7 @@ import Image from "next/image";
 import PlaceholderImage from "@/components/PlaceholderImage";
 import {
   Check,
+  ChevronLeft,
   ChevronRight,
   Download,
   Loader2,
@@ -19,10 +20,12 @@ import {
   type Stage,
 } from "@/lib/tracking/types";
 import { normalizeTrackingCode } from "@/lib/tracking/mask";
+import { formatDateIST } from "@/lib/dates";
 
 interface TrackPhoto {
   url: string;
   caption: string | null;
+  at?: string | null;
 }
 
 interface TrackResult {
@@ -31,25 +34,24 @@ interface TrackResult {
   current_stage: Stage;
   stage_timeline: Array<{ stage: Stage; at: string }>;
   photos: TrackPhoto[];
-  product_lines: Array<{ name: string; size: string; quantity: number }>;
+  product_lines: Array<{
+    name: string;
+    size: string;
+    quantity: number;
+    warranty_label?: string | null;
+  }>;
+  warranty_start_date: string | null;
   warranty_expiry_date: string | null;
+  warranty_years: number | null;
+  warranty_terms: string | null;
   warranty_available: boolean;
 }
 
 const GENERIC_ERROR =
   "No order found. Please check your code and phone digits.";
 
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(
-    /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value
-  );
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+function formatDate(value: string | null | undefined): string {
+  return formatDateIST(value);
 }
 
 function TrackPhotoCard({
@@ -96,10 +98,19 @@ function TrackPhotoCard({
           onError={() => setFailed(true)}
         />
       </div>
-      {photo.caption && (
-        <span className="block px-3 py-2 text-[11px] font-semibold text-neutral-700 bg-white">
-          {photo.caption}
-        </span>
+      {(photo.caption || photo.at) && (
+        <div className="px-3 py-2 bg-white space-y-0.5">
+          {photo.caption && (
+            <span className="block text-[11px] font-semibold text-neutral-700">
+              {photo.caption}
+            </span>
+          )}
+          {photo.at && (
+            <span className="block text-[10px] text-neutral-500">
+              {formatDate(photo.at)}
+            </span>
+          )}
+        </div>
       )}
     </button>
   );
@@ -116,7 +127,7 @@ export default function TrackOrderForm({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TrackResult | null>(null);
   const [submittedCode, setSubmittedCode] = useState("");
-  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [activePhotoIdx, setActivePhotoIdx] = useState<number | null>(null);
   const [warrantyLoading, setWarrantyLoading] = useState(false);
   const [warrantyError, setWarrantyError] = useState<string | null>(null);
 
@@ -178,7 +189,7 @@ export default function TrackOrderForm({
     setResult(null);
     setError(null);
     setWarrantyError(null);
-    setGalleryOpen(false);
+    setActivePhotoIdx(null);
   };
 
   const downloadWarranty = async () => {
@@ -342,28 +353,42 @@ export default function TrackOrderForm({
           </div>
 
           <div className="bg-white rounded-xl border border-neutral-200 p-5 sm:p-6 space-y-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-neutral-500">
-              Latest Factory Photo
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-neutral-500">
+                Factory Progress Photos ({result.photos.length})
+              </h2>
+              {result.photos.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setActivePhotoIdx(0)}
+                  className="text-[11px] font-bold text-neutral-700 underline underline-offset-2"
+                >
+                  Open gallery
+                </button>
+              )}
+            </div>
 
             {latestPhoto ? (
-              <TrackPhotoCard
-                photo={latestPhoto}
-                large
-                onClick={() => setGalleryOpen(true)}
-              />
+              <div className="space-y-3">
+                <TrackPhotoCard
+                  photo={latestPhoto}
+                  large
+                  onClick={() => setActivePhotoIdx(0)}
+                />
+                {result.photos.length > 1 && (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    {result.photos.slice(1, 9).map((photo, idx) => (
+                      <TrackPhotoCard
+                        key={idx + 1}
+                        photo={photo}
+                        onClick={() => setActivePhotoIdx(idx + 1)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
             ) : (
               <PlaceholderImage aspectRatio="video" label="No customer-visible photo yet" />
-            )}
-
-            {result.photos.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setGalleryOpen(true)}
-                className="text-[11px] font-bold text-neutral-700 underline underline-offset-2"
-              >
-                View all {result.photos.length} photos
-              </button>
             )}
 
             <div>
@@ -382,9 +407,10 @@ export default function TrackOrderForm({
                       </p>
                       <p className="text-[10px] text-neutral-500 mt-0.5">
                         {line.size}
+                        {line.warranty_label ? ` · ${line.warranty_label}` : ""}
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 shrink-0">
                       Qty {line.quantity}
                     </span>
                   </li>
@@ -399,73 +425,131 @@ export default function TrackOrderForm({
             <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
             <div>
               <h2 className="text-sm font-bold text-[#111111]">
-                Warranty Certificate
+                Digital Warranty Certificate
               </h2>
               {result.warranty_available && result.warranty_expiry_date ? (
+                <div className="text-xs text-neutral-600 mt-1 space-y-1">
+                  <p>
+                    {result.warranty_years ? `${result.warranty_years}-year coverage` : "Coverage"}
+                    {result.warranty_start_date
+                      ? ` from handover on ${formatDate(result.warranty_start_date)}`
+                      : ""}
+                    {" · "}Valid until <strong>{formatDate(result.warranty_expiry_date)}</strong> (IST).
+                  </p>
+                  {result.warranty_terms && (
+                    <p className="text-[11px] text-neutral-500">{result.warranty_terms}</p>
+                  )}
+                </div>
+              ) : result.current_stage === "READY" ? (
                 <p className="text-xs text-neutral-600 mt-1">
-                  Valid until {formatDate(result.warranty_expiry_date)}.
+                  Your order is Ready at our factory. Warranty starts and the certificate becomes available once handed over / delivered.
                 </p>
               ) : (
                 <p className="text-xs text-neutral-600 mt-1">
-                  Warranty certificate will be available when your order is ready.
+                  Warranty certificate will be available once your order is delivered / handed over.
                 </p>
               )}
             </div>
           </div>
 
-          {result.warranty_available && result.warranty_expiry_date && (
-            <button
-              type="button"
-              onClick={downloadWarranty}
-              disabled={warrantyLoading}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] text-white text-[10px] font-bold uppercase tracking-wider hover:bg-black disabled:bg-neutral-400"
+          <div className="flex flex-wrap items-center gap-2">
+            {result.warranty_available && result.warranty_expiry_date && (
+              <button
+                type="button"
+                onClick={downloadWarranty}
+                disabled={warrantyLoading}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] text-white text-[10px] font-bold uppercase tracking-wider hover:bg-black disabled:bg-neutral-400"
+              >
+                {warrantyLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                Download Warranty Certificate (PDF)
+              </button>
+            )}
+
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-700 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-emerald-800"
             >
-              {warrantyLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Download className="w-4 h-4" />
-              )}
-              Download Warranty Certificate (PDF)
-            </button>
-          )}
+              <MessageCircle className="w-4 h-4" />
+              Ask about my order
+            </a>
+          </div>
 
           {warrantyError && (
             <p className="text-[11px] font-semibold text-red-700">
               {warrantyError}
             </p>
           )}
-
-          <a
-            href={whatsappHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-700 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-emerald-800"
-          >
-            <MessageCircle className="w-4 h-4" />
-            Ask about my order
-          </a>
         </div>
 
-        {galleryOpen && (
-          <div className="fixed inset-0 z-50 bg-black/70 p-4 sm:p-8 overflow-y-auto">
-            <div className="max-w-4xl mx-auto">
-              <div className="flex items-center justify-between mb-4">
+        {activePhotoIdx !== null && result.photos[activePhotoIdx] && (
+          <div className="fixed inset-0 z-50 bg-black/85 p-4 sm:p-8 flex flex-col justify-center">
+            <div className="max-w-4xl w-full mx-auto space-y-4">
+              <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white">
-                  Factory Progress Photos
+                  Factory Progress Photo {activePhotoIdx + 1} of {result.photos.length}
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setGalleryOpen(false)}
+                  onClick={() => setActivePhotoIdx(null)}
                   aria-label="Close gallery"
                   className="p-2 rounded-md text-white/80 hover:bg-white/10"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {result.photos.map((photo, index) => (
-                  <TrackPhotoCard key={index} photo={photo} />
-                ))}
+              <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-white/15">
+                <Image
+                  src={result.photos[activePhotoIdx].url}
+                  alt={result.photos[activePhotoIdx].caption ?? "Order progress photo"}
+                  fill
+                  sizes="100vw"
+                  className="object-contain"
+                  unoptimized
+                />
+              </div>
+              <div className="flex items-center justify-between gap-4 text-white">
+                <div className="text-xs">
+                  <p className="font-semibold">
+                    {result.photos[activePhotoIdx].caption || "Factory progress photo"}
+                  </p>
+                  {result.photos[activePhotoIdx].at && (
+                    <p className="text-[11px] text-white/70">
+                      {formatDate(result.photos[activePhotoIdx].at)}
+                    </p>
+                  )}
+                </div>
+                {result.photos.length > 1 && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActivePhotoIdx((idx) =>
+                          idx === null ? 0 : (idx - 1 + result.photos.length) % result.photos.length
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
+                    >
+                      <ChevronLeft className="w-4 h-4" /> Prev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActivePhotoIdx((idx) =>
+                          idx === null ? 0 : (idx + 1) % result.photos.length
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
+                    >
+                      Next <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

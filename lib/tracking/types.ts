@@ -4,6 +4,7 @@ export const STAGES = [
   "COATED",
   "MASTER_CHECKED",
   "READY",
+  "DELIVERED",
 ] as const;
 
 export type Stage = (typeof STAGES)[number];
@@ -14,6 +15,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
   COATED: "Coated",
   MASTER_CHECKED: "Master Checked",
   READY: "Ready",
+  DELIVERED: "Delivered / Handed Over",
 };
 
 export interface TrackingOrder {
@@ -24,6 +26,8 @@ export interface TrackingOrder {
   current_stage: Stage;
   configured_items_json: unknown;
   warranty_years: number;
+  warranty_terms?: string | null;
+  delivered_on?: string | null;
   warranty_expiry_date: string | null;
   created_at: string;
   archived: boolean;
@@ -44,6 +48,7 @@ export interface PhotoRecord {
 export interface SignedPhoto {
   url: string;
   caption: string | null;
+  at?: string | null;
 }
 
 export interface TrackingStore {
@@ -73,6 +78,7 @@ export interface PublicProductLine {
   name: string;
   size: string;
   quantity: number;
+  warranty_label?: string | null;
 }
 
 export interface PublicTrackingResponse {
@@ -82,6 +88,9 @@ export interface PublicTrackingResponse {
   stage_timeline: Array<{ stage: Stage; at: string }>;
   photos: SignedPhoto[];
   product_lines: PublicProductLine[];
+  warranty_start_date: string | null;
   warranty_expiry_date: string | null;
+  warranty_years: number | null;
+  warranty_terms: string | null;
   warranty_available: boolean;
 }

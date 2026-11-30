@@ -101,7 +101,10 @@ async function watermarkSvg(
   const logoSize = Math.min(size * 1.32, height * .19);
   const logoSvg = logo
     ? '<image href="data:image/png;base64,' + logo.toString("base64") + '" x="' + (width - logoSize * 2) / 2 + '" y="' + (center - size * .58 - logoSize) + '" width="' + logoSize * 2 + '" height="' + logoSize + '"/>'
-    : "";
+    : '<g transform="translate(' + (width - logoSize) / 2 + ' ' + (center - size * .62 - logoSize) + ')">' +
+      '<rect width="' + logoSize + '" height="' + logoSize + '" rx="' + (logoSize * .08) + '" fill="' + fill + '" fill-opacity=".22" stroke="' + fill + '" stroke-width="' + Math.max(1.5, logoSize * .06) + '"/>' +
+      '<path d="M' + (logoSize * .24) + ' ' + (logoSize * .32) + ' L' + (logoSize * .62) + ' ' + (logoSize * .22) + ' L' + (logoSize * .62) + ' ' + (logoSize * .56) + ' M' + (logoSize * .76) + ' ' + (logoSize * .68) + ' L' + (logoSize * .38) + ' ' + (logoSize * .78) + ' L' + (logoSize * .38) + ' ' + (logoSize * .44) + '" fill="none" stroke="' + fill + '" stroke-width="' + Math.max(1.8, logoSize * .075) + '" stroke-linecap="square"/>' +
+      '</g>';
 
   return Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +
