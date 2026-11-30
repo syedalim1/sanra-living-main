@@ -440,7 +440,7 @@ BEGIN
     END IF;
     IF p_patch ? 'gallery_images' THEN
       IF replace_gallery THEN
-        next_product.gallery_images := coalesce(next_product.gallery_images, '{}'::text[])[1:8];
+        next_product.gallery_images := (coalesce(next_product.gallery_images, '{}'::text[]))[1:8];
       ELSE
         next_product.gallery_images := current_product.gallery_images || next_product.gallery_images;
         next_product.gallery_images := next_product.gallery_images[greatest(1, cardinality(next_product.gallery_images) - 7):];
@@ -807,7 +807,7 @@ BEGIN
     END IF;
     IF p_patch ? 'gallery_images' THEN
       IF coalesce((p_patch->>'_replace_gallery')::boolean, false) THEN
-        next_product.gallery_images := coalesce(next_product.gallery_images, '{}'::text[])[
+        next_product.gallery_images := (coalesce(next_product.gallery_images, '{}'::text[]))[
           greatest(1, coalesce(cardinality(next_product.gallery_images), 0) - 7):
         ];
       ELSE
