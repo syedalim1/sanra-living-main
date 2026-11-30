@@ -1,3 +1,4 @@
+import { formatProductDimensions, readProductDimensions, type ProductDimensions } from "@/lib/productDimensions";
 import type { FrameMaterialCode, PrivatePricingProfile, PublicSurfaceOption } from "@/lib/variants/types";
 
 const MATERIAL_WORDS = {
@@ -57,4 +58,26 @@ export function surfaceAppliesToModel(
       !surface.applicable_product_types.includes(type)) return false;
   if (!topCategories.length || surface.kind !== "TABLETOP") return true;
   return !surface.material_family || topCategories.includes(surface.material_family);
+}
+
+export function catalogVariantSize(code: string, product: ProductDimensions & { product_type: string }) {
+  if (code === "CUSTOM") {
+    return { size_code: code, size_label: "Custom", length_ft: null, width_ft: null };
+  }
+
+  const dimensions = readProductDimensions(product);
+  const [length, width] = code === "STANDARD"
+    ? [dimensions.base_length_ft, dimensions.base_width_ft]
+    : code.split("X").map(Number);
+
+  const label = product.product_type === "CHAIR"
+    ? formatProductDimensions({ ...dimensions, base_length_ft: length, base_width_ft: width })
+    : length !== null && width !== null ? `${length} × ${width} ft` : null;
+
+  return {
+    size_code: code === "STANDARD" ? code : `${length}x${width}`,
+    size_label: label ?? "Standard",
+    length_ft: length,
+    width_ft: width,
+  };
 }

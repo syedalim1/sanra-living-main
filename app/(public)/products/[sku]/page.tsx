@@ -1,3 +1,4 @@
+import { readProductDimensions, formatProductDimensions, type ProductDimensions } from "@/lib/productDimensions";
 import "server-only";
 
 import React from "react";
@@ -44,15 +45,12 @@ interface SkuPageProps {
   params: Promise<{ sku: string }>;
 }
 
-type PublicProduct = {
+type PublicProduct = ProductDimensions & {
   id: string;
   sku: string;
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number;
-  base_width_ft: number;
-  base_height_ft?: number;
   allowed_top_categories: string[];
   frame_material?: string | null;
   short_description?: string | null;
@@ -85,8 +83,8 @@ const KNOWN_PRODUCTS: Record<
     name: string;
     category: string;
     product_type: string;
-    base_length_ft: number;
-    base_width_ft: number;
+    base_length_ft: number | null;
+    base_width_ft: number | null;
     main_image_url: string;
     hover_blueprint_img?: string | null;
     warranty_text: string;
@@ -146,8 +144,8 @@ const KNOWN_PRODUCTS: Record<
     name: "Cafe Chair",
     category: "SS & MS Chairs",
     product_type: "CHAIR",
-    base_length_ft: 1.5,
-    base_width_ft: 1.5,
+    base_length_ft: null,
+    base_width_ft: null,
     main_image_url: "/images/placeholder-chair.svg",
     hover_blueprint_img: null,
     warranty_text: "7-Year Weld Warranty",
@@ -161,8 +159,8 @@ const KNOWN_PRODUCTS: Record<
     name: "Bar Stool",
     category: "SS & MS Chairs",
     product_type: "CHAIR",
-    base_length_ft: 1.4,
-    base_width_ft: 1.4,
+    base_length_ft: null,
+    base_width_ft: null,
     main_image_url: "/images/placeholder-chair.svg",
     hover_blueprint_img: null,
     warranty_text: "7-Year Weld Warranty",
@@ -372,9 +370,7 @@ export default async function SkuPage({ params }: SkuPageProps) {
         name: prodData.name,
         category: prodData.category,
         product_type: prodData.product_type,
-        base_length_ft: Number(prodData.base_length_ft),
-        base_width_ft: Number(prodData.base_width_ft),
-        base_height_ft: Number(prodData.base_height_ft ?? 2.5),
+        ...readProductDimensions(prodData),
         top_category_images:
           prodData.top_category_images &&
           typeof prodData.top_category_images === "object"
@@ -428,7 +424,7 @@ export default async function SkuPage({ params }: SkuPageProps) {
 
   // Pre-seed fallback
   if (!product && KNOWN_PRODUCTS[upperSku]) {
-    product = KNOWN_PRODUCTS[upperSku];
+    product = { ...KNOWN_PRODUCTS[upperSku], ...readProductDimensions(KNOWN_PRODUCTS[upperSku]) };
   }
 
   // Unknown SKU -> 404
@@ -651,6 +647,10 @@ export default async function SkuPage({ params }: SkuPageProps) {
           seoH1={seoH1}
           imageAltText={imageAltText}
         />
+
+        {product.product_type === "CHAIR" && publishedVariants.length === 0 && formatProductDimensions(product) && (
+          <p className="mt-6 text-sm text-neutral-600">{formatProductDimensions(product)}</p>
+        )}
 
         {relatedSets.length > 0 && (
           <section className="mt-12 border-t border-neutral-200 pt-8">

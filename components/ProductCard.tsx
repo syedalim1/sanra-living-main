@@ -1,5 +1,6 @@
 "use client";
 
+import { formatProductDimensions } from "@/lib/productDimensions";
 import { useState } from "react";
 import Link from "next/link";
 import { Ruler } from "lucide-react";
@@ -12,8 +13,9 @@ export interface CatalogProduct {
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number;
-  base_width_ft: number;
+  base_length_ft: number | null;
+  base_width_ft: number | null;
+  base_height_ft?: number | null;
   main_image_url: string | null;
   hover_blueprint_img?: string | null;
   from_price: number | null;
@@ -32,6 +34,10 @@ export default function ProductCard({ product }: { product: CatalogProduct }) {
   const alternate = hasAlternate && (selectedView ?? hovered);
   const image = alternate ? product.hover_blueprint_img : product.main_image_url;
   const href = productPath(product.sku);
+  const { base_length_ft: length, base_width_ft: width } = product;
+  const dimensions = product.product_type === "CHAIR"
+    ? formatProductDimensions({ base_length_ft: length, base_width_ft: width, base_height_ft: product.base_height_ft ?? null })
+    : length && width ? `${length} × ${width} ft` : null;
 
   return (
     <article className="sanra-product-card">
@@ -76,9 +82,9 @@ export default function ProductCard({ product }: { product: CatalogProduct }) {
         <h3>
           <Link href={href}>{product.name}</Link>
         </h3>
-        {product.base_length_ft > 0 && product.base_width_ft > 0 && (
+        {dimensions && (
           <p className="sanra-product-dimensions">
-            {product.base_length_ft} × {product.base_width_ft} ft
+            {dimensions}
           </p>
         )}
         <div className="flex flex-wrap gap-1.5 mt-2">

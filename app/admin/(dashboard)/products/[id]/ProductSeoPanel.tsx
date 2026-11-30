@@ -18,7 +18,7 @@ export default function ProductSeoPanel({
   productId: string;
   productName: string;
   category: string;
-  dimensionsLabel: string;
+  dimensionsLabel: string | null;
   seo: {
     seo_title: string | null;
     meta_description: string | null;
@@ -30,7 +30,7 @@ export default function ProductSeoPanel({
   const [state, action, saving] = useActionState(saveProductSeoAction, initialState);
 
   const suggestedTitle = `${productName} | ${category} | SANRA LIVING`;
-  const suggestedDesc = `${productName} (${dimensionsLabel}) manufactured by SANRA LIVING, Coimbatore for commercial and institutional spaces.`;
+  const suggestedDesc = `${productName}${dimensionsLabel ? ` (${dimensionsLabel})` : ""} manufactured by SANRA LIVING, Coimbatore for commercial and institutional spaces.`;
   const suggestedAlt = `${productName} — commercial steel furniture by SANRA LIVING`;
 
   return (

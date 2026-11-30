@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/auth";
 import { catalogWriteError, refreshCatalogProduct, setCatalogPublication } from "@/lib/admin/productWorkflow";
 import { NonNegativeMoney, parseBoolean } from "@/lib/admin/validation";
-import { suggestPricingProfile, surfaceAppliesToModel } from "@/lib/admin/variantSetup";
+import { catalogVariantSize, suggestPricingProfile, surfaceAppliesToModel } from "@/lib/admin/variantSetup";
 import { createServerClient } from "@/lib/supabase/server";
 
 export interface VariantAdminActionState {
@@ -31,19 +31,6 @@ function textOrNull(value: FormDataEntryValue | null) {
   return typeof value === "string" ? value.trim() || null : null;
 }
 
-function variantSize(code: string, product: { base_length_ft: number; base_width_ft: number }) {
-  if (code === "CUSTOM") return { size_code: code, size_label: "Custom", length_ft: null, width_ft: null };
-  const [length, width] = code === "STANDARD"
-    ? [Number(product.base_length_ft), Number(product.base_width_ft)]
-    : code.split("X").map(Number);
-  return {
-    size_code: code === "STANDARD" ? code : `${length}x${width}`,
-    size_label: `${length} × ${width} ft`,
-    length_ft: length,
-    width_ft: width,
-  };
-}
-
 export async function generateProductVariantsAction(
   _prev: VariantAdminActionState,
   formData: FormData,
@@ -62,7 +49,7 @@ export async function generateProductVariantsAction(
   try {
     const db = createServerClient();
     const [product, cats, surfaces, profiles] = await Promise.all([
-      db.from("products").select("sku, product_type, base_length_ft, base_width_ft, allowed_top_categories")
+      db.from("products").select("sku, product_type, base_length_ft, base_width_ft, base_height_ft, allowed_top_categories")
         .eq("id", d.product_id).maybeSingle(),
       db.from("build_categories").select("id, frame_material, level").eq("is_active", true).order("sort_order"),
       db.from("surface_options").select("id, code, kind, material_family, applicable_product_types").eq("is_active", true),
@@ -82,11 +69,11 @@ export async function generateProductVariantsAction(
     }
 
     const sizes = [...new Map(d.sizes.map((code) => {
-      const dims = variantSize(code, model);
+      const dims = catalogVariantSize(code, model);
       return [dims.size_code, dims];
     })).values()];
-    if (sizes.some(({ length_ft, width_ft }) => length_ft != null && width_ft != null &&
-        (length_ft <= 0 || width_ft <= 0 || length_ft > 200 || width_ft > 200))) {
+    if (sizes.some(({ length_ft, width_ft }) => [length_ft, width_ft].some((value) =>
+      value !== null && (value <= 0 || value > 200)))) {
       return { ok: false, error: "Enter size dimensions between 0.01 and 200 ft." };
     }
 
