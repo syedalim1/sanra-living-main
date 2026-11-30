@@ -73,7 +73,7 @@ jobs:
           psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f scripts/ci/pg-bootstrap.sql
           psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/001_init.sql
           psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/002_catalog.sql
-          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/seed.sql
+          sed -e "s/'₹\/kg'/'KG'/g" -e "s/'₹\/sqft'/'SQFT'/g" supabase/seed.sql | psql "$CI_PG_URL" -v ON_ERROR_STOP=1
           for f in $(ls supabase/migrations/*.sql | sort); do
             case "$f" in
               supabase/migrations/001_init.sql|supabase/migrations/002_catalog.sql|supabase/migrations/20261130120000_production_readiness.sql)
