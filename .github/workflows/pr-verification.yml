@@ -23,13 +23,14 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U ci_user -d sanra_disposable"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
 
     env:
       CI_PG_URL: postgres://ci_user:ci_password@localhost:5432/sanra_disposable
+      NEXT_PUBLIC_SITE_URL: https://sanraliving.com
 
     steps:
       - name: Checkout repository
@@ -54,6 +55,9 @@ jobs:
           CI_WARRANTY_PDF_PATH=/tmp/ci-warranty.pdf npm test
           npm run typecheck
           npm run lint
+          NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:54321" \
+          NEXT_PUBLIC_SUPABASE_ANON_KEY="ci-dummy-anon-key-not-production" \
+          SUPABASE_SERVICE_ROLE_KEY="ci-dummy-service-role-key-not-production" \
           npm run build
 
       - name: Scan rendered warranty certificate QR code from PDF PNG
