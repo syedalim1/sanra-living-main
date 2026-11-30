@@ -1,4 +1,4 @@
-﻿.sanra-site {
+.sanra-site {
   --paper: #f3f0e8;
   --chalk: #faf8f3;
   --ink: #222b29;
@@ -536,6 +536,9 @@ html:has(.sanra-site) { scroll-padding-top: 84px; }
   .sanra-sets-copy .sanra-button { margin-top: 14px; }
   .sanra-quote .sanra-actions { justify-content: start; }
   .sanra-footer-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  .sanra-footer-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 360px) {
   .sanra-hero h1 { font-size: 2.45rem; }

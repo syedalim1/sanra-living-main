@@ -5,6 +5,7 @@ import { Loader2, Plus, Trash2, Calculator } from "lucide-react";
 import {
   deletePricingTierAction,
   previewPricingAction,
+  saveBuildCategoryWarrantyAction,
   saveBulkRuleAction,
   savePricingProfileAction,
   savePricingTierAction,
@@ -19,15 +20,31 @@ import type {
 
 const initialState: PricingRulesActionState = {};
 
+interface BuildCategoryWarranty {
+  id: string;
+  code: string;
+  frame_material: string;
+  level: string;
+  public_label: string;
+  warranty_years: number | null;
+  warranty_terms: string | null;
+}
+
 export default function PricingRulesClient({
   profiles,
   bulkRules,
   tiers,
+  buildCategories,
 }: {
   profiles: PrivatePricingProfile[];
   bulkRules: PrivateBulkRule[];
   tiers: PrivatePricingTier[];
+  buildCategories: BuildCategoryWarranty[];
 }) {
+  const [warrantyState, warrantyAction, savingWarranty] = useActionState(
+    saveBuildCategoryWarrantyAction,
+    initialState
+  );
   const [profileState, profileAction, savingProfile] = useActionState(
     savePricingProfileAction,
     initialState
@@ -191,7 +208,7 @@ export default function PricingRulesClient({
           <form
             key={p.id}
             action={profileAction}
-            className="grid grid-cols-2 md:grid-cols-9 gap-2 items-end p-3 rounded-lg border border-neutral-200 bg-neutral-50/50"
+            className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-9 gap-2 items-end p-3 rounded-lg border border-neutral-200 bg-neutral-50/50"
           >
             <input type="hidden" name="id" value={p.id} />
             <input type="hidden" name="code" value={p.code} />
@@ -256,7 +273,7 @@ export default function PricingRulesClient({
         {/* Create New Pricing Profile */}
         <form
           action={profileAction}
-          className="grid grid-cols-2 md:grid-cols-9 gap-2 items-end pt-3 border-t border-neutral-200"
+          className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-9 gap-2 items-end pt-3 border-t border-neutral-200"
         >
           <div>
             <label className="block text-[10px] font-bold text-neutral-500">New Code</label>
@@ -337,7 +354,7 @@ export default function PricingRulesClient({
           <form
             key={rule.id}
             action={bulkAction}
-            className="grid grid-cols-2 md:grid-cols-7 gap-2 items-end p-3 rounded-lg border border-neutral-200 bg-neutral-50/50"
+            className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-7 gap-2 items-end p-3 rounded-lg border border-neutral-200 bg-neutral-50/50"
           >
             <input type="hidden" name="product_type" value={rule.product_type} />
             <div>
@@ -437,6 +454,77 @@ export default function PricingRulesClient({
             Add Tier
           </button>
         </form>
+      </div>
+
+      {/* Material & Build Grade Warranty Settings */}
+      <div className="bg-white rounded-xl border border-neutral-200 p-5 space-y-4">
+        <div>
+          <h2 className="text-sm font-bold text-[#111111]">
+            Material &amp; Build Grade Warranty Configuration
+          </h2>
+          <p className="text-xs text-neutral-500 mt-1">
+            Configure default warranty years and certificate terms per steel material and grade. Products can override these individually.
+          </p>
+        </div>
+        {warrantyState.error && <p className="text-xs text-red-600">{warrantyState.error}</p>}
+        {warrantyState.message && (
+          <p className="text-xs text-emerald-700 font-semibold">{warrantyState.message}</p>
+        )}
+
+        <div className="space-y-3">
+          {buildCategories.map((cat) => (
+            <form
+              key={cat.id}
+              action={warrantyAction}
+              className="grid grid-cols-1 md:grid-cols-[11rem_7rem_1fr_auto] gap-3 items-end p-3 rounded-lg border border-neutral-200 bg-neutral-50/50"
+            >
+              <input type="hidden" name="id" value={cat.id} />
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  {cat.frame_material} · {cat.public_label}
+                </p>
+                <p className="font-mono text-xs font-bold text-neutral-900 mt-0.5">
+                  {cat.code}
+                </p>
+              </div>
+              <label className="block">
+                <span className="block text-[10px] font-bold uppercase text-neutral-500 mb-1">
+                  Years
+                </span>
+                <input
+                  name="warranty_years"
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={1}
+                  required
+                  defaultValue={cat.warranty_years ?? ""}
+                  placeholder="Years"
+                  className="w-full px-2.5 py-2 rounded-lg border border-neutral-300 bg-white text-xs"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-[10px] font-bold uppercase text-neutral-500 mb-1">
+                  Warranty Terms
+                </span>
+                <input
+                  name="warranty_terms"
+                  maxLength={800}
+                  defaultValue={cat.warranty_terms ?? ""}
+                  placeholder="Terms printed on the digital warranty certificate"
+                  className="w-full px-2.5 py-2 rounded-lg border border-neutral-300 bg-white text-xs"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={savingWarranty}
+                className="px-3.5 py-2 rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 disabled:opacity-50"
+              >
+                Save
+              </button>
+            </form>
+          ))}
+        </div>
       </div>
     </div>
   );

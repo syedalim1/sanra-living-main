@@ -6,6 +6,7 @@ import { Search, Plus, ClipboardList } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { formatINRExact } from "@/lib/format";
+import { formatDateIST } from "@/lib/dates";
 import { STAGES, STAGE_LABELS, type Stage } from "@/lib/tracking/types";
 
 export const metadata = {
@@ -21,9 +22,13 @@ interface OrdersPageProps {
 }
 
 function stageChip(stage: Stage): string {
-  return stage === "READY"
-    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-    : "bg-neutral-100 text-neutral-700 border-neutral-200";
+  if (stage === "DELIVERED") {
+    return "bg-emerald-50 text-emerald-800 border-emerald-200";
+  }
+  if (stage === "READY") {
+    return "bg-sky-50 text-sky-800 border-sky-200";
+  }
+  return "bg-neutral-100 text-neutral-700 border-neutral-200";
 }
 
 export const instant = false;
@@ -185,9 +190,7 @@ export default async function AdminOrdersPage({ searchParams }: OrdersPageProps)
                       {formatINRExact(Number(order.balance_due))}
                     </td>
                     <td className="px-3 py-3 text-[11px] text-neutral-500 whitespace-nowrap">
-                      {new Date(order.created_at).toLocaleDateString("en-IN", {
-                        dateStyle: "medium",
-                      })}
+                      {formatDateIST(order.created_at)}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <Link

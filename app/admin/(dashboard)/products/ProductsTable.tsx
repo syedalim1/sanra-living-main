@@ -5,7 +5,8 @@ import { adminImageUrl } from "@/lib/media/paths";
 import { useState, useActionState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Archive, PackageOpen } from "lucide-react";
+import { Loader2, Pencil, Archive, PackageOpen, ExternalLink } from "lucide-react";
+import { productPath } from "@/lib/site";
 import AdminToast, { type ToastKind } from "@/components/admin/Toast";
 import {
   archiveProductAction,
@@ -162,6 +163,15 @@ export default function ProductsTable({ products }: { products: AdminProduct[] }
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-2">
+                    <Link
+                      href={product.is_active ? productPath(product.sku) : `/admin/products/${product.id}/preview`}
+                      target={product.is_active ? "_blank" : undefined}
+                      rel={product.is_active ? "noreferrer" : undefined}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-neutral-300 bg-white text-[10px] font-bold uppercase tracking-wider text-neutral-700 hover:bg-neutral-100"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      {product.is_active ? "View" : "Preview"}
+                    </Link>
                     <Link
                       href={`/admin/products/${product.id}`}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#111111] text-white text-[10px] font-bold uppercase tracking-wider hover:bg-black"

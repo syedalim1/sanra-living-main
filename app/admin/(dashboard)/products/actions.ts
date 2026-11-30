@@ -111,6 +111,9 @@ export async function saveProductAction(
       return editingLegacy && value ? Number(value) : undefined;
     };
 
+    const rawWarrantyYears = formString(formData.get("warranty_years")).trim();
+    const parsedWarrantyYears = rawWarrantyYears ? Math.trunc(Number(rawWarrantyYears)) : null;
+
     const parsed = ProductFormSchema.safeParse({
       sku: formString(formData.get("sku")),
       name: formString(formData.get("name")),
@@ -126,6 +129,8 @@ export async function saveProductAction(
       material_tags: formStringArray(formData, "material_tags"),
       sort_order: Math.trunc(parseNumber(formData.get("sort_order"), 100)),
       warranty_text: formString(formData.get("warranty_text")),
+      warranty_years: parsedWarrantyYears,
+      warranty_terms: formString(formData.get("warranty_terms")) || null,
       is_knockdown_available: parseBoolean(formData.get("is_knockdown_available")),
       allowed_top_categories: formStringArray(formData, "allowed_top_categories"),
       direct_price: legacyNumber("direct_price"),
@@ -211,6 +216,15 @@ export async function saveProductAction(
           );
         }
       }
+      const multiGalleryFiles = formData
+        .getAll("gallery_images_multi")
+        .filter((entry): entry is File => entry instanceof File && entry.size > 0)
+        .slice(0, 8);
+      for (let i = 0; i < multiGalleryFiles.length; i += 1) {
+        uploadedGallery.push(
+          await storeProductImage(db, values.sku, `gallery-m${i + 1}`, multiGalleryFiles[i])
+        );
+      }
     } catch (error) {
       await discardUploads(db, [
         uploadedMainUrl,
@@ -246,8 +260,22 @@ export async function saveProductAction(
       }
     }
 
+    const hasGalleryEditor = parseBoolean(formData.get("has_gallery_editor"));
+    const keptGallery = hasGalleryEditor
+      ? formStringArray(formData, "kept_gallery_images").slice(0, 8)
+      : [];
+    const removedGallery = hasGalleryEditor
+      ? formStringArray(formData, "removed_gallery_images")
+      : [];
+
     const nextMain = uploadedMainUrl ?? (!productId || removeMainImage ? PRODUCT_PLACEHOLDER : undefined);
     const nextHover = uploadedHoverUrl ?? (!productId || removeHoverImage ? null : undefined);
+    const nextGallery = hasGalleryEditor
+      ? [...keptGallery, ...uploadedGallery].slice(-8)
+      : !productId || uploadedGallery.length > 0
+      ? uploadedGallery
+      : undefined;
+
     const productPatch = {
       sku: values.sku,
       name: values.name,
@@ -261,13 +289,16 @@ export async function saveProductAction(
       short_description: values.short_description || null,
       is_knockdown_available: values.is_knockdown_available,
       warranty_text: values.warranty_text,
+      ...(values.warranty_years !== undefined ? { warranty_years: values.warranty_years } : {}),
+      ...(values.warranty_terms !== undefined ? { warranty_terms: values.warranty_terms || null } : {}),
       use_cases: values.use_cases,
       material_tags: values.material_tags,
       sort_order: values.sort_order,
       main_image_url: nextMain,
       hover_blueprint_img: nextHover,
       top_category_images: !productId || Object.keys(topPatch).length > 0 ? topPatch : undefined,
-      gallery_images: !productId || uploadedGallery.length > 0 ? uploadedGallery : undefined,
+      gallery_images: nextGallery,
+      ...(hasGalleryEditor ? { _replace_gallery: true } : {}),
     };
 
     const { data: savedProductId, error } = await db.rpc("admin_save_catalog_product", {
@@ -295,9 +326,10 @@ export async function saveProductAction(
         nextMain !== undefined ? previous.main_image_url : null,
         nextHover !== undefined ? previous.hover_blueprint_img : null,
         ...Object.keys(topPatch).map((key) => previous.top_category_images?.[key] as string | undefined),
+        ...removedGallery,
       ];
       for (const url of new Set(oldPhotos)) {
-        if (url && !Object.values(topPatch).includes(url) && url !== nextMain && url !== nextHover &&
+        if (url && !Object.values(topPatch).includes(url) && url !== nextMain && url !== nextHover && !keptGallery.includes(url) &&
           !(await isImageReferencedByVariant(db, productId, url))) {
           await discardUploads(db, [url]);
         }

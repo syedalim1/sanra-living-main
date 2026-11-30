@@ -154,7 +154,10 @@ export default function OrderPhotosManager({
     async (previous: OrderActionResult, formData: FormData) => {
       const result = await uploadOrderPhotoAction(previous, formData);
       if (result.ok) {
-        setToast({ kind: "success", message: "Photo uploaded." });
+        setToast({
+          kind: "success",
+          message: result.message ?? "Photo(s) uploaded with SANRA watermark.",
+        });
         router.refresh();
       } else {
         setToast({
@@ -170,9 +173,11 @@ export default function OrderPhotosManager({
   return (
     <section className="bg-white rounded-xl border border-neutral-200 overflow-hidden">
       <div className="px-5 py-4 border-b border-neutral-100">
-        <h2 className="text-sm font-bold text-[#111111]">WIP Photos</h2>
+        <h2 className="text-sm font-bold text-[#111111]">
+          Factory Progress Photos ({photos.length})
+        </h2>
         <p className="text-[11px] text-neutral-500 mt-1">
-          Private bucket. Customer-visible photos use short-lived signed URLs.
+          Private bucket with automatic SANRA LIVING watermarking. Select up to 10 photos at once; customer-visible photos use short-lived signed URLs.
         </p>
       </div>
 
@@ -181,10 +186,11 @@ export default function OrderPhotosManager({
           <input type="hidden" name="order_id" value={orderId} />
           <label className="space-y-1">
             <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-              Photo
+              Photos (1–10 images)
             </span>
             <CompressedFileInput
-              name="file"
+              name="files"
+              multiple
               required
               accept="image/jpeg,image/png,image/webp"
               className="block w-full text-[10px] text-neutral-600 file:mr-2 file:px-2 file:py-1 file:rounded file:border-0 file:bg-neutral-900 file:text-white file:text-[9px] file:font-bold file:uppercase"
@@ -193,10 +199,11 @@ export default function OrderPhotosManager({
 
           <label className="space-y-1">
             <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-              Caption
+              Caption (applied to batch)
             </span>
             <input
               name="caption"
+              placeholder="e.g. TIG welding & frame inspection"
               className="w-full px-2.5 py-2 rounded-md border border-neutral-300 bg-white text-xs"
             />
           </label>
@@ -221,7 +228,7 @@ export default function OrderPhotosManager({
               ) : (
                 <ImagePlus className="w-3 h-3" />
               )}
-              {uploading ? "Uploading..." : "Upload photo"}
+              {uploading ? "Watermarking & uploading..." : "Upload photo(s)"}
             </button>
           </div>
 

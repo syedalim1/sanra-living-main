@@ -7,7 +7,6 @@ import {
   MATERIAL_TAGS,
   PRODUCT_TYPES,
   TOP_CATEGORIES,
-  WARRANTY_PRESETS,
 } from "@/lib/admin/validation";
 import { PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
 import { formatBytes } from "@/lib/imageCompression";
@@ -43,17 +42,8 @@ const FRAME_MATERIAL_LABELS: Record<string, string> = {
   MS: "MS - Mild Steel",
   SS: "SS - Stainless Steel",
 };
-const DEFAULT_WARRANTY: Record<string, string> = {
-  MS: WARRANTY_PRESETS.MS,
-  SS: WARRANTY_PRESETS.SS,
-};
-
-function normalizeWarranty(text: string | null | undefined, frameMaterial: string): string {
-  if (!text) return DEFAULT_WARRANTY[frameMaterial] ?? WARRANTY_PRESETS.MS;
-  if (/10-Yr MIG/i.test(text) || /MIG Structural/i.test(text)) {
-    return WARRANTY_PRESETS.MS;
-  }
-  return text;
+function normalizeWarranty(text: string | null | undefined): string {
+  return text ?? "";
 }
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -276,7 +266,12 @@ export default function ProductForm({
   const [sku, setSku] = useState(product?.sku ?? "");
   const [name, setName] = useState(product?.name ?? "");
   const [materialTags, setMaterialTags] = useState(product?.material_tags ?? [initialMaterial]);
-  const [warranty, setWarranty] = useState(normalizeWarranty(product?.warranty_text, initialMaterial));
+  const [warranty, setWarranty] = useState(normalizeWarranty(product?.warranty_text));
+  const [warrantyYears, setWarrantyYears] = useState<string>(
+    product?.warranty_years != null ? String(product.warranty_years) : ""
+  );
+  const [galleryOrder, setGalleryOrder] = useState<string[]>(product?.gallery_images ?? []);
+  const [removedGallery, setRemovedGallery] = useState<string[]>([]);
   const [editLegacy, setEditLegacy] = useState(false);
 
   const showTopCategories = TOP_CATEGORY_PRODUCT_TYPES.has(productType);
@@ -287,9 +282,6 @@ export default function ProductForm({
   function updateMaterial(nextMaterial: "SS" | "MS") {
     setFrameMaterial(nextMaterial);
     setMaterialTags((current) => current.includes(nextMaterial) ? current : [...current, nextMaterial]);
-    if (Object.values(WARRANTY_PRESETS).some((preset) => warranty === preset)) {
-      setWarranty(WARRANTY_PRESETS[nextMaterial]);
-    }
   }
 
   function generateSku() {
@@ -357,21 +349,102 @@ export default function ProductForm({
           <ImageDropField key={product?.main_image_url ?? "main"} name="main_image" removeName="remove_main_image" label="Main photo" helper="Used on the product page and catalog." currentUrl={product?.main_image_url ?? null} />
           <ImageDropField key={product?.hover_blueprint_img ?? "hover"} name="hover_image" removeName="remove_hover_image" label="Blueprint" helper="Optional dimension or alternate view." currentUrl={product?.hover_blueprint_img ?? null} />
         </div>
-        <details className="mt-4 rounded-xl border border-neutral-200 p-3 sm:p-4">
-          <summary className="cursor-pointer text-sm font-semibold">Gallery and surface photos{product?.gallery_images?.length ? ` · ${product.gallery_images.length} in gallery` : ""}</summary>
+        <details className="mt-4 rounded-xl border border-neutral-200 p-3 sm:p-4" open={galleryOrder.length > 0}>
+          <summary className="cursor-pointer text-sm font-semibold">
+            Gallery and surface photos{galleryOrder.length ? ` · ${galleryOrder.length} in gallery` : ""}
+          </summary>
           {showTopCategories && (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <ImageDropField key={product?.top_category_images?.STONE ?? "stone"} name="top_stone_image" removeName="remove_top_stone_image" label="Granite top" helper="Shown when a granite top is selected." currentUrl={product?.top_category_images?.STONE ?? null} />
               <ImageDropField key={product?.top_category_images?.WOOD ?? "wood"} name="top_wood_image" removeName="remove_top_wood_image" label="Wood top" helper="Shown when a wood top is selected." currentUrl={product?.top_category_images?.WOOD ?? null} />
             </div>
           )}
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {[1, 2, 3, 4].map((index) => (
-              <label key={`${product?.gallery_images?.join("|") ?? ""}-${index}`} className="min-w-0 text-sm font-medium">
-                Gallery photo {index}
-                <input type="file" name={`gallery_image_${index}`} accept="image/jpeg,image/png,image/webp" className="mt-1 block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-neutral-100 file:px-3 file:py-2" />
-              </label>
-            ))}
+
+          {product && (
+            <>
+              <input type="hidden" name="has_gallery_editor" value="1" />
+              {galleryOrder.map((url) => (
+                <input key={`keep-${url}`} type="hidden" name="kept_gallery_images" value={url} />
+              ))}
+              {removedGallery.map((url) => (
+                <input key={`rm-${url}`} type="hidden" name="removed_gallery_images" value={url} />
+              ))}
+            </>
+          )}
+
+          {galleryOrder.length > 0 && (
+            <div className="mt-4 space-y-2">
+              <p className="text-xs font-semibold text-neutral-700">
+                Current Gallery Photos (saved on update; max 8)
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {galleryOrder.map((url, idx) => (
+                  <div key={url} className="rounded-lg border border-neutral-200 bg-neutral-50 overflow-hidden flex flex-col">
+                    <div className="aspect-square bg-white">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={adminImageUrl(url) ?? undefined} alt={`Gallery ${idx + 1}`} className="w-full h-full object-contain" />
+                    </div>
+                    <div className="p-2 flex items-center justify-between gap-1 text-[11px]">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() =>
+                            setGalleryOrder((curr) => {
+                              const next = [...curr];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              return next;
+                            })
+                          }
+                          className="px-1.5 py-0.5 rounded border border-neutral-300 bg-white disabled:opacity-30"
+                          title="Move left"
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === galleryOrder.length - 1}
+                          onClick={() =>
+                            setGalleryOrder((curr) => {
+                              const next = [...curr];
+                              [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                              return next;
+                            })
+                          }
+                          className="px-1.5 py-0.5 rounded border border-neutral-300 bg-white disabled:opacity-30"
+                          title="Move right"
+                        >
+                          →
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGalleryOrder((curr) => curr.filter((u) => u !== url));
+                          setRemovedGallery((curr) => (curr.includes(url) ? curr : [...curr, url]));
+                        }}
+                        className="px-2 py-0.5 rounded border border-red-200 text-red-700 hover:bg-red-50 font-semibold"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 space-y-3">
+            <label className="block min-w-0 text-sm font-medium">
+              Upload multiple gallery photos (up to 8 images, auto-watermarked)
+              <input
+                type="file"
+                name="gallery_images_multi"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                className="mt-1 block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-neutral-900 file:px-3 file:py-2 file:text-white"
+              />
+            </label>
           </div>
         </details>
       </EditorSection>
@@ -397,8 +470,16 @@ export default function ProductForm({
             </select>
           </label>
           <label className="text-sm font-semibold">
-            Warranty
-            <input name="warranty_text" value={warranty} onChange={(event) => setWarranty(event.target.value)} required minLength={2} maxLength={240} className={editorInput} />
+            Warranty badge label
+            <input name="warranty_text" value={warranty} onChange={(event) => setWarranty(event.target.value)} required minLength={2} maxLength={240} placeholder="e.g. 5-Yr Structural Weld Warranty" className={editorInput} />
+          </label>
+          <label className="text-sm font-semibold">
+            Warranty period (years)
+            <input name="warranty_years" type="number" min={0} max={50} step={1} value={warrantyYears} onChange={(event) => setWarrantyYears(event.target.value)} placeholder="e.g. 5 or 10" className={editorInput} />
+          </label>
+          <label className="text-sm font-semibold sm:col-span-2">
+            Warranty certificate terms (product-specific)
+            <textarea name="warranty_terms" rows={2} maxLength={800} defaultValue={product?.warranty_terms ?? ""} placeholder="Optional custom warranty terms printed on the digital warranty certificate for orders containing this product." className={editorInput} />
           </label>
           <fieldset className="min-w-0">
             <legend className="mb-1 text-sm font-semibold">Catalog material tags</legend>

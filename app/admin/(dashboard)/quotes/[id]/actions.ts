@@ -133,19 +133,36 @@ export async function convertQuoteToOrderAction(
 
   const name = formString(formData.get("customer_name")).trim();
   const phone = formString(formData.get("customer_phone")).trim();
-  if (name.length > 160 || phone.length > 32) {
-    return { ok: false, error: "Check the customer name and mobile number." };
+  const rawWarrantyYears = formString(formData.get("warranty_years")).trim();
+  const warrantyTerms = formString(formData.get("warranty_terms")).trim();
+  if (name.length > 160 || phone.length > 32 || warrantyTerms.length > 800) {
+    return { ok: false, error: "Check the customer name, mobile number, and warranty details." };
+  }
+
+  let warrantyYears: number | undefined;
+  if (rawWarrantyYears) {
+    const parsedYears = Number(rawWarrantyYears);
+    if (!Number.isInteger(parsedYears) || parsedYears < 0 || parsedYears > 50) {
+      return { ok: false, error: "Warranty years must be a whole number between 0 and 50." };
+    }
+    warrantyYears = parsedYears;
   }
 
   let orderId: string;
   try {
     const db = createServerClient();
-    const { data, error } = await db.rpc("admin_convert_quotation_to_order", {
+    const rpcArgs: Record<string, unknown> = {
       p_quote_id: quoteId,
       p_customer_name: name || null,
       p_customer_phone: phone || null,
       p_actor: session.email,
-    });
+    };
+    if (warrantyYears !== undefined || Boolean(warrantyTerms)) {
+      rpcArgs.p_warranty_years = warrantyYears ?? null;
+      rpcArgs.p_warranty_terms = warrantyTerms || null;
+    }
+
+    const { data, error } = await db.rpc("admin_convert_quotation_to_order", rpcArgs);
     if (error || typeof data !== "string") {
       if (error && !["P0001", "P0002", "22003"].includes(error.code)) {
         console.error("Quotation conversion failed", { quoteId, code: error.code });

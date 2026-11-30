@@ -57,9 +57,13 @@ export default function ProductLifecycleActions({ product, checklist }: {
             {product.is_active ? "Unpublish" : "Publish product"}
           </button>
         </form>
-        {product.is_active && (
+        {product.is_active ? (
           <a href={productPath(product.sku)} target="_blank" rel="noreferrer" className={editorSecondary}>
-            <ExternalLink className="size-4" /> View product
+            <ExternalLink className="size-4" /> View live product
+          </a>
+        ) : (
+          <a href={`/admin/products/${product.id}/preview`} className={editorSecondary}>
+            <ExternalLink className="size-4" /> Preview draft
           </a>
         )}
       </div>

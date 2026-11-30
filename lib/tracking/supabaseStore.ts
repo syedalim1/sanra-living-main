@@ -14,7 +14,7 @@ export function createTrackingStore(db: SupabaseClient): TrackingStore {
       const { data, error } = await db
         .from("orders")
         .select(
-          "id, tracking_code, customer_name_masked, phone_last_4, current_stage, configured_items_json, warranty_years, warranty_expiry_date, created_at, archived"
+          "id, tracking_code, customer_name_masked, phone_last_4, current_stage, configured_items_json, warranty_years, warranty_terms, delivered_on, warranty_expiry_date, created_at, archived"
         )
         .eq("tracking_code", code)
         .maybeSingle();

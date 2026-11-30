@@ -9,24 +9,30 @@ import {
   updateOrderAction,
 } from "@/app/admin/(dashboard)/orders/actions";
 import type { AdminOrder, OrderActionResult } from "@/lib/admin/order-types";
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/admin/order-types";
+import { formatINRExact } from "@/lib/format";
+import { todayInIST } from "@/lib/dates";
 
 interface EditableItem {
   name: string;
   size: string;
   configuration: string;
   quantity: number;
+  warranty_years?: number | null;
+  warranty_text?: string | null;
+  warranty_terms?: string | null;
 }
 
 const initialResult: OrderActionResult = {};
 
 function toEditableItems(order?: AdminOrder): EditableItem[] {
   if (!order || !Array.isArray(order.configured_items_json)) {
-    return [{ name: "", size: "Standard", configuration: "", quantity: 1 }];
+    return [{ name: "", size: "Standard", configuration: "", quantity: 1, warranty_years: null, warranty_text: null }];
   }
 
   const rows = order.configured_items_json as Array<Record<string, unknown>>;
   if (rows.length === 0) {
-    return [{ name: "", size: "Standard", configuration: "", quantity: 1 }];
+    return [{ name: "", size: "Standard", configuration: "", quantity: 1, warranty_years: null, warranty_text: null }];
   }
 
   return rows.map((row) => ({
@@ -37,6 +43,18 @@ function toEditableItems(order?: AdminOrder): EditableItem[] {
     quantity: Number.isInteger(Number(row.quantity)) && Number(row.quantity) > 0
       ? Number(row.quantity)
       : 1,
+    warranty_years:
+      row.warranty_years != null && Number.isInteger(Number(row.warranty_years))
+        ? Number(row.warranty_years)
+        : null,
+    warranty_text:
+      typeof row.warranty_text === "string" && row.warranty_text.trim()
+        ? row.warranty_text.trim()
+        : null,
+    warranty_terms:
+      typeof row.warranty_terms === "string" && row.warranty_terms.trim()
+        ? row.warranty_terms.trim()
+        : null,
   }));
 }
 
@@ -70,7 +88,7 @@ export default function OrderForm({
   const updateItem = (
     index: number,
     field: keyof EditableItem,
-    value: string | number
+    value: string | number | null
   ) => {
     setItems((current) =>
       current.map((item, itemIndex) =>
@@ -264,6 +282,53 @@ export default function OrderForm({
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
+
+              <label className="sm:col-span-3 space-y-1">
+                <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-500">
+                  Item Warranty (yrs)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={1}
+                  value={item.warranty_years ?? ""}
+                  placeholder="Optional"
+                  onChange={(event) => {
+                    const raw = event.target.value.trim();
+                    updateItem(
+                      index,
+                      "warranty_years",
+                      raw === "" ? null : Math.max(0, Math.min(50, Math.trunc(Number(raw) || 0)))
+                    );
+                  }}
+                  className="w-full px-2.5 py-2 rounded-md border border-neutral-300 bg-white text-xs"
+                />
+              </label>
+
+              <label className="sm:col-span-9 space-y-1">
+                <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-500">
+                  Item Warranty Label / Terms (optional — preserved for mixed-product orders)
+                </span>
+                <input
+                  value={item.warranty_terms ?? item.warranty_text ?? ""}
+                  onChange={(event) =>
+                    setItems((current) =>
+                      current.map((entry, itemIndex) =>
+                        itemIndex === index
+                          ? {
+                              ...entry,
+                              warranty_terms: event.target.value || null,
+                              warranty_text: event.target.value || null,
+                            }
+                          : entry
+                      )
+                    )
+                  }
+                  placeholder="e.g. 10-Yr SS TIG Weld Warranty or 5-Yr MS Structural Warranty"
+                  className="w-full px-2.5 py-2 rounded-md border border-neutral-300 bg-white text-xs"
+                />
+              </label>
             </div>
           ))}
         </div>
@@ -271,16 +336,16 @@ export default function OrderForm({
 
       <section className="bg-white rounded-xl border border-neutral-200 overflow-hidden">
         <div className="px-5 py-4 border-b border-neutral-100">
-          <h2 className="text-sm font-bold text-[#111111]">Commercials</h2>
+          <h2 className="text-sm font-bold text-[#111111]">Commercials &amp; Warranty</h2>
           <p className="text-[11px] text-neutral-500 mt-1">
-            Visible in admin only. Balance due is recalculated on the server.
+            Money values are admin-only. Payment ledger updates balance automatically.
           </p>
         </div>
 
         <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <label className="space-y-1.5">
             <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-              Total amount
+              Total amount (₹)
             </span>
             <input
               name="total_amount"
@@ -293,24 +358,77 @@ export default function OrderForm({
             />
           </label>
 
-          <label className="space-y-1.5">
-            <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-              Advance paid
-            </span>
-            <input
-              name="advance_paid"
-              type="number"
-              min={0}
-              step="0.01"
-              defaultValue={order?.advance_paid ?? 0}
-              required
-              className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
-            />
-          </label>
+          {mode === "create" ? (
+            <>
+              <label className="space-y-1.5">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Initial Advance Paid (₹)
+                </span>
+                <input
+                  name="advance_paid"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  defaultValue={0}
+                  className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Advance Date (IST)
+                </span>
+                <input
+                  name="initial_payment_date"
+                  type="date"
+                  defaultValue={todayInIST()}
+                  className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Advance Method
+                </span>
+                <select
+                  name="initial_payment_method"
+                  defaultValue="UPI"
+                  className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
+                >
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>
+                      {PAYMENT_METHOD_LABELS[m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5 sm:col-span-2">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Advance Reference (optional)
+                </span>
+                <input
+                  name="initial_payment_reference"
+                  maxLength={120}
+                  placeholder="UTR / UPI ref / Receipt #"
+                  className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
+                />
+              </label>
+            </>
+          ) : (
+            <div className="space-y-1.5">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                Total Paid (Ledger)
+              </span>
+              <div className="px-3 py-2.5 rounded-lg border border-neutral-200 bg-neutral-50 text-sm font-bold text-neutral-800">
+                {formatINRExact(order?.advance_paid ?? 0)}
+              </div>
+              <p className="text-[10px] text-neutral-500">
+                Add or remove entries in Payment History above.
+              </p>
+            </div>
+          )}
 
           <label className="space-y-1.5">
             <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-              Warranty years
+              Order Warranty Override (yrs)
             </span>
             <input
               name="warranty_years"
@@ -318,25 +436,40 @@ export default function OrderForm({
               min={0}
               max={50}
               step={1}
-              defaultValue={order?.warranty_years ?? 10}
+              defaultValue={order?.warranty_years ?? ""}
+              placeholder="Leave blank for per-item"
               className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
             />
           </label>
 
-          {order?.current_stage === "READY" && (
+          {(order?.current_stage === "DELIVERED" || (order?.current_stage === "READY" && Boolean(order?.delivered_on))) && (
             <label className="space-y-1.5">
               <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                Delivered on
+                Handover / Delivered on (IST)
               </span>
               <input
                 name="delivered_on"
                 type="date"
                 defaultValue={order.delivered_on ?? ""}
-                required
+                required={order?.current_stage === "DELIVERED"}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-sm"
               />
             </label>
           )}
+
+          <label className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+              Custom Warranty Terms (optional — overrides default statement on certificate)
+            </span>
+            <textarea
+              name="warranty_terms"
+              rows={2}
+              maxLength={800}
+              defaultValue={order?.warranty_terms ?? ""}
+              placeholder="e.g. 10-year structural TIG weld & rust-free warranty on SS 304 frame; 5-year powder-coated MS weld warranty."
+              className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-sm"
+            />
+          </label>
         </div>
       </section>
 

@@ -1,0 +1,106 @@
+name: PR Verification (Isolated PostgreSQL, QR Scan, Bulk Import)
+
+on:
+  pull_request:
+    branches:
+      - redesign/sanra-commercial
+      - main
+  push:
+    branches:
+      - feat/production-readiness
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: sanra_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d sanra_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      CI_PG_URL: postgres://ci_user:ci_password@localhost:5432/sanra_disposable
+      NEXT_PUBLIC_SITE_URL: https://sanraliving.com
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install PostgreSQL client and QR/PDF inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client poppler-utils zbar-tools
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests, typecheck, lint, and production build (no production secrets)
+        run: |
+          CI_WARRANTY_PDF_PATH=/tmp/ci-warranty.pdf npm test
+          npm run typecheck
+          npm run lint
+          NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:54321" \
+          NEXT_PUBLIC_SUPABASE_ANON_KEY="ci-dummy-anon-key-not-production" \
+          SUPABASE_SERVICE_ROLE_KEY="ci-dummy-service-role-key-not-production" \
+          npm run build
+
+      - name: Scan rendered warranty certificate QR code from PDF PNG
+        run: |
+          test -f /tmp/ci-warranty.pdf
+          pdftoppm -png -r 220 /tmp/ci-warranty.pdf /tmp/ci-warranty-page
+          SCANNED_QR="$(zbarimg --raw -q /tmp/ci-warranty-page-1.png | tr -d '\r\n')"
+          echo "Scanned QR payload: $SCANNED_QR"
+          test "$SCANNED_QR" = "https://sanraliving.com/track"
+
+      - name: Bootstrap disposable PostgreSQL & apply previous repository schema
+        run: |
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f scripts/ci/pg-bootstrap.sql
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/001_init.sql
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/002_catalog.sql
+          sed -e "s/'₹\/kg'/'KG'/g" -e "s/'₹\/sqft'/'SQFT'/g" supabase/seed.sql | psql "$CI_PG_URL" -v ON_ERROR_STOP=1
+          for f in $(ls supabase/migrations/*.sql | sort); do
+            case "$f" in
+              supabase/migrations/001_init.sql|supabase/migrations/002_catalog.sql|supabase/migrations/20261130120000_production_readiness.sql)
+                continue
+                ;;
+            esac
+            echo "Applying previous migration: $f"
+            psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Seed representative pre-migration records under previous schema
+        run: psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f scripts/ci/seed-pre-migration.sql
+
+      - name: Apply new migration and verify idempotent re-run
+        run: |
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130120000_production_readiness.sql
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130120000_production_readiness.sql
+
+      - name: Verify existing order preservation, payment backfill, delivery dates & RPC permissions
+        run: psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f scripts/ci/verify-post-migration-preservation.sql
+
+      - name: Run SQL integration test suites
+        run: |
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f tests/sql/quote-order-conversion.sql
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f tests/sql/production-readiness.sql
+
+      - name: Verify end-to-end bulk product CSV import against disposable PostgreSQL
+        run: |
+          node -e 'require("esbuild").buildSync({ entryPoints: ["scripts/ci/verify-bulk-import-pg.ts"], outfile: "/tmp/verify-bulk-import-pg.cjs", bundle: true, platform: "node", format: "cjs", alias: { "server-only": "./scripts/ci/server-only-shim.ts" } })'
+          node /tmp/verify-bulk-import-pg.cjs

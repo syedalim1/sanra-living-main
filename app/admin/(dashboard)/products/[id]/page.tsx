@@ -115,6 +115,8 @@ export default async function AdminProductPage({ params, searchParams }: Product
       short_description: row.short_description ?? null,
       is_knockdown_available: Boolean(row.is_knockdown_available),
       warranty_text: row.warranty_text,
+      warranty_years: row.warranty_years == null ? null : Number(row.warranty_years),
+      warranty_terms: row.warranty_terms ?? null,
       main_image_url: row.main_image_url,
       hover_blueprint_img: row.hover_blueprint_img,
       is_active: Boolean(row.is_active),

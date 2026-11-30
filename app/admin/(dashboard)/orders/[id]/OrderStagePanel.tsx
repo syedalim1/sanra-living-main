@@ -17,6 +17,7 @@ import {
   STAGE_LABELS,
   type Stage,
 } from "@/lib/tracking/types";
+import { formatDateTimeIST, todayInIST } from "@/lib/dates";
 
 const initial: OrderActionResult = {};
 
@@ -146,20 +147,27 @@ export default function OrderStagePanel({
                 />
               </label>
 
-              {nextStage === "READY" && (
+              {nextStage === "DELIVERED" && (
                 <label className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                    Delivered on
+                    Actual Handover / Delivery Date (IST)
                   </span>
                   <input
                     name="delivered_on"
                     type="date"
+                    defaultValue={todayInIST()}
                     required
                     className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 bg-white text-xs"
                   />
                 </label>
               )}
             </div>
+
+            {nextStage === "READY" && (
+              <p className="text-[11px] text-neutral-500">
+                Ready marks fabrication &amp; QC complete at the factory. Warranty starts when marked Delivered / Handed Over.
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -178,7 +186,7 @@ export default function OrderStagePanel({
           </form>
         ) : (
           <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900">
-            Order is ready. Warranty certificate is available to the customer.
+            Order is delivered / handed over. Warranty certificate is available to the customer.
           </div>
         )}
 
@@ -229,10 +237,7 @@ export default function OrderStagePanel({
                     )}
                   </div>
                   <span className="text-[10px] text-neutral-500 whitespace-nowrap">
-                    {new Date(event.at).toLocaleString("en-IN", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
+                    {formatDateTimeIST(event.at)}
                   </span>
                 </li>
               ))}

@@ -93,20 +93,26 @@ export async function getPublicSurfaceOptions(
  * Explicitly maps only public fields; never touches private pricing or gauge tables.
  */
 export async function getPublicVariantsForProduct(
-  productId: string
+  productId: string,
+  options?: { includeDraftsForAdmin?: boolean }
 ): Promise<PublicProductVariant[]> {
   try {
+    const includeDrafts = Boolean(options?.includeDraftsForAdmin);
+    let variantQuery = supabaseServer
+      .from("product_variants")
+      .select(
+        "id, product_id, variant_code, frame_material, build_category_id, surface_option_id, size_code, size_label, length_ft, width_ft, height_ft, finish_label, variant_image_url, availability, lead_time_days, sort_order, products!inner()"
+      )
+      .eq("product_id", productId)
+      .eq("is_active", true)
+      .order("sort_order");
+
+    if (!includeDrafts) {
+      variantQuery = variantQuery.eq("products.is_active", true).eq("status", "PUBLISHED");
+    }
+
     const [variantsRes, buildCats, surfaces] = await Promise.all([
-      supabaseServer
-        .from("product_variants")
-        .select(
-          "id, product_id, variant_code, frame_material, build_category_id, surface_option_id, size_code, size_label, length_ft, width_ft, height_ft, finish_label, variant_image_url, availability, lead_time_days, sort_order, products!inner()"
-        )
-        .eq("product_id", productId)
-        .eq("products.is_active", true)
-        .eq("is_active", true)
-        .eq("status", "PUBLISHED")
-        .order("sort_order"),
+      variantQuery,
       getPublicBuildCategories(),
       getPublicSurfaceOptions(),
     ]);

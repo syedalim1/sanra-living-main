@@ -18,6 +18,9 @@ export default function QuoteDetailClient({
   quote,
   items,
   totals,
+  suggestedWarrantyYears,
+  suggestedWarrantyTerms,
+  warrantySummaryHint,
 }: {
   quote: {
     id: string;
@@ -51,6 +54,9 @@ export default function QuoteDetailClient({
     requires_quote: boolean;
   }>;
   totals: QuotePricingSummary;
+  suggestedWarrantyYears?: number | null;
+  suggestedWarrantyTerms?: string | null;
+  warrantySummaryHint?: string;
 }) {
   const [updateState, updateAction, updating] = useActionState(
     updateQuoteAction,
@@ -119,7 +125,7 @@ export default function QuoteDetailClient({
           <input type="hidden" name="quote_id" value={quote.id} />
           <h2 className="text-sm font-bold text-neutral-950">Convert to Order</h2>
           <p className="text-sm text-neutral-600">Use the customer’s actual contact details. They’ll use the last four digits of this number to track the order.</p>
-          <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
+          <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_11rem_auto]">
             <label className="text-sm font-medium">
               Customer name
               <input name="customer_name" autoComplete="name" required minLength={2} maxLength={160}
@@ -130,12 +136,27 @@ export default function QuoteDetailClient({
               <input name="customer_phone" type="tel" autoComplete="tel" required maxLength={32}
                 defaultValue={quote.phone ?? ""} className="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2" />
             </label>
+            <label className="text-sm font-medium">
+              Warranty override (years)
+              <input name="warranty_years" type="number" min={0} max={50} step={1}
+                defaultValue={suggestedWarrantyYears ?? ""} placeholder="Per-item"
+                className="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2" />
+            </label>
             <button type="submit" disabled={converting}
               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
               {converting && <Loader2 className="size-4 animate-spin" />}
               {converting ? "Converting…" : "Convert to Order"}
             </button>
           </div>
+          {warrantySummaryHint && (
+            <p className="text-xs text-neutral-600">{warrantySummaryHint}</p>
+          )}
+          <label className="block text-xs font-medium text-neutral-600">
+            Warranty terms override (optional — defaults from product/material settings)
+            <input name="warranty_terms" maxLength={800} defaultValue={suggestedWarrantyTerms ?? ""}
+              placeholder="Resolved automatically from quoted product & material if left blank"
+              className="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900" />
+          </label>
           {convState.error && <p role="alert" className="text-sm text-red-700">{convState.error}</p>}
         </form>
       )}

@@ -14,6 +14,7 @@ import {
 import { getClientIp, hashIp } from "@/lib/tracking/ip";
 import { checkTrackIpRateLimit } from "@/lib/tracking/rateLimit";
 import { buildWarrantyPdf } from "@/lib/pdf/warrantyPdf";
+import { readWatermarkLogo } from "@/lib/media/storage";
 
 const WarrantyRequestSchema = z.object({
   tracking_code: z.string().min(1).max(50),
@@ -76,9 +77,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const logoBytes = await readWatermarkLogo(db).catch(() => null);
     const pdfBytes = await buildWarrantyPdf({
       order: verification.order,
       issueDate: new Date(),
+      logoBytes,
     });
 
     return new NextResponse(Buffer.from(pdfBytes), {
