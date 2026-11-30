@@ -1,3 +1,4 @@
+import { readDimension } from "@/lib/productDimensions";
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
 import {
@@ -35,8 +36,8 @@ export interface ConfigPriceOutput {
 interface FallbackRule {
   product_type: ProductType;
   base_pipe_weight_18g_kg: number;
-  base_length_ft: number;
-  base_width_ft: number;
+  base_length_ft: number | null;
+  base_width_ft: number | null;
   top_area_sqft: number;
   consumables_cost: number;
   labor_cost: number;
@@ -108,8 +109,8 @@ const FALLBACK_RULES: Record<string, FallbackRule> = {
   "IMS-CH-01": {
     product_type: "CHAIR",
     base_pipe_weight_18g_kg: 4.5,
-    base_length_ft: 1.5,
-    base_width_ft: 1.5,
+    base_length_ft: null,
+    base_width_ft: null,
     top_area_sqft: 2.25,
     consumables_cost: 120.0,
     labor_cost: 180.0,
@@ -120,8 +121,8 @@ const FALLBACK_RULES: Record<string, FallbackRule> = {
   "IMS-CH-BS": {
     product_type: "CHAIR",
     base_pipe_weight_18g_kg: 5.2,
-    base_length_ft: 1.4,
-    base_width_ft: 1.4,
+    base_length_ft: null,
+    base_width_ft: null,
     top_area_sqft: 2.0,
     consumables_cost: 140.0,
     labor_cost: 210.0,
@@ -472,8 +473,8 @@ async function loadNonTableData(input: NonTableConfigInput): Promise<NonTableDat
           rule = {
             product_type: input.product_type,
             base_pipe_weight_18g_kg: Number(ruleData.base_pipe_weight_18g_kg),
-            base_length_ft: 0,
-            base_width_ft: 0,
+            base_length_ft: null,
+            base_width_ft: null,
             top_area_sqft: Number(ruleData.top_area_sqft),
             consumables_cost: Number(ruleData.consumables_cost),
             labor_cost: Number(ruleData.labor_cost),
@@ -982,8 +983,8 @@ async function calculateTableConfigPrice(rawInput: unknown): Promise<ConfigPrice
         productPricing = {
           product_type: "TABLE",
           base_pipe_weight_18g_kg: Number(ruleData.base_pipe_weight_18g_kg),
-          base_length_ft: Number(prodData.base_length_ft),
-          base_width_ft: Number(prodData.base_width_ft),
+          base_length_ft: readDimension(prodData.base_length_ft),
+          base_width_ft: readDimension(prodData.base_width_ft),
           top_area_sqft: Number(ruleData.top_area_sqft),
           consumables_cost: Number(ruleData.consumables_cost),
           labor_cost: Number(ruleData.labor_cost),
@@ -1137,10 +1138,15 @@ async function calculateTableConfigPrice(rawInput: unknown): Promise<ConfigPrice
       addon === "CHAIRS4" ? chairAddonPrice : ADDON_PRICES[addon] || 0;
   }
 
+  const { base_length_ft, base_width_ft } = productPricing;
+  if (base_length_ft === null || base_width_ft === null) {
+    return { requires_quote: true, bumper_included: input.top_tab === "STONE" };
+  }
+
   const result = calculateConfigPriceRaw({
     base_pipe_weight_18g_kg: productPricing.base_pipe_weight_18g_kg,
-    base_length_ft: productPricing.base_length_ft,
-    base_width_ft: productPricing.base_width_ft,
+    base_length_ft,
+    base_width_ft,
     consumables_cost: productPricing.consumables_cost,
     labor_cost: productPricing.labor_cost,
     overhead_pct: productPricing.overhead_pct,

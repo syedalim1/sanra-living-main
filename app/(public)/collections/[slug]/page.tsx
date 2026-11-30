@@ -1,3 +1,4 @@
+import { readProductDimensions } from "@/lib/productDimensions";
 import "server-only";
 
 import Link from "next/link";
@@ -22,7 +23,7 @@ async function getMatchingProducts(slug: string): Promise<CatalogProduct[]> {
     supabaseServer
       .from("products")
       .select(
-        "id, sku, name, category, product_type, base_length_ft, base_width_ft, main_image_url, hover_blueprint_img, use_cases, material_tags, allowed_top_categories, sort_order"
+        "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, main_image_url, hover_blueprint_img, use_cases, material_tags, allowed_top_categories, sort_order"
       )
       .eq("is_active", true)
       .order("sort_order"),
@@ -69,8 +70,7 @@ async function getMatchingProducts(slug: string): Promise<CatalogProduct[]> {
       name: p.name as string,
       category: p.category as string,
       product_type: p.product_type as string,
-      base_length_ft: Number(p.base_length_ft),
-      base_width_ft: Number(p.base_width_ft),
+      ...readProductDimensions(p),
       main_image_url: publicImageUrl(p.main_image_url),
       hover_blueprint_img: publicImageUrl(p.hover_blueprint_img),
       from_price: priceMap[p.id as string] ?? null,

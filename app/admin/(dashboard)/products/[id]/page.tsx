@@ -1,3 +1,4 @@
+import { readProductDimensions, formatProductDimensions, hasCompleteDimensions, requiresProductDimensions } from "@/lib/productDimensions";
 import "server-only";
 
 import Link from "next/link";
@@ -100,9 +101,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
       name: row.name,
       category: row.category,
       product_type: row.product_type,
-      base_length_ft: Number(row.base_length_ft),
-      base_width_ft: Number(row.base_width_ft),
-      base_height_ft: Number(row.base_height_ft ?? 2.5),
+      ...readProductDimensions(row),
       top_category_images:
         row.top_category_images && typeof row.top_category_images === "object"
           ? (row.top_category_images as Record<string, string>)
@@ -364,7 +363,8 @@ export default async function AdminProductPage({ params, searchParams }: Product
     const surfaceById = new Map(adminSurfaces.map((surface) => [surface.id, surface]));
     const profileMap = new Map(adminProfiles.map((profile) => [profile.id, profile]));
     const publishedReadiness: boolean[] = [];
-    const hasDimensions = product.base_length_ft > 0 && product.base_width_ft > 0 && Number(product.base_height_ft) > 0;
+    const dimensionsRequired = requiresProductDimensions(product.product_type);
+    const hasDimensions = hasCompleteDimensions(product);
 
     adminEconomicVariants = econRows.map((variant) => {
       const row = vpMap.get(variant.id);
@@ -398,7 +398,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
         tiers: [],
       });
       if (variant.status === "PUBLISHED") {
-        const variantDimensions = variant.size_code === "CUSTOM"
+        const variantDimensions = !dimensionsRequired || variant.size_code === "CUSTOM"
           || (variant.size_code === "STANDARD" && hasDimensions)
           || (Number(variant.length_ft) > 0 && Number(variant.width_ft) > 0 && Number(variant.height_ft) > 0);
         publishedReadiness.push(Boolean(build?.is_active && build.frame_material === variant.frame_material
@@ -434,7 +434,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
     checklist = {
       hasPhoto: Boolean(product.main_image_url?.trim() && product.main_image_url !== PRODUCT_PLACEHOLDER),
       hasDescription: Boolean(product.short_description?.trim()),
-      hasDimensions,
+      hasDimensions: dimensionsRequired ? hasDimensions : null,
       hasPublishedVariants: publishedReadiness.length > 0 && publishedReadiness.every(Boolean),
     };
   }
@@ -445,7 +445,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
     ["dimensions", "Dimensions and materials"],
     ...(product ? [["variants", "Variants"], ["costing", "Costing"], ["publication", "SEO and publication"]] : []),
   ];
-  const dimensions = product ? `${product.base_length_ft} × ${product.base_width_ft} ft` : "";
+  const dimensions = product ? formatProductDimensions(product) : null;
 
   return (
     <div className="min-w-0 space-y-4 pb-12 text-neutral-900">

@@ -14,7 +14,7 @@ const initialVarState: VariantAdminActionState = {};
 export interface PublicationChecklist {
   hasPhoto: boolean;
   hasDescription: boolean;
-  hasDimensions: boolean;
+  hasDimensions: boolean | null;
   hasPublishedVariants: boolean;
 }
 
@@ -28,7 +28,7 @@ export default function ProductLifecycleActions({ product, checklist }: {
   const requirements = [
     [checklist.hasPhoto, "Main photo"],
     [checklist.hasDescription, "Catalog description"],
-    [checklist.hasDimensions, "Product dimensions"],
+    ...(checklist.hasDimensions === null ? [] : [[checklist.hasDimensions, "Product dimensions"]] as const),
     [checklist.hasPublishedVariants, "Ready published variants"],
   ] as const;
   const ready = requirements.every(([complete]) => complete);

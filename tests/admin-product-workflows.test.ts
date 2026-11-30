@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { suggestPricingProfile } from "@/lib/admin/variantSetup";
+import { catalogVariantSize, suggestPricingProfile } from "@/lib/admin/variantSetup";
+
+import { formatProductDimensions, readProductDimensions } from "@/lib/productDimensions";
 
 const { from, rpc, requireAdmin, redirect } = vi.hoisted(() => ({
   from: vi.fn(),
@@ -14,7 +16,7 @@ vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/lib/admin/auth", () => ({ requireAdmin }));
 vi.mock("@/lib/supabase/server", () => ({
   createServerClient: () => ({ from, rpc }),
-  supabaseServer: {},
+  supabaseServer: { from },
 }));
 vi.mock("@/lib/seo/indexNow", () => ({ submitIndexNow: vi.fn() }));
 
@@ -25,6 +27,8 @@ import {
   saveVariantCostingRowAction,
   toggleProductPublishAction,
 } from "@/app/admin/(dashboard)/products/[id]/variant-actions";
+
+import { stageCostImport } from "@/lib/pricing/costImport";
 
 const productId = "9c64f616-6c6b-4d7c-b6cd-f6ec0d3bd707";
 const variantId = "611c0968-9264-4d1e-bf3c-43bd6ede6156";
@@ -73,6 +77,29 @@ describe("product editor server actions", () => {
       p_legacy: {},
     }));
     expect(rpc.mock.calls[0][1].p_patch).not.toHaveProperty("is_active");
+  });
+
+  it("saves missing chair measurements as null and keeps a supplied height", async () => {
+    expect(await saveProductAction({}, form({
+      ...details, id: productId, product_type: "CHAIR", base_length_ft: "", base_width_ft: " ", base_height_ft: "3.25",
+    }))).toEqual({ ok: true });
+    expect(rpc.mock.calls[0][1].p_patch).toMatchObject({
+      base_length_ft: null, base_width_ft: null, base_height_ft: 3.25,
+    });
+  });
+
+  it.each(["TABLE", "CHAIR_TABLE_SET"])("rejects any missing measurement for %s", async (productType) => {
+    for (const [field, label] of [["base_length_ft", "Length"], ["base_width_ft", "Width"], ["base_height_ft", "Height"]]) {
+      const result = await saveProductAction({}, form({ ...details, product_type: productType, [field]: "" }));
+      expect(result).toEqual({ ok: false, error: `${label} is required.` });
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects a nonpositive measurement for a chair", async () => {
+    const result = await saveProductAction({}, form({ ...details, product_type: "CHAIR", base_length_ft: "0" }));
+    expect(result.ok).toBe(false);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("saves existing products without resubmitting prices or changing publication status", async () => {
@@ -133,5 +160,44 @@ describe("pricing-profile suggestions", () => {
 
   it("leaves equally specific matches for the admin to choose", () => {
     expect(suggestPricingProfile([...profiles, profile("SS_TABLE_ALT", "SS table")], "SS", "TABLE")).toBeNull();
+  });
+});
+
+describe("optional chair dimensions", () => {
+  it("uses a standard variant with null measurements and hides empty catalogue dimensions", () => {
+    const dimensions = readProductDimensions({});
+    expect(formatProductDimensions(dimensions)).toBeNull();
+    expect(catalogVariantSize("STANDARD", { product_type: "CHAIR", ...dimensions })).toEqual({
+      size_code: "STANDARD", size_label: "Standard", length_ft: null, width_ft: null,
+    });
+    expect(formatProductDimensions(readProductDimensions({ base_height_ft: "3.25" }))).toBe("Height 3.25 ft");
+  });
+
+  it("imports a size-free standard chair and rejects a table row without Size", async () => {
+    const rows: Record<string, unknown[]> = {
+      products: [{ id: "chair", sku: "TEST-CHAIR", product_type: "CHAIR" },
+        { id: "table", sku: "TEST-TABLE", product_type: "TABLE" }],
+      build_categories: [{ id: "build", frame_material: "MS", public_label: "Standard" }],
+      product_variants: [{ id: "variant", product_id: "chair", frame_material: "MS", build_category_id: "build",
+        surface_option_id: null, size_code: "STANDARD", size_label: "Standard", variant_code: "TEST-CHAIR-ST" }],
+    };
+    from.mockImplementation((table: string) => ({
+      insert: () => ({
+        error: null,
+        select: () => ({ single: async () => ({ data: { id: "batch" }, error: null }) }),
+      }),
+      select: async () => ({ data: rows[table] ?? [], error: null }),
+      update: () => ({
+        eq: () => ({ select: () => ({ single: async () => ({ error: null }) }) }),
+      }),
+    }));
+    const result = await stageCostImport({
+      filename: "test.csv",
+      csvText: "model_number,frame_material,build_category,final_manufacturing_cost\nTEST-CHAIR,MS,Standard,100\nTEST-TABLE,MS,Standard,200",
+      actorEmail: "admin@example.test",
+    });
+    expect(result.valid_rows).toBe(1);
+    expect(result.rows[0].variant_code).toBe("TEST-CHAIR-ST");
+    expect(result.rows[1].validation_error).toBe("Size is required for this product type.");
   });
 });
