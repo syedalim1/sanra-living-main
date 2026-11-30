@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+import { PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 
 vi.mock("server-only", () => ({}));
 
-const { fakeStore } = vi.hoisted(() => {
+const { fakeStore, logoPromise } = vi.hoisted(() => {
   const order = {
     id: "11111111-1111-4111-8111-111111111111",
     tracking_code: "SANRA-AAAA",
@@ -19,6 +21,11 @@ const { fakeStore } = vi.hoisted(() => {
   };
 
   return {
+    logoPromise: import("sharp").then((mod) =>
+      mod.default({
+        create: { width: 96, height: 32, channels: 4, background: { r: 162, g: 67, b: 43, alpha: 1 } },
+      }).png().toBuffer()
+    ),
     fakeStore: {
       async findOrderByCode(code: string) {
         if (code === order.tracking_code) return order;
@@ -50,7 +57,19 @@ const { fakeStore } = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/supabase/server", () => ({
-  createServerClient: vi.fn(() => ({})),
+  createServerClient: vi.fn(() => ({
+    storage: {
+      from: (bucket: string) => ({
+        download: async (key: string) => {
+          if (bucket === "sanra-image-originals" && key === "branding/logo.png") {
+            const buf = await logoPromise;
+            return { data: new Blob([new Uint8Array(buf)], { type: "image/png" }), error: null };
+          }
+          return { data: null, error: { message: "Not found" } };
+        },
+      }),
+    },
+  })),
 }));
 
 vi.mock("@/lib/tracking/supabaseStore", () => ({
@@ -99,7 +118,19 @@ describe("customer tracking and warranty routes", () => {
     const pdf = await warranty(request("warranty-pdf", "5303") as never);
     expect(pdf.status).toBe(200);
     expect(pdf.headers.get("content-disposition")).toContain("SANRA-Warranty-SLO-A1B2C3D4.pdf");
-    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe("%PDF");
+    const pdfBuf = Buffer.from(await pdf.arrayBuffer());
+    expect(pdfBuf.subarray(0, 4).toString()).toBe("%PDF");
+    const loadedPdf = await PDFDocument.load(pdfBuf);
+    let hasUploadedLogo = false;
+    for (const [, obj] of loadedPdf.context.enumerateIndirectObjects()) {
+      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of("Subtype")) === PDFName.of("Image")) {
+        if (Number(obj.dict.get(PDFName.of("Width"))?.toString()) === 96 && Number(obj.dict.get(PDFName.of("Height"))?.toString()) === 32) {
+          hasUploadedLogo = true;
+        }
+      }
+    }
+    expect(hasUploadedLogo).toBe(true);
+    void sharp;
   }, 10000);
 
   it("refuses to issue a warranty certificate before DELIVERED handover", async () => {

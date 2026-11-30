@@ -755,6 +755,161 @@ RETURNS uuid LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, public 
   );
 $$;
 
+-- Persist configurable warranty_years, warranty_terms, and gallery replacement on product save/duplicate.
+CREATE OR REPLACE FUNCTION public.admin_save_catalog_product(
+  p_id uuid, p_patch jsonb, p_legacy jsonb, p_actor text
+)
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE
+  current_product public.products;
+  next_product public.products;
+  legacy public.product_pricing_rules;
+  is_new boolean := p_id IS NULL;
+BEGIN
+  IF NOT is_new THEN
+    SELECT * INTO STRICT current_product FROM public.products WHERE id = p_id FOR UPDATE;
+  END IF;
+
+  next_product := jsonb_populate_record(current_product, p_patch);
+
+  IF is_new THEN
+    INSERT INTO public.products (
+      sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft,
+      short_description, frame_material, material_tags, use_cases, allowed_top_categories,
+      warranty_text, warranty_years, warranty_terms, is_knockdown_available, sort_order, is_active,
+      main_image_url, hover_blueprint_img, top_category_images, gallery_images
+    ) VALUES (
+      next_product.sku, next_product.name, next_product.category, next_product.product_type,
+      next_product.base_length_ft, next_product.base_width_ft, next_product.base_height_ft,
+      next_product.short_description, next_product.frame_material, next_product.material_tags,
+      next_product.use_cases, next_product.allowed_top_categories, next_product.warranty_text,
+      next_product.warranty_years, next_product.warranty_terms, next_product.is_knockdown_available,
+      next_product.sort_order, false, next_product.main_image_url,
+      next_product.hover_blueprint_img, next_product.top_category_images, coalesce(next_product.gallery_images, '{}'::text[])
+    ) RETURNING id INTO p_id;
+    p_legacy := p_legacy - ARRAY['direct_price', 'granite_top_price', 'wood_top_price'];
+  ELSE
+    IF current_product.is_active
+      AND current_product.main_image_url <> '/images/product-placeholder.svg'
+      AND next_product.main_image_url = '/images/product-placeholder.svg'
+    THEN
+      RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Unpublish the product before removing its main photo.';
+    END IF;
+    IF current_product.is_active AND nullif(btrim(current_product.short_description), '') IS NOT NULL
+      AND nullif(btrim(next_product.short_description), '') IS NULL
+    THEN
+      RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Unpublish the product before clearing its catalog description.';
+    END IF;
+
+    IF p_patch ? 'top_category_images' THEN
+      next_product.top_category_images := coalesce(current_product.top_category_images, '{}'::jsonb) || next_product.top_category_images;
+      next_product.top_category_images := jsonb_strip_nulls(next_product.top_category_images);
+    END IF;
+    IF p_patch ? 'gallery_images' THEN
+      IF coalesce((p_patch->>'_replace_gallery')::boolean, false) THEN
+        next_product.gallery_images := coalesce(next_product.gallery_images, '{}'::text[])[
+          greatest(1, coalesce(cardinality(next_product.gallery_images), 0) - 7):
+        ];
+      ELSE
+        next_product.gallery_images := coalesce(current_product.gallery_images, '{}'::text[]) || coalesce(next_product.gallery_images, '{}'::text[]);
+        next_product.gallery_images := next_product.gallery_images[greatest(1, cardinality(next_product.gallery_images) - 7):];
+      END IF;
+    END IF;
+
+    UPDATE public.products SET
+      name = next_product.name, category = next_product.category, product_type = next_product.product_type,
+      base_length_ft = next_product.base_length_ft, base_width_ft = next_product.base_width_ft,
+      base_height_ft = next_product.base_height_ft, short_description = next_product.short_description,
+      frame_material = next_product.frame_material, material_tags = next_product.material_tags,
+      use_cases = next_product.use_cases, allowed_top_categories = next_product.allowed_top_categories,
+      warranty_text = next_product.warranty_text, warranty_years = next_product.warranty_years,
+      warranty_terms = next_product.warranty_terms, is_knockdown_available = next_product.is_knockdown_available,
+      sort_order = next_product.sort_order, main_image_url = next_product.main_image_url,
+      hover_blueprint_img = next_product.hover_blueprint_img, top_category_images = next_product.top_category_images,
+      gallery_images = next_product.gallery_images
+    WHERE id = p_id;
+  END IF;
+
+  IF p_legacy <> '{}'::jsonb THEN
+    SELECT * INTO legacy FROM public.product_pricing_rules WHERE product_id = p_id FOR UPDATE;
+    legacy := jsonb_populate_record(legacy, p_legacy);
+    INSERT INTO public.product_pricing_rules (
+      product_id, pipe_spec, combo_config, direct_price, granite_top_price, wood_top_price
+    ) VALUES (
+      p_id, legacy.pipe_spec, coalesce(legacy.combo_config, '{}'::jsonb), legacy.direct_price,
+      legacy.granite_top_price, legacy.wood_top_price
+    )
+    ON CONFLICT (product_id) DO UPDATE SET
+      pipe_spec = CASE WHEN p_legacy ? 'pipe_spec' THEN excluded.pipe_spec ELSE product_pricing_rules.pipe_spec END,
+      combo_config = CASE WHEN p_legacy ? 'combo_config' THEN product_pricing_rules.combo_config || excluded.combo_config ELSE product_pricing_rules.combo_config END,
+      direct_price = CASE WHEN p_legacy ? 'direct_price' THEN excluded.direct_price ELSE product_pricing_rules.direct_price END,
+      granite_top_price = CASE WHEN p_legacy ? 'granite_top_price' THEN excluded.granite_top_price ELSE product_pricing_rules.granite_top_price END,
+      wood_top_price = CASE WHEN p_legacy ? 'wood_top_price' THEN excluded.wood_top_price ELSE product_pricing_rules.wood_top_price END;
+  END IF;
+
+  INSERT INTO public.admin_audit_log (actor_email, action, target_table, target_id, summary)
+  VALUES (p_actor, CASE WHEN is_new THEN 'CREATE' ELSE 'UPDATE' END, 'products', p_id,
+    concat('Saved product ', next_product.sku));
+  RETURN p_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_duplicate_catalog_product(p_id uuid, p_actor text)
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE
+  source public.products;
+  draft_id uuid;
+  prefix text;
+  new_sku text;
+  suffix text;
+BEGIN
+  SELECT * INTO STRICT source FROM public.products WHERE id = p_id FOR SHARE;
+  prefix := rtrim(left(source.sku, 42), '-');
+
+  FOR attempt IN 1..99 LOOP
+    suffix := CASE WHEN attempt = 1 THEN '-COPY' ELSE concat('-COPY', attempt) END;
+    new_sku := concat(prefix, suffix);
+    INSERT INTO public.products (
+      sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft,
+      allowed_top_categories, frame_material, short_description, is_knockdown_available,
+      warranty_text, warranty_years, warranty_terms, main_image_url, is_active,
+      use_cases, material_tags, sort_order, top_overlay_note
+    ) VALUES (
+      new_sku, concat(left(source.name, 153), ' (Copy)'), source.category, source.product_type,
+      source.base_length_ft, source.base_width_ft, source.base_height_ft, source.allowed_top_categories,
+      source.frame_material, source.short_description, source.is_knockdown_available, source.warranty_text,
+      source.warranty_years, source.warranty_terms, '/images/product-placeholder.svg', false,
+      source.use_cases, source.material_tags, source.sort_order, source.top_overlay_note
+    )
+    ON CONFLICT (sku) DO NOTHING RETURNING id INTO draft_id;
+    EXIT WHEN draft_id IS NOT NULL;
+  END LOOP;
+
+  IF draft_id IS NULL THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Unable to allocate a model number for the duplicate.';
+  END IF;
+
+  INSERT INTO public.product_pricing_rules (
+    product_id, base_pipe_weight_18g_kg, top_area_sqft, consumables_cost, labor_cost,
+    overhead_pct, retail_margin_pct, b2b_margin_pct, finishing_cost, b2b_moq, combo_config, pipe_spec
+  )
+  SELECT draft_id, base_pipe_weight_18g_kg, top_area_sqft, consumables_cost, labor_cost,
+    overhead_pct, retail_margin_pct, b2b_margin_pct, finishing_cost, b2b_moq, combo_config, pipe_spec
+  FROM public.product_pricing_rules WHERE product_id = p_id;
+
+  INSERT INTO public.product_visual_variants (
+    product_id, top_material_code, top_tab, frame_color, preview_image_url, size_option, size_multiplier, selection_key
+  )
+  SELECT draft_id, top_material_code, top_tab, frame_color, '/images/product-placeholder.svg',
+    size_option, size_multiplier, selection_key
+  FROM public.product_visual_variants WHERE product_id = p_id;
+
+  INSERT INTO public.admin_audit_log (actor_email, action, target_table, target_id, summary)
+  VALUES (p_actor, 'DUPLICATE', 'products', draft_id, concat('Duplicated ', source.sku, ' as ', new_sku));
+  RETURN draft_id;
+END;
+$$;
+
 REVOKE ALL ON FUNCTION public.sync_order_payment_totals(),
   public.admin_create_order(jsonb, jsonb, text),
   public.admin_update_order(uuid, jsonb, text),

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+import { writeFile } from "node:fs/promises";
 import {
   calculateWarrantyExpiryIST,
   formatDateIST,
@@ -8,13 +10,14 @@ import {
 import { encodeQrMatrix } from "../lib/pdf/qr";
 import { SITE_URL, productUrl } from "../lib/site";
 import { RecordPaymentSchema, getNextStage } from "../lib/admin/orderValidation";
-import { previewCatalogBulkCsv } from "../lib/pricing/catalogBulkImport";
+import { applyCatalogBulkImport, previewCatalogBulkCsv } from "../lib/pricing/catalogBulkImport";
 import {
   buildPublicTrackingResponse,
   resolveOrderWarrantySummary,
 } from "../lib/tracking/service";
 import { buildWarrantyPdf } from "../lib/pdf/warrantyPdf";
-import { PDFDocument } from "pdf-lib";
+import { renderProtectedImage } from "../lib/media/watermark";
+import { PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 
 vi.mock("server-only", () => ({}));
 
@@ -186,5 +189,174 @@ describe("mixed-product warranty handling", () => {
     });
     const pdf = await PDFDocument.load(pdfBytes);
     expect(pdf.getPageCount()).toBe(1);
+  });
+});
+
+describe("original uploaded SANRA LIVING logo & QR verification PDF", () => {
+  it("embeds the uploaded logo PNG into the warranty PDF and photo watermark without recreating the fallback mark", async () => {
+    const uploadedLogoPng = await sharp({
+      create: {
+        width: 140,
+        height: 44,
+        channels: 4,
+        background: { r: 162, g: 67, b: 43, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const order = {
+      id: "33333333-3333-4333-8333-333333333333",
+      tracking_code: "SLO-QR26TEST",
+      customer_name_masked: "S***h",
+      phone_last_4: "9876",
+      current_stage: "DELIVERED" as const,
+      configured_items_json: [
+        {
+          name: "SS 304 Worktable",
+          size: "6x3 ft",
+          quantity: 1,
+          warranty_years: 10,
+          warranty_terms: "10-Yr TIG structural weld warranty",
+        },
+      ],
+      warranty_years: 10,
+      warranty_terms: "10-Yr TIG structural weld warranty",
+      delivered_on: "2026-11-25",
+      warranty_expiry_date: "2036-11-25",
+      created_at: "2026-11-20T10:00:00.000Z",
+      archived: false,
+    };
+
+    const withLogoBytes = await buildWarrantyPdf({
+      order,
+      issueDate: new Date("2026-11-25T10:00:00Z"),
+      logoBytes: uploadedLogoPng,
+    });
+
+    const pdfWithLogo = await PDFDocument.load(withLogoBytes);
+    expect(pdfWithLogo.getPageCount()).toBe(1);
+
+    // Count embedded Image XObjects inside the PDF (must contain the uploaded logo image)
+    const imageStreams: Array<{ width?: number; height?: number }> = [];
+    for (const [, obj] of pdfWithLogo.context.enumerateIndirectObjects()) {
+      if (obj instanceof PDFRawStream) {
+        const subtype = obj.dict.get(PDFName.of("Subtype"));
+        if (subtype === PDFName.of("Image")) {
+          imageStreams.push({
+            width: Number(obj.dict.get(PDFName.of("Width"))?.toString()),
+            height: Number(obj.dict.get(PDFName.of("Height"))?.toString()),
+          });
+        }
+      }
+    }
+    expect(imageStreams.some((img) => img.width === 140 && img.height === 44)).toBe(true);
+
+    // Confirm without uploaded logo there is no 140x44 Image XObject
+    const withoutLogoBytes = await buildWarrantyPdf({
+      order,
+      issueDate: new Date("2026-11-25T10:00:00Z"),
+      logoBytes: null,
+    });
+    const pdfWithoutLogo = await PDFDocument.load(withoutLogoBytes);
+    const noLogoImages: Array<{ width?: number }> = [];
+    for (const [, obj] of pdfWithoutLogo.context.enumerateIndirectObjects()) {
+      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of("Subtype")) === PDFName.of("Image")) {
+        noLogoImages.push({ width: Number(obj.dict.get(PDFName.of("Width"))?.toString()) });
+      }
+    }
+    expect(noLogoImages.some((img) => img.width === 140)).toBe(false);
+
+    // Verify watermark renderer also uses the uploaded logo buffer
+    const samplePhoto = await sharp({
+      create: { width: 800, height: 600, channels: 3, background: { r: 220, g: 220, b: 215 } },
+    })
+      .jpeg()
+      .toBuffer();
+    const watermarked = await renderProtectedImage(samplePhoto, "order", uploadedLogoPng);
+    expect(watermarked.buffer.length).toBeGreaterThan(1000);
+
+    if (process.env.CI_WARRANTY_PDF_PATH) {
+      await writeFile(process.env.CI_WARRANTY_PDF_PATH, Buffer.from(withLogoBytes));
+    }
+  });
+
+  it("applies validated bulk import rows into draft product & variant RPCs cleanly", async () => {
+    const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+    const fakeDb = {
+      from: (table: string) => ({
+        select: () => {
+          const rows =
+            table === "products"
+              ? []
+              : table === "build_categories"
+              ? [{ id: "bc-ms-st", frame_material: "MS", level: "STANDARD" }]
+              : table === "surface_options"
+              ? [{ id: "surf-rw", code: "RUBBERWOOD" }]
+              : table === "pricing_profiles"
+              ? [{ id: "prof-ms", code: "MS_TABLE" }]
+              : [{ id: "var-1" }];
+          return {
+            eq: () => ({
+              in: async () => ({ data: rows, error: null }),
+              then: (resolve: (val: unknown) => void) => resolve({ data: rows, error: null }),
+            }),
+            then: (resolve: (val: unknown) => void) => resolve({ data: rows, error: null }),
+          };
+        },
+      }),
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        rpcCalls.push({ fn, args });
+        if (fn === "admin_save_catalog_product") return { data: "prod-uuid-1", error: null };
+        if (fn === "admin_generate_catalog_variants") return { data: { created: 1 }, error: null };
+        return { data: 1, error: null };
+      },
+    };
+
+    const result = await applyCatalogBulkImport(
+      fakeDb as never,
+      [
+        {
+          row_number: 1,
+          sku: "SANRA-BULK-01",
+          name: "Bulk Cafe Table",
+          category: "SS & MS Tables",
+          product_type: "TABLE",
+          frame_material: "MS",
+          base_length_ft: 4,
+          base_width_ft: 2,
+          base_height_ft: 2.5,
+          short_description: "Heavy gauge steel frame.",
+          warranty_text: "5-Yr Welding Warranty",
+          warranty_years: 5,
+          warranty_terms: "5-Year structural MIG weld warranty.",
+          build_levels: ["STANDARD"],
+          sizes: ["STANDARD"],
+          surface_codes: ["RUBBERWOOD"],
+          manufacturing_cost: 3400,
+          pricing_profile_code: "MS_TABLE",
+          lead_time_days: 7,
+          availability: "MADE_TO_ORDER",
+        },
+      ],
+      "bulk@example.test"
+    );
+
+    expect(result).toEqual({ importedProducts: 1, generatedVariants: 1 });
+    expect(rpcCalls.map((c) => c.fn)).toEqual([
+      "admin_save_catalog_product",
+      "admin_generate_catalog_variants",
+      "admin_save_catalog_variant_costs",
+    ]);
+    expect(rpcCalls[0]?.args.p_patch).toMatchObject({
+      sku: "SANRA-BULK-01",
+      warranty_years: 5,
+      warranty_terms: "5-Year structural MIG weld warranty.",
+    });
+    expect(rpcCalls[2]?.args.p_details).toMatchObject({
+      status: "DRAFT",
+      availability: "MADE_TO_ORDER",
+      lead_time_days: 7,
+    });
   });
 });

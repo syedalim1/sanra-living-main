@@ -193,6 +193,130 @@ BEGIN
   IF v_pay_1 IS NULL THEN
     RAISE EXCEPTION 'Expected initial payment row to remain';
   END IF;
+
+  -- 7. Verify admin_save_catalog_product / admin_duplicate_catalog_product preserve configurable warranty & gallery replacement
+  DECLARE
+    v_prod_id uuid;
+    v_dup_id uuid;
+    v_saved_prod public.products;
+    v_dup_prod public.products;
+    v_var_res jsonb;
+    v_var_ids uuid[];
+    v_build_cat_id uuid;
+  BEGIN
+    v_prod_id := public.admin_save_catalog_product(
+      NULL,
+      '{
+        "sku":"PG-PROD-WARRANTY",
+        "name":"PG Warranty Product",
+        "category":"SS & MS Tables",
+        "product_type":"TABLE",
+        "base_length_ft":4,
+        "base_width_ft":2,
+        "base_height_ft":2.5,
+        "frame_material":"SS",
+        "warranty_text":"7-Yr Frame & Weld Warranty",
+        "warranty_years":7,
+        "warranty_terms":"7-Year TIG structural warranty in commercial kitchens.",
+        "is_knockdown_available":false,
+        "sort_order":100,
+        "main_image_url":"/images/product-placeholder.svg",
+        "gallery_images":["/api/media/catalog/pg/1.webp","/api/media/catalog/pg/2.webp"]
+      }'::jsonb,
+      '{}'::jsonb,
+      v_actor
+    );
+
+    SELECT * INTO v_saved_prod FROM public.products WHERE id = v_prod_id;
+    IF v_saved_prod.warranty_years <> 7
+      OR v_saved_prod.warranty_terms <> '7-Year TIG structural warranty in commercial kitchens.'
+      OR cardinality(v_saved_prod.gallery_images) <> 2
+      OR v_saved_prod.is_active <> false
+    THEN
+      RAISE EXCEPTION 'admin_save_catalog_product did not persist warranty/gallery/draft fields';
+    END IF;
+
+    -- Replace gallery images rather than appending when _replace_gallery = true
+    PERFORM public.admin_save_catalog_product(
+      v_prod_id,
+      '{
+        "sku":"PG-PROD-WARRANTY",
+        "name":"PG Warranty Product Updated",
+        "category":"SS & MS Tables",
+        "product_type":"TABLE",
+        "base_length_ft":4,
+        "base_width_ft":2,
+        "base_height_ft":2.5,
+        "frame_material":"SS",
+        "warranty_text":"12-Yr SS Frame Warranty",
+        "warranty_years":12,
+        "warranty_terms":"Updated 12-year terms.",
+        "gallery_images":["/api/media/catalog/pg/2.webp"],
+        "_replace_gallery":true
+      }'::jsonb,
+      '{}'::jsonb,
+      v_actor
+    );
+
+    SELECT * INTO v_saved_prod FROM public.products WHERE id = v_prod_id;
+    IF v_saved_prod.warranty_years <> 12
+      OR v_saved_prod.gallery_images <> ARRAY['/api/media/catalog/pg/2.webp']
+    THEN
+      RAISE EXCEPTION 'admin_save_catalog_product update failed: years=%, gallery=%',
+        v_saved_prod.warranty_years, v_saved_prod.gallery_images;
+    END IF;
+
+    SELECT id INTO v_build_cat_id FROM public.build_categories
+    WHERE frame_material = 'SS' AND level = 'STANDARD' AND is_active LIMIT 1;
+
+    IF v_build_cat_id IS NOT NULL THEN
+      v_var_res := public.admin_generate_catalog_variants(
+        v_prod_id,
+        jsonb_build_array(
+          jsonb_build_object(
+            'variant_code', 'PG-PROD-WARRANTY-SS-ST-STD',
+            'frame_material', 'SS',
+            'build_category_id', v_build_cat_id,
+            'surface_option_id', NULL,
+            'size_code', 'STANDARD',
+            'size_label', '4 × 2 ft',
+            'length_ft', 4,
+            'width_ft', 2,
+            'pricing_profile_id', NULL
+          )
+        ),
+        false,
+        v_actor
+      );
+      IF (v_var_res->>'created')::int <> 1 THEN
+        RAISE EXCEPTION 'Expected 1 generated draft variant, got %', v_var_res;
+      END IF;
+
+      SELECT array_agg(id) INTO v_var_ids FROM public.product_variants WHERE product_id = v_prod_id;
+      PERFORM public.admin_save_catalog_variant_costs(
+        v_prod_id,
+        v_var_ids,
+        '{"status":"DRAFT","availability":"MADE_TO_ORDER","lead_time_days":10}'::jsonb,
+        '{"manufacturing_cost":6400}'::jsonb,
+        NULL,
+        v_actor
+      );
+
+      IF NOT EXISTS (
+        SELECT 1 FROM public.variant_pricing_private vp
+        JOIN public.product_variants pv ON pv.id = vp.variant_id
+        WHERE pv.product_id = v_prod_id AND pv.status = 'DRAFT' AND vp.manufacturing_cost = 6400
+      ) THEN
+        RAISE EXCEPTION 'Variant cost update did not persist draft pricing';
+      END IF;
+    END IF;
+
+    v_dup_id := public.admin_duplicate_catalog_product(v_prod_id, v_actor);
+    SELECT * INTO v_dup_prod FROM public.products WHERE id = v_dup_id;
+    IF v_dup_prod.warranty_years <> 12 OR v_dup_prod.warranty_terms <> 'Updated 12-year terms.' OR v_dup_prod.is_active <> false THEN
+      RAISE EXCEPTION 'admin_duplicate_catalog_product did not preserve warranty fields as draft';
+    END IF;
+  END;
 END;
 $test$;
 

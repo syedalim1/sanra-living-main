@@ -109,7 +109,7 @@ async function drawSanraBrandLogo(
   if (logoBytes && logoBytes.length > 0) {
     try {
       const img = await pdfDoc.embedPng(logoBytes);
-      const dims = img.scaleToFit(72, 34);
+      const dims = img.scaleToFit(120, 36);
       page.drawImage(img, {
         x,
         y: topY - dims.height,
@@ -119,7 +119,22 @@ async function drawSanraBrandLogo(
       textX = x + dims.width + 10;
       embeddedLogo = true;
     } catch {
-      embeddedLogo = false;
+      try {
+        const sharp = (await import("sharp")).default;
+        const normalized = await sharp(logoBytes).png().toBuffer();
+        const img = await pdfDoc.embedPng(normalized);
+        const dims = img.scaleToFit(120, 36);
+        page.drawImage(img, {
+          x,
+          y: topY - dims.height,
+          width: dims.width,
+          height: dims.height,
+        });
+        textX = x + dims.width + 10;
+        embeddedLogo = true;
+      } catch {
+        embeddedLogo = false;
+      }
     }
   }
 
