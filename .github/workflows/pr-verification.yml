@@ -71,10 +71,15 @@ jobs:
       - name: Bootstrap disposable PostgreSQL & apply previous repository schema
         run: |
           psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f scripts/ci/pg-bootstrap.sql
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/001_init.sql
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/002_catalog.sql
+          psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f supabase/seed.sql
           for f in $(ls supabase/migrations/*.sql | sort); do
-            if [ "$f" = "supabase/migrations/20261130120000_production_readiness.sql" ]; then
-              continue
-            fi
+            case "$f" in
+              supabase/migrations/001_init.sql|supabase/migrations/002_catalog.sql|supabase/migrations/20261130120000_production_readiness.sql)
+                continue
+                ;;
+            esac
             echo "Applying previous migration: $f"
             psql "$CI_PG_URL" -v ON_ERROR_STOP=1 -f "$f"
           done
