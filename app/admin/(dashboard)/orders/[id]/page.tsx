@@ -88,7 +88,7 @@ export default async function AdminOrderDetailPage({
     advance_paid: Number(row.advance_paid),
     balance_due: Number(row.balance_due),
     current_stage: row.current_stage as Stage,
-    warranty_years: Number(row.warranty_years ?? 5),
+    warranty_years: row.warranty_years == null ? null : Number(row.warranty_years),
     warranty_terms: row.warranty_terms ?? null,
     warranty_expiry_date: row.warranty_expiry_date ?? null,
     delivered_on: row.delivered_on ?? null,
@@ -173,7 +173,8 @@ export default async function AdminOrderDetailPage({
               {order.delivered_on && (
                 <span className="text-[10px] text-emerald-700 font-semibold">
                   Handover: {formatDateIST(order.delivered_on)} · Warranty till{" "}
-                  {formatDateIST(order.warranty_expiry_date)} ({order.warranty_years} yr)
+                  {formatDateIST(order.warranty_expiry_date)}
+                  {order.warranty_years != null ? ` (${order.warranty_years} yr)` : " (Per item)"}
                 </span>
               )}
             </div>

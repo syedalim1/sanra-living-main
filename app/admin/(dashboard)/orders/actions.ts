@@ -1,4 +1,4 @@
-﻿"use server";
+"use server";
 
 import "server-only";
 
@@ -29,13 +29,11 @@ import {
   OrderUndoSchema,
   OrderUpdateSchema,
   RecordPaymentSchema,
-  calculateBalance,
-  calculateWarrantyExpiry,
-  getNextStage,
   parseItemsJson,
 } from "@/lib/admin/orderValidation";
 import type { OrderActionResult } from "@/lib/admin/order-types";
 import { maskName, normalizePhoneFull } from "@/lib/tracking/mask";
+import { resolveOrderWarrantySummary } from "@/lib/tracking/service";
 import type { Stage } from "@/lib/tracking/types";
 import { todayInIST } from "@/lib/dates";
 
@@ -52,6 +50,14 @@ function getUploadFiles(formData: FormData): File[] {
     .slice(0, 10);
 }
 
+import { getNextStage } from "@/lib/admin/orderValidation";
+
+function parseOptionalInt(value: FormDataEntryValue | null): number | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const parsed = Number(value.trim());
+  return Number.isFinite(parsed) ? Math.trunc(parsed) : Number.NaN;
+}
+
 function parseOrderForm(formData: FormData) {
   const phoneDigits = normalizePhoneFull(formString(formData.get("customer_phone_full")));
   const phone =
@@ -66,7 +72,10 @@ function parseOrderForm(formData: FormData) {
     items: parseItemsJson(formString(formData.get("items_json"))),
     total_amount: parseNumber(formData.get("total_amount")),
     advance_paid: parseNumber(formData.get("advance_paid")),
-    warranty_years: Math.trunc(parseNumber(formData.get("warranty_years"), 5)),
+    initial_payment_date: formString(formData.get("initial_payment_date")) || null,
+    initial_payment_method: (formString(formData.get("initial_payment_method")) || "UPI").toUpperCase(),
+    initial_payment_reference: formString(formData.get("initial_payment_reference")) || null,
+    warranty_years: parseOptionalInt(formData.get("warranty_years")),
     warranty_terms: formString(formData.get("warranty_terms")) || null,
     delivered_on: formString(formData.get("delivered_on")) || null,
   };
@@ -91,65 +100,41 @@ export async function createOrderAction(
     }
 
     const values = parsed.data;
-    const balance = calculateBalance(values.total_amount, values.advance_paid);
-
-    const { data, error } = await db
-      .from("orders")
-      .insert({
+    const { data, error } = await db.rpc("admin_create_order", {
+      p_order: {
         customer_name_full: values.customer_name_full,
         customer_name_masked: maskName(values.customer_name_full),
         customer_phone_full: values.customer_phone_full,
         phone_last_4: values.customer_phone_full.slice(-4),
         configured_items_json: values.items,
         total_amount: values.total_amount,
-        advance_paid: values.advance_paid,
-        balance_due: balance,
-        current_stage: "PIPE_CUT",
-        warranty_years: values.warranty_years,
+        warranty_years: values.warranty_years ?? null,
         warranty_terms: values.warranty_terms || null,
-        warranty_expiry_date: null,
-        delivered_on: null,
         notes_internal: values.notes_internal || null,
-        archived: false,
-      })
-      .select("id, tracking_code")
-      .single();
-
-    if (error || !data) {
-      return { ok: false, error: "Unable to create the order." };
-    }
-
-    if (values.advance_paid > 0) {
-      await db.from("order_payments").insert({
-        order_id: data.id,
-        payment_date: todayInIST(),
-        amount: values.advance_paid,
-        method: "OTHER",
-        reference: "INITIAL-ADVANCE",
-        note: "Initial advance recorded on order creation",
-        recorded_by: session.email,
-      });
-    }
-
-    const { error: eventError } = await db.from("order_stage_events").insert({
-      order_id: data.id,
-      stage: "PIPE_CUT",
-      note: "Order created",
+      },
+      p_payment:
+        values.advance_paid > 0
+          ? {
+              amount: values.advance_paid,
+              payment_date: values.initial_payment_date || todayInIST(),
+              method: values.initial_payment_method || "UPI",
+              reference: values.initial_payment_reference || null,
+              note: "Initial advance recorded on order creation",
+            }
+          : {},
+      p_actor: session.email,
     });
 
-    if (eventError) {
-      return { ok: false, error: "Order created, but the first stage event failed." };
+    const createdRow = Array.isArray(data) ? data[0] : data;
+    if (error || !createdRow?.id) {
+      return {
+        ok: false,
+        error: error?.code === "P0001" ? error.message : "Unable to create the order.",
+      };
     }
 
-    await writeAudit(db, session.email, {
-      action: "CREATE",
-      target_table: "orders",
-      target_id: data.id,
-      summary: `Order ${data.tracking_code} created`,
-    });
-
-    revalidateOrders(data.id);
-    redirectTo = `/admin/orders/${data.id}`;
+    revalidateOrders(createdRow.id);
+    redirectTo = `/admin/orders/${createdRow.id}`;
   } catch {
     return { ok: false, error: "Unable to create the order. Please try again." };
   }
@@ -206,40 +191,50 @@ export async function updateOrderAction(
       return { ok: false, error: "A handover date is required for a delivered order." };
     }
 
-    const warrantyExpiry = deliveredOn
-      ? calculateWarrantyExpiry(deliveredOn, values.warranty_years)
-      : null;
-    const balance = calculateBalance(values.total_amount, values.advance_paid);
+    const warrantySummary = resolveOrderWarrantySummary(
+      {
+        delivered_on: deliveredOn,
+        warranty_years: values.warranty_years ?? null,
+        warranty_terms: values.warranty_terms ?? null,
+        warranty_expiry_date: null,
+        configured_items_json: values.items,
+      },
+      deliveredOn
+    );
 
-    const { error } = await db
-      .from("orders")
-      .update({
+    if (isDelivered && !warrantySummary.hasConfiguredWarranty) {
+      return {
+        ok: false,
+        error: "Configure warranty years (on the order or line items) for a delivered order.",
+      };
+    }
+
+    const warrantyExpiry = deliveredOn ? warrantySummary.expiryDate : null;
+
+    const { error } = await db.rpc("admin_update_order", {
+      p_order_id: orderId,
+      p_patch: {
         customer_name_full: values.customer_name_full,
         customer_name_masked: maskName(values.customer_name_full),
         customer_phone_full: values.customer_phone_full,
         phone_last_4: values.customer_phone_full.slice(-4),
         configured_items_json: values.items,
         total_amount: values.total_amount,
-        advance_paid: values.advance_paid,
-        balance_due: balance,
-        warranty_years: values.warranty_years,
+        warranty_years: values.warranty_years ?? null,
         warranty_terms: values.warranty_terms || null,
         warranty_expiry_date: warrantyExpiry,
         delivered_on: deliveredOn,
         notes_internal: values.notes_internal || null,
-      })
-      .eq("id", orderId);
+      },
+      p_actor: session.email,
+    });
 
     if (error) {
-      return { ok: false, error: "Unable to update the order." };
+      return {
+        ok: false,
+        error: error.code === "P0001" ? error.message : "Unable to update the order.",
+      };
     }
-
-    await writeAudit(db, session.email, {
-      action: "UPDATE",
-      target_table: "orders",
-      target_id: orderId,
-      summary: `Order ${current.tracking_code} updated`,
-    });
 
     revalidateOrders(orderId);
     return { ok: true, message: "Order details updated." };
@@ -272,7 +267,9 @@ export async function moveStageAction(
 
     const { data: order, error: orderError } = await db
       .from("orders")
-      .select("id, tracking_code, current_stage, warranty_years, delivered_on, warranty_expiry_date")
+      .select(
+        "id, tracking_code, current_stage, warranty_years, warranty_terms, delivered_on, warranty_expiry_date, configured_items_json"
+      )
       .eq("id", parsed.data.order_id)
       .maybeSingle();
 
@@ -303,15 +300,27 @@ export async function moveStageAction(
       if (!handoverDate) {
         return { ok: false, error: "Record the actual handover date before marking Delivered." };
       }
-      deliveredOn = handoverDate;
-      warrantyExpiry = calculateWarrantyExpiry(
-        deliveredOn,
-        Number(order.warranty_years ?? 5)
+
+      const summary = resolveOrderWarrantySummary(
+        {
+          delivered_on: handoverDate,
+          warranty_years: order.warranty_years ?? null,
+          warranty_terms: order.warranty_terms ?? null,
+          warranty_expiry_date: null,
+          configured_items_json: order.configured_items_json,
+        },
+        handoverDate
       );
 
-      if (!warrantyExpiry) {
-        return { ok: false, error: "The handover date is invalid." };
+      if (!summary.hasConfiguredWarranty || !summary.expiryDate) {
+        return {
+          ok: false,
+          error: "Set warranty years on this order (or on its line items) before marking Delivered.",
+        };
       }
+
+      deliveredOn = handoverDate;
+      warrantyExpiry = summary.expiryDate;
     }
 
     const { error: eventError } = await db.from("order_stage_events").insert({

@@ -2,6 +2,7 @@
 -- Safe, idempotent, preserves all existing products, quotations, orders, RLS, and permissions.
 
 -- 1. Configurable warranty periods & terms per product, build category (material/grade), and order.
+--    No unapproved default warranty numbers or terms are pre-seeded.
 ALTER TABLE public.products
   ADD COLUMN IF NOT EXISTS warranty_years INT CHECK (warranty_years IS NULL OR warranty_years BETWEEN 0 AND 50),
   ADD COLUMN IF NOT EXISTS warranty_terms TEXT;
@@ -13,28 +14,10 @@ ALTER TABLE public.build_categories
 ALTER TABLE public.orders
   ADD COLUMN IF NOT EXISTS warranty_terms TEXT;
 
--- Populate material/grade warranty defaults only where not yet configured.
-UPDATE public.build_categories
-SET
-  warranty_years = CASE code
-    WHEN 'MS_ECONOMY' THEN 3
-    WHEN 'MS_STANDARD' THEN 5
-    WHEN 'MS_HEAVY_DUTY' THEN 7
-    WHEN 'SS_ECONOMY' THEN 7
-    WHEN 'SS_STANDARD' THEN 10
-    WHEN 'SS_HEAVY_DUTY' THEN 15
-    ELSE warranty_years
-  END,
-  warranty_terms = CASE code
-    WHEN 'MS_ECONOMY' THEN '3-Year structural MIG weld warranty on Economy mild steel frames against manufacturing weld defects.'
-    WHEN 'MS_STANDARD' THEN '5-Year structural MIG weld warranty on Standard mild steel frames against manufacturing weld defects.'
-    WHEN 'MS_HEAVY_DUTY' THEN '7-Year structural MIG weld warranty on Heavy Duty mild steel frames against manufacturing weld defects.'
-    WHEN 'SS_ECONOMY' THEN '7-Year structural TIG weld and rust-resistance warranty on Economy commercial stainless steel frames.'
-    WHEN 'SS_STANDARD' THEN '10-Year structural TIG weld and corrosion warranty on Standard commercial stainless steel frames.'
-    WHEN 'SS_HEAVY_DUTY' THEN '15-Year structural weld and rust-free warranty on Heavy Duty stainless steel frames.'
-    ELSE warranty_terms
-  END
-WHERE warranty_years IS NULL;
+-- Allow orders.warranty_years to be NULL when unconfigured or mixed per item.
+ALTER TABLE public.orders
+  ALTER COLUMN warranty_years DROP NOT NULL,
+  ALTER COLUMN warranty_years DROP DEFAULT;
 
 -- 2. Separate READY and DELIVERED / Handover order stages.
 DO $$
@@ -49,7 +32,7 @@ BEGIN
     WHERE n.nspname = 'public'
       AND t.relname = 'orders'
       AND c.contype = 'c'
-      AND pg_get_constraintdef(c.oid) ILIKE '%current_stage%'
+      AND pg_get_constraintdef(c.oid) ~* '\ycurrent_stage\y'
   LOOP
     EXECUTE format('ALTER TABLE public.orders DROP CONSTRAINT %I', con_name);
   END LOOP;
@@ -66,7 +49,7 @@ BEGIN
     WHERE n.nspname = 'public'
       AND t.relname = 'order_stage_events'
       AND c.contype = 'c'
-      AND pg_get_constraintdef(c.oid) ILIKE '%stage%'
+      AND pg_get_constraintdef(c.oid) ~* '\ystage\y'
   LOOP
     EXECUTE format('ALTER TABLE public.order_stage_events DROP CONSTRAINT %I', con_name);
   END LOOP;
@@ -96,7 +79,7 @@ ALTER TABLE public.order_payments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.order_payments FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.order_payments TO service_role;
 
--- Backfill opening ledger rows only for existing orders with recorded advance_paid > 0 and no ledger rows yet.
+-- Backfill opening ledger rows only for existing orders with advance_paid > 0 and no ledger rows yet.
 INSERT INTO public.order_payments (order_id, payment_date, amount, method, reference, note, recorded_by)
 SELECT
   o.id,
@@ -112,7 +95,203 @@ WHERE o.advance_paid > 0
     SELECT 1 FROM public.order_payments p WHERE p.order_id = o.id
   );
 
--- 4. Atomic payment recording & deletion RPCs.
+-- 4. Keep orders.advance_paid and orders.balance_due strictly consistent with order_payments.
+CREATE OR REPLACE FUNCTION public.sync_order_payment_totals()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_order public.orders;
+  v_paid numeric(12, 2);
+BEGIN
+  v_order_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.order_id ELSE NEW.order_id END;
+
+  SELECT * INTO v_order FROM public.orders WHERE id = v_order_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT coalesce(round(sum(amount), 2), 0)
+  INTO v_paid
+  FROM public.order_payments
+  WHERE order_id = v_order_id;
+
+  IF v_paid > v_order.total_amount THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001',
+      MESSAGE = format('Recorded payments (%s) cannot exceed order total (%s).', v_paid, v_order.total_amount);
+  END IF;
+
+  UPDATE public.orders
+  SET advance_paid = v_paid,
+      balance_due = round(greatest(0, v_order.total_amount - v_paid), 2)
+  WHERE id = v_order_id;
+
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sync_order_payment_totals ON public.order_payments;
+CREATE TRIGGER trg_sync_order_payment_totals
+  AFTER INSERT OR UPDATE OR DELETE ON public.order_payments
+  FOR EACH ROW
+  EXECUTE FUNCTION public.sync_order_payment_totals();
+
+-- Atomic order creation RPC (order + initial stage event + optional initial payment + audit).
+CREATE OR REPLACE FUNCTION public.admin_create_order(
+  p_order jsonb,
+  p_payment jsonb,
+  p_actor text
+)
+RETURNS TABLE (id uuid, tracking_code text)
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_code text;
+  v_total numeric(12, 2) := round(coalesce((p_order->>'total_amount')::numeric, 0), 2);
+  v_initial_amt numeric(12, 2) := round(coalesce((p_payment->>'amount')::numeric, 0), 2);
+  v_method text := coalesce(nullif(btrim(p_payment->>'method'), ''), 'OTHER');
+  v_pay_date date := coalesce(nullif(btrim(p_payment->>'payment_date'), '')::date, (now() AT TIME ZONE 'Asia/Kolkata')::date);
+BEGIN
+  IF v_total < 0 THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Order total cannot be negative.';
+  END IF;
+  IF v_initial_amt < 0 OR v_initial_amt > v_total THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Initial advance must be between 0 and the order total.';
+  END IF;
+
+  INSERT INTO public.orders (
+    customer_name_full,
+    customer_name_masked,
+    customer_phone_full,
+    phone_last_4,
+    configured_items_json,
+    total_amount,
+    advance_paid,
+    balance_due,
+    current_stage,
+    warranty_years,
+    warranty_terms,
+    warranty_expiry_date,
+    delivered_on,
+    notes_internal,
+    archived
+  ) VALUES (
+    p_order->>'customer_name_full',
+    p_order->>'customer_name_masked',
+    p_order->>'customer_phone_full',
+    p_order->>'phone_last_4',
+    coalesce(p_order->'configured_items_json', '[]'::jsonb),
+    v_total,
+    0,
+    v_total,
+    'PIPE_CUT',
+    CASE WHEN nullif(btrim(p_order->>'warranty_years'), '') IS NOT NULL THEN (p_order->>'warranty_years')::int END,
+    nullif(btrim(p_order->>'warranty_terms'), ''),
+    NULL,
+    NULL,
+    nullif(btrim(p_order->>'notes_internal'), ''),
+    false
+  )
+  RETURNING orders.id, orders.tracking_code INTO v_order_id, v_code;
+
+  INSERT INTO public.order_stage_events (order_id, stage, note)
+  VALUES (v_order_id, 'PIPE_CUT', 'Order created');
+
+  IF v_initial_amt > 0 THEN
+    IF v_method NOT IN ('UPI', 'BANK_TRANSFER', 'CASH', 'CHEQUE', 'CARD', 'OTHER') THEN
+      RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Choose a valid payment method.';
+    END IF;
+    INSERT INTO public.order_payments (
+      order_id, payment_date, amount, method, reference, note, recorded_by
+    ) VALUES (
+      v_order_id,
+      v_pay_date,
+      v_initial_amt,
+      v_method,
+      coalesce(nullif(btrim(p_payment->>'reference'), ''), 'INITIAL-ADVANCE'),
+      coalesce(nullif(btrim(p_payment->>'note'), ''), 'Initial advance recorded on order creation'),
+      p_actor
+    );
+  END IF;
+
+  INSERT INTO public.admin_audit_log (actor_email, action, target_table, target_id, summary)
+  VALUES (p_actor, 'CREATE', 'orders', v_order_id, format('Order %s created', v_code));
+
+  RETURN QUERY SELECT v_order_id, v_code;
+END;
+$$;
+
+-- Atomic order update RPC that preserves payment ledger consistency.
+CREATE OR REPLACE FUNCTION public.admin_update_order(
+  p_order_id uuid,
+  p_patch jsonb,
+  p_actor text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_order public.orders;
+  v_paid numeric(12, 2);
+  v_total numeric(12, 2) := round(coalesce((p_patch->>'total_amount')::numeric, 0), 2);
+BEGIN
+  SELECT * INTO STRICT v_order FROM public.orders WHERE id = p_order_id FOR UPDATE;
+
+  SELECT coalesce(round(sum(amount), 2), 0)
+  INTO v_paid
+  FROM public.order_payments
+  WHERE order_id = p_order_id;
+
+  IF v_total < v_paid THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001',
+      MESSAGE = format('Order total (%s) cannot be less than total recorded payments (%s).', v_total, v_paid);
+  END IF;
+
+  UPDATE public.orders
+  SET
+    customer_name_full = p_patch->>'customer_name_full',
+    customer_name_masked = p_patch->>'customer_name_masked',
+    customer_phone_full = p_patch->>'customer_phone_full',
+    phone_last_4 = p_patch->>'phone_last_4',
+    configured_items_json = coalesce(p_patch->'configured_items_json', configured_items_json),
+    total_amount = v_total,
+    advance_paid = v_paid,
+    balance_due = round(greatest(0, v_total - v_paid), 2),
+    warranty_years = CASE
+      WHEN p_patch ? 'warranty_years' THEN
+        CASE WHEN nullif(btrim(p_patch->>'warranty_years'), '') IS NOT NULL THEN (p_patch->>'warranty_years')::int END
+      ELSE warranty_years
+    END,
+    warranty_terms = CASE
+      WHEN p_patch ? 'warranty_terms' THEN nullif(btrim(p_patch->>'warranty_terms'), '')
+      ELSE warranty_terms
+    END,
+    warranty_expiry_date = CASE
+      WHEN p_patch ? 'warranty_expiry_date' THEN
+        CASE WHEN nullif(btrim(p_patch->>'warranty_expiry_date'), '') IS NOT NULL THEN (p_patch->>'warranty_expiry_date')::date END
+      ELSE warranty_expiry_date
+    END,
+    delivered_on = CASE
+      WHEN p_patch ? 'delivered_on' THEN
+        CASE WHEN nullif(btrim(p_patch->>'delivered_on'), '') IS NOT NULL THEN (p_patch->>'delivered_on')::date END
+      ELSE delivered_on
+    END,
+    notes_internal = nullif(btrim(p_patch->>'notes_internal'), '')
+  WHERE id = p_order_id;
+
+  INSERT INTO public.admin_audit_log (actor_email, action, target_table, target_id, summary)
+  VALUES (p_actor, 'UPDATE', 'orders', p_order_id, format('Order %s updated', v_order.tracking_code));
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.admin_record_order_payment(
   p_order_id uuid,
   p_payment_date date,
@@ -130,8 +309,7 @@ AS $$
 DECLARE
   v_order public.orders;
   v_payment_id uuid;
-  v_next_paid numeric(12, 2);
-  v_next_balance numeric(12, 2);
+  v_paid_sum numeric(12, 2);
 BEGIN
   SELECT * INTO STRICT v_order FROM public.orders WHERE id = p_order_id FOR UPDATE;
 
@@ -143,12 +321,15 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Choose a valid payment method.';
   END IF;
 
-  v_next_paid := round(v_order.advance_paid + p_amount, 2);
-  IF v_next_paid > v_order.total_amount THEN
-    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = format('Payment exceeds remaining balance (%s).', round(greatest(0, v_order.total_amount - v_order.advance_paid), 2));
-  END IF;
+  SELECT coalesce(round(sum(amount), 2), 0)
+  INTO v_paid_sum
+  FROM public.order_payments
+  WHERE order_id = p_order_id;
 
-  v_next_balance := round(greatest(0, v_order.total_amount - v_next_paid), 2);
+  IF round(v_paid_sum + p_amount, 2) > v_order.total_amount THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001',
+      MESSAGE = format('Payment exceeds remaining balance (%s).', round(greatest(0, v_order.total_amount - v_paid_sum), 2));
+  END IF;
 
   INSERT INTO public.order_payments (
     order_id, payment_date, amount, method, reference, note, recorded_by
@@ -161,11 +342,6 @@ BEGIN
     nullif(btrim(p_note), ''),
     p_actor
   ) RETURNING id INTO v_payment_id;
-
-  UPDATE public.orders
-  SET advance_paid = v_next_paid,
-      balance_due = v_next_balance
-  WHERE id = p_order_id;
 
   INSERT INTO public.admin_audit_log (actor_email, action, target_table, target_id, summary)
   VALUES (
@@ -192,26 +368,11 @@ AS $$
 DECLARE
   v_payment public.order_payments;
   v_order public.orders;
-  v_next_paid numeric(12, 2);
-  v_next_balance numeric(12, 2);
 BEGIN
   SELECT * INTO STRICT v_payment FROM public.order_payments WHERE id = p_payment_id FOR UPDATE;
   SELECT * INTO STRICT v_order FROM public.orders WHERE id = v_payment.order_id FOR UPDATE;
 
   DELETE FROM public.order_payments WHERE id = p_payment_id;
-
-  SELECT coalesce(round(sum(amount), 2), 0)
-  INTO v_next_paid
-  FROM public.order_payments
-  WHERE order_id = v_order.id;
-
-  v_next_paid := least(v_order.total_amount, v_next_paid);
-  v_next_balance := round(greatest(0, v_order.total_amount - v_next_paid), 2);
-
-  UPDATE public.orders
-  SET advance_paid = v_next_paid,
-      balance_due = v_next_balance
-  WHERE id = v_order.id;
 
   INSERT INTO public.admin_audit_log (actor_email, action, target_table, target_id, summary)
   VALUES (
@@ -226,7 +387,7 @@ BEGIN
 END;
 $$;
 
--- 5. Update admin_save_catalog_product to support warranty_years, warranty_terms, and gallery replacement/reordering.
+-- 5. Update admin_save_catalog_product & admin_duplicate_catalog_product for warranty fields & gallery replacement.
 CREATE OR REPLACE FUNCTION public.admin_save_catalog_product(
   p_id uuid, p_patch jsonb, p_legacy jsonb, p_actor text
 )
@@ -382,16 +543,92 @@ BEGIN
 END;
 $$;
 
--- 6. Update admin_convert_quotation_to_order to resolve configurable product/material warranty instead of hardcoding 3 years.
-DROP FUNCTION IF EXISTS public.admin_convert_quotation_to_order(uuid, text, text, text);
+-- 6. Enrich admin_quote_totals items with configured per-item warranty metadata (nullable when unconfigured).
+CREATE OR REPLACE FUNCTION public.admin_quote_totals(p_quote_id uuid)
+RETURNS TABLE (
+  item_count integer,
+  priced_count integer,
+  price_basis text,
+  subtotal numeric,
+  gst_amount numeric,
+  total_amount numeric,
+  items jsonb
+)
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
+  WITH prices AS (
+    SELECT i.id, i.sku, i.product_name, i.public_snapshot_json AS config,
+      i.quantity, i.created_at, i.lead_time_days,
+      CASE
+        WHEN i.negotiated_unit_price IS NOT NULL THEN i.negotiated_unit_price
+        WHEN NOT i.requires_quote THEN i.unit_price
+      END AS unit_price,
+      CASE
+        WHEN i.price_basis IN ('GST_INCLUSIVE', 'GST_EXCLUSIVE') THEN i.price_basis
+        WHEN q.price_basis = 'GST_INCLUSIVE' THEN 'GST_INCLUSIVE'
+        ELSE 'GST_EXCLUSIVE'
+      END AS basis,
+      coalesce(i.gst_rate, q.gst_rate, 18) AS rate,
+      coalesce(p.warranty_years, bc.warranty_years) AS item_warranty_years,
+      coalesce(nullif(btrim(p.warranty_terms), ''), nullif(btrim(bc.warranty_terms), ''), nullif(btrim(p.warranty_text), '')) AS item_warranty_terms,
+      nullif(btrim(p.warranty_text), '') AS item_warranty_text
+    FROM public.quote_items i
+    JOIN public.quotes q ON q.id = i.quote_id
+    LEFT JOIN public.product_variants pv ON pv.id = i.variant_id
+    LEFT JOIN public.build_categories bc ON bc.id = pv.build_category_id
+    LEFT JOIN public.products p ON p.id = coalesce(i.product_id, pv.product_id)
+    WHERE q.id = p_quote_id
+  ),
+  line_amounts AS (
+    SELECT *, CASE
+      WHEN unit_price BETWEEN 0 AND 9999999999.99 AND rate BETWEEN 0 AND 100
+      THEN round(unit_price * quantity, 2)
+    END AS quoted_line_total
+    FROM prices
+  ),
+  line_tax AS (
+    SELECT *, CASE WHEN basis = 'GST_INCLUSIVE'
+      THEN quoted_line_total - round(quoted_line_total * 100 / (100 + rate), 2)
+      ELSE round(quoted_line_total * rate / 100, 2)
+    END AS tax
+    FROM line_amounts
+  ),
+  totals AS (
+    SELECT *,
+      CASE WHEN basis = 'GST_INCLUSIVE' THEN quoted_line_total - tax ELSE quoted_line_total END AS net,
+      CASE WHEN basis = 'GST_INCLUSIVE' THEN quoted_line_total ELSE quoted_line_total + tax END AS gross
+    FROM line_tax
+  )
+  SELECT count(*)::integer, count(gross)::integer,
+    CASE count(DISTINCT basis) FILTER (WHERE gross IS NOT NULL)
+      WHEN 0 THEN 'QUOTE_ONLY'
+      WHEN 1 THEN min(basis) FILTER (WHERE gross IS NOT NULL)
+      ELSE 'MIXED'
+    END,
+    coalesce(sum(net), 0), coalesce(sum(tax), 0), coalesce(sum(gross), 0),
+    coalesce(jsonb_agg(jsonb_build_object(
+      'quote_item_id', id, 'sku', sku, 'name', product_name, 'quantity', quantity,
+      'size', coalesce(nullif(btrim(config->>'size'), ''), 'Standard'),
+      'configuration', concat_ws(' · ', nullif(config->>'frame_material', ''), nullif(config->>'build_category', ''),
+        nullif(config->>'surface', ''), nullif(config->>'finish', '')),
+      'config', config, 'unit_price', unit_price, 'line_total', quoted_line_total,
+      'price_basis', basis, 'gst_rate', rate, 'subtotal', net, 'gst_amount', tax, 'total_amount', gross,
+      'lead_time_days', lead_time_days,
+      'warranty_years', item_warranty_years,
+      'warranty_text', item_warranty_text,
+      'warranty_terms', item_warranty_terms
+    ) ORDER BY created_at, id), '[]'::jsonb)
+  FROM totals;
+$$;
 
+-- 7. Preserve 4-arg admin_convert_quotation_to_order signature AND add 6-arg version (no default args, zero overload ambiguity).
+--    Handles mixed-product warranties honestly without inflating shorter warranties or inventing unapproved defaults.
 CREATE OR REPLACE FUNCTION public.admin_convert_quotation_to_order(
   p_quote_id uuid,
   p_customer_name text,
   p_customer_phone text,
   p_actor text,
-  p_warranty_years integer DEFAULT NULL,
-  p_warranty_terms text DEFAULT NULL
+  p_warranty_years integer,
+  p_warranty_terms text
 )
 RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -402,6 +639,8 @@ DECLARE
   masked_name text;
   actual_phone text;
   received_advance constant numeric := 0;
+  distinct_years_count integer;
+  single_warranty_years integer;
   resolved_warranty_years integer;
   resolved_warranty_terms text;
 BEGIN
@@ -441,27 +680,33 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'The quotation total is too large to create an order.';
   END IF;
 
-  -- Resolve configurable warranty from product/material settings when not explicitly specified.
-  SELECT
-    coalesce(
-      p_warranty_years,
-      max(coalesce(p.warranty_years, bc.warranty_years, CASE WHEN coalesce(pv.frame_material, p.frame_material) = 'SS' THEN 10 ELSE 5 END)),
-      5
-    ),
-    coalesce(
-      nullif(btrim(p_warranty_terms), ''),
-      string_agg(DISTINCT coalesce(nullif(btrim(p.warranty_terms), ''), nullif(btrim(bc.warranty_terms), ''), nullif(btrim(p.warranty_text), '')), ' ')
-    )
-  INTO resolved_warranty_years, resolved_warranty_terms
-  FROM public.quote_items qi
-  LEFT JOIN public.product_variants pv ON pv.id = qi.variant_id
-  LEFT JOIN public.build_categories bc ON bc.id = pv.build_category_id
-  LEFT JOIN public.products p ON p.id = coalesce(qi.product_id, pv.product_id)
-  WHERE qi.quote_id = p_quote_id;
-
   IF p_warranty_years IS NOT NULL AND (p_warranty_years < 0 OR p_warranty_years > 50) THEN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Warranty years must be between 0 and 50.';
   END IF;
+
+  -- Inspect per-item configured warranty periods and terms. Never fabricate an unapproved default.
+  SELECT
+    count(DISTINCT item_years) FILTER (WHERE item_years IS NOT NULL),
+    min(item_years) FILTER (WHERE item_years IS NOT NULL),
+    string_agg(DISTINCT item_terms, ' ') FILTER (WHERE item_terms IS NOT NULL)
+  INTO distinct_years_count, single_warranty_years, resolved_warranty_terms
+  FROM (
+    SELECT
+      CASE WHEN (el->>'warranty_years') ~ '^[0-9]+$' THEN (el->>'warranty_years')::integer END AS item_years,
+      nullif(btrim(el->>'warranty_terms'), '') AS item_terms
+    FROM jsonb_array_elements(pricing.items) AS el
+  ) item_warranties;
+
+  IF p_warranty_years IS NOT NULL THEN
+    resolved_warranty_years := p_warranty_years;
+  ELSIF distinct_years_count = 1 THEN
+    resolved_warranty_years := single_warranty_years;
+  ELSE
+    -- Either unconfigured across items or mixed periods per item (preserve per-item values in configured_items_json).
+    resolved_warranty_years := NULL;
+  END IF;
+
+  resolved_warranty_terms := coalesce(nullif(btrim(p_warranty_terms), ''), nullif(btrim(resolved_warranty_terms), ''));
 
   FOR attempt IN 1..5 LOOP
     INSERT INTO public.orders (
@@ -471,7 +716,7 @@ BEGIN
     ) VALUES (
       actual_name, masked_name, actual_phone, right(actual_phone, 4), pricing.items, pricing.total_amount,
       received_advance, pricing.total_amount - received_advance, 'PIPE_CUT',
-      resolved_warranty_years, nullif(btrim(resolved_warranty_terms), ''),
+      resolved_warranty_years, resolved_warranty_terms,
       format('Converted from quotation %s', quotation.reference), p_quote_id,
       jsonb_build_object('reference', quotation.reference, 'price_basis', pricing.price_basis,
         'subtotal', pricing.subtotal, 'gst_amount', pricing.gst_amount, 'total_amount', pricing.total_amount, 'items', pricing.items)
@@ -497,16 +742,38 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.admin_record_order_payment(uuid, date, numeric, text, text, text, text),
+-- Keep the original 4-arg signature intact for backward compatibility & SQL regression tests.
+CREATE OR REPLACE FUNCTION public.admin_convert_quotation_to_order(
+  p_quote_id uuid,
+  p_customer_name text,
+  p_customer_phone text,
+  p_actor text
+)
+RETURNS uuid LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
+  SELECT public.admin_convert_quotation_to_order(
+    p_quote_id, p_customer_name, p_customer_phone, p_actor, NULL::integer, NULL::text
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.sync_order_payment_totals(),
+  public.admin_create_order(jsonb, jsonb, text),
+  public.admin_update_order(uuid, jsonb, text),
+  public.admin_record_order_payment(uuid, date, numeric, text, text, text, text),
   public.admin_delete_order_payment(uuid, text),
   public.admin_save_catalog_product(uuid, jsonb, jsonb, text),
   public.admin_duplicate_catalog_product(uuid, text),
+  public.admin_quote_totals(uuid),
+  public.admin_convert_quotation_to_order(uuid, text, text, text),
   public.admin_convert_quotation_to_order(uuid, text, text, text, integer, text)
   FROM PUBLIC, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION public.admin_record_order_payment(uuid, date, numeric, text, text, text, text),
+GRANT EXECUTE ON FUNCTION public.admin_create_order(jsonb, jsonb, text),
+  public.admin_update_order(uuid, jsonb, text),
+  public.admin_record_order_payment(uuid, date, numeric, text, text, text, text),
   public.admin_delete_order_payment(uuid, text),
   public.admin_save_catalog_product(uuid, jsonb, jsonb, text),
   public.admin_duplicate_catalog_product(uuid, text),
+  public.admin_quote_totals(uuid),
+  public.admin_convert_quotation_to_order(uuid, text, text, text),
   public.admin_convert_quotation_to_order(uuid, text, text, text, integer, text)
   TO service_role;

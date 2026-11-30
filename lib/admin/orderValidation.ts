@@ -41,15 +41,16 @@ const OrderFieldsSchema = z.object({
   notes_internal: z.string().trim().max(2000).nullable().optional(),
   items: z.array(OrderLineItemSchema).min(1).max(30),
   total_amount: MoneySchema,
-  advance_paid: MoneySchema,
-  warranty_years: z.number().int().min(0).max(50).default(5),
+  warranty_years: z.number().int().min(0).max(50).nullable().optional(),
   warranty_terms: z.string().trim().max(800).nullable().optional(),
 });
 
-function orderRefinement(
-  value: { advance_paid: number; total_amount: number },
-  ctx: z.RefinementCtx
-): void {
+export const OrderCreateSchema = OrderFieldsSchema.extend({
+  advance_paid: MoneySchema.default(0),
+  initial_payment_date: IsoDateSchema.nullable().optional(),
+  initial_payment_method: z.enum(PAYMENT_METHODS).optional(),
+  initial_payment_reference: z.string().trim().max(120).nullable().optional(),
+}).superRefine((value, ctx) => {
   if (value.advance_paid > value.total_amount) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -57,13 +58,11 @@ function orderRefinement(
       message: "Advance cannot exceed the order total.",
     });
   }
-}
-
-export const OrderCreateSchema = OrderFieldsSchema.superRefine(orderRefinement);
+});
 
 export const OrderUpdateSchema = OrderFieldsSchema.extend({
   delivered_on: IsoDateSchema.nullable().optional(),
-}).superRefine(orderRefinement);
+});
 
 export const OrderStageSchema = z.object({
   order_id: z.string().uuid(),

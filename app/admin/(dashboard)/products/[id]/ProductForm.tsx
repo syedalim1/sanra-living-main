@@ -7,7 +7,6 @@ import {
   MATERIAL_TAGS,
   PRODUCT_TYPES,
   TOP_CATEGORIES,
-  WARRANTY_PRESETS,
 } from "@/lib/admin/validation";
 import { PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
 import { formatBytes } from "@/lib/imageCompression";
@@ -43,14 +42,8 @@ const FRAME_MATERIAL_LABELS: Record<string, string> = {
   MS: "MS - Mild Steel",
   SS: "SS - Stainless Steel",
 };
-const DEFAULT_WARRANTY: Record<string, string> = {
-  MS: WARRANTY_PRESETS.MS,
-  SS: WARRANTY_PRESETS.SS,
-};
-
-function normalizeWarranty(text: string | null | undefined, frameMaterial: string): string {
-  if (!text) return DEFAULT_WARRANTY[frameMaterial] ?? WARRANTY_PRESETS.MS;
-  return text;
+function normalizeWarranty(text: string | null | undefined): string {
+  return text ?? "";
 }
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -273,13 +266,9 @@ export default function ProductForm({
   const [sku, setSku] = useState(product?.sku ?? "");
   const [name, setName] = useState(product?.name ?? "");
   const [materialTags, setMaterialTags] = useState(product?.material_tags ?? [initialMaterial]);
-  const [warranty, setWarranty] = useState(normalizeWarranty(product?.warranty_text, initialMaterial));
+  const [warranty, setWarranty] = useState(normalizeWarranty(product?.warranty_text));
   const [warrantyYears, setWarrantyYears] = useState<string>(
-    product?.warranty_years != null
-      ? String(product.warranty_years)
-      : initialMaterial === "SS"
-      ? "10"
-      : "5"
+    product?.warranty_years != null ? String(product.warranty_years) : ""
   );
   const [galleryOrder, setGalleryOrder] = useState<string[]>(product?.gallery_images ?? []);
   const [removedGallery, setRemovedGallery] = useState<string[]>([]);
@@ -293,12 +282,6 @@ export default function ProductForm({
   function updateMaterial(nextMaterial: "SS" | "MS") {
     setFrameMaterial(nextMaterial);
     setMaterialTags((current) => current.includes(nextMaterial) ? current : [...current, nextMaterial]);
-    if (Object.values(WARRANTY_PRESETS).some((preset) => warranty === preset)) {
-      setWarranty(WARRANTY_PRESETS[nextMaterial]);
-    }
-    if (!product && (warrantyYears === "5" || warrantyYears === "10")) {
-      setWarrantyYears(nextMaterial === "SS" ? "10" : "5");
-    }
   }
 
   function generateSku() {
@@ -488,7 +471,7 @@ export default function ProductForm({
           </label>
           <label className="text-sm font-semibold">
             Warranty badge label
-            <input name="warranty_text" value={warranty} onChange={(event) => setWarranty(event.target.value)} required minLength={2} maxLength={240} className={editorInput} />
+            <input name="warranty_text" value={warranty} onChange={(event) => setWarranty(event.target.value)} required minLength={2} maxLength={240} placeholder="e.g. 5-Yr Structural Weld Warranty" className={editorInput} />
           </label>
           <label className="text-sm font-semibold">
             Warranty period (years)

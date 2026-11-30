@@ -66,10 +66,6 @@ export function formatRateNumber(value: number): string {
 export const MATERIAL_TAGS = ["MS", "SS", "WOOD", "GRANITE", "PLYWOOD"] as const;
 export const TOP_CATEGORIES = ["WOOD", "STONE"] as const;
 export const FRAME_MATERIALS = ["MS", "SS"] as const;
-export const WARRANTY_PRESETS = {
-  MS: "5-Yr Welding Warranty",
-  SS: "10-Yr Structural & Rust-Free Warranty",
-} as const;
 export const PRODUCT_TYPES = [
   "TABLE",
   "CHAIR",

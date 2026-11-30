@@ -38,11 +38,15 @@ interface TrackResult {
     name: string;
     size: string;
     quantity: number;
+    warranty_years?: number | null;
     warranty_label?: string | null;
+    warranty_expiry_date?: string | null;
   }>;
   warranty_start_date: string | null;
   warranty_expiry_date: string | null;
   warranty_years: number | null;
+  warranty_is_mixed: boolean;
+  warranty_period_label: string | null;
   warranty_terms: string | null;
   warranty_available: boolean;
 }
@@ -408,6 +412,9 @@ export default function TrackOrderForm({
                       <p className="text-[10px] text-neutral-500 mt-0.5">
                         {line.size}
                         {line.warranty_label ? ` · ${line.warranty_label}` : ""}
+                        {line.warranty_expiry_date
+                          ? ` (Exp ${formatDate(line.warranty_expiry_date)})`
+                          : ""}
                       </p>
                     </div>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 shrink-0">
@@ -430,11 +437,16 @@ export default function TrackOrderForm({
               {result.warranty_available && result.warranty_expiry_date ? (
                 <div className="text-xs text-neutral-600 mt-1 space-y-1">
                   <p>
-                    {result.warranty_years ? `${result.warranty_years}-year coverage` : "Coverage"}
+                    {result.warranty_period_label ||
+                      (result.warranty_years != null
+                        ? `${result.warranty_years}-year coverage`
+                        : "Coverage")}
                     {result.warranty_start_date
                       ? ` from handover on ${formatDate(result.warranty_start_date)}`
                       : ""}
-                    {" · "}Valid until <strong>{formatDate(result.warranty_expiry_date)}</strong> (IST).
+                    {" · "}
+                    {result.warranty_is_mixed ? "Covered up to " : "Valid until "}
+                    <strong>{formatDate(result.warranty_expiry_date)}</strong> (IST).
                   </p>
                   {result.warranty_terms && (
                     <p className="text-[11px] text-neutral-500">{result.warranty_terms}</p>

@@ -498,7 +498,8 @@ export default function PricingRulesClient({
                   max={50}
                   step={1}
                   required
-                  defaultValue={cat.warranty_years ?? (cat.frame_material === "SS" ? 10 : 5)}
+                  defaultValue={cat.warranty_years ?? ""}
+                  placeholder="Years"
                   className="w-full px-2.5 py-2 rounded-lg border border-neutral-300 bg-white text-xs"
                 />
               </label>

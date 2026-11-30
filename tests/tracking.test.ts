@@ -223,6 +223,8 @@ describe("public tracking payload", () => {
         "stage_timeline",
         "warranty_available",
         "warranty_expiry_date",
+        "warranty_is_mixed",
+        "warranty_period_label",
         "warranty_start_date",
         "warranty_terms",
         "warranty_years",

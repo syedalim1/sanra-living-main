@@ -20,6 +20,7 @@ export default function QuoteDetailClient({
   totals,
   suggestedWarrantyYears,
   suggestedWarrantyTerms,
+  warrantySummaryHint,
 }: {
   quote: {
     id: string;
@@ -55,6 +56,7 @@ export default function QuoteDetailClient({
   totals: QuotePricingSummary;
   suggestedWarrantyYears?: number | null;
   suggestedWarrantyTerms?: string | null;
+  warrantySummaryHint?: string;
 }) {
   const [updateState, updateAction, updating] = useActionState(
     updateQuoteAction,
@@ -135,9 +137,9 @@ export default function QuoteDetailClient({
                 defaultValue={quote.phone ?? ""} className="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2" />
             </label>
             <label className="text-sm font-medium">
-              Warranty (years)
+              Warranty override (years)
               <input name="warranty_years" type="number" min={0} max={50} step={1}
-                defaultValue={suggestedWarrantyYears ?? ""} placeholder="Auto from items"
+                defaultValue={suggestedWarrantyYears ?? ""} placeholder="Per-item"
                 className="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2" />
             </label>
             <button type="submit" disabled={converting}
@@ -146,6 +148,9 @@ export default function QuoteDetailClient({
               {converting ? "Converting…" : "Convert to Order"}
             </button>
           </div>
+          {warrantySummaryHint && (
+            <p className="text-xs text-neutral-600">{warrantySummaryHint}</p>
+          )}
           <label className="block text-xs font-medium text-neutral-600">
             Warranty terms override (optional — defaults from product/material settings)
             <input name="warranty_terms" maxLength={800} defaultValue={suggestedWarrantyTerms ?? ""}

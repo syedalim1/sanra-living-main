@@ -53,7 +53,7 @@ export interface AdminOrder {
   advance_paid: number;
   balance_due: number;
   current_stage: Stage;
-  warranty_years: number;
+  warranty_years: number | null;
   warranty_terms: string | null;
   warranty_expiry_date: string | null;
   delivered_on: string | null;

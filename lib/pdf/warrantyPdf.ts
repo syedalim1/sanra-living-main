@@ -6,12 +6,16 @@ import { company, WARRANTY_TERMS } from "@/lib/company";
 import { formatDateIST } from "@/lib/dates";
 import { encodeQrMatrix } from "@/lib/pdf/qr";
 import { maskName, maskPhone } from "@/lib/tracking/mask";
-import { resolveWarrantyDates, toPublicProductLines } from "@/lib/tracking/service";
+import {
+  resolveOrderWarrantySummary,
+  toPublicProductLines,
+} from "@/lib/tracking/service";
 import type { TrackingOrder } from "@/lib/tracking/types";
 
 export interface WarrantyPdfInput {
   order: TrackingOrder;
   issueDate: Date;
+  logoBytes?: Buffer | null;
 }
 
 const INK = rgb(0.133, 0.169, 0.161); // #222b29
@@ -85,61 +89,82 @@ function drawRight(
 }
 
 /**
- * Draws the original SANRA LIVING geometric emblem & wordmark (matching Brand.tsx + public.css).
+ * Draws the official SANRA LIVING logo: embeds uploaded PNG logo when provided,
+ * otherwise renders the exact Brand.tsx + public.css .sanra-brand-mark geometry.
  */
-function drawSanraBrandLogo(
+async function drawSanraBrandLogo(
+  pdfDoc: PDFDocument,
   page: PDFPage,
   x: number,
   topY: number,
   regular: PDFFont,
-  bold: PDFFont
-): void {
-  const markSize = 30;
+  bold: PDFFont,
+  logoBytes?: Buffer | null
+): Promise<void> {
+  const markSize = 31;
   const markY = topY - markSize;
+  let textX = x + markSize + 10;
 
-  // Rust square background
-  page.drawRectangle({
-    x,
-    y: markY,
-    width: markSize,
-    height: markSize,
-    color: RUST,
-  });
+  let embeddedLogo = false;
+  if (logoBytes && logoBytes.length > 0) {
+    try {
+      const img = await pdfDoc.embedPng(logoBytes);
+      const dims = img.scaleToFit(72, 34);
+      page.drawImage(img, {
+        x,
+        y: topY - dims.height,
+        width: dims.width,
+        height: dims.height,
+      });
+      textX = x + dims.width + 10;
+      embeddedLogo = true;
+    } catch {
+      embeddedLogo = false;
+    }
+  }
 
-  // Top-right corner bracket (skewed -15deg feel via geometric polygon/lines)
-  const stroke = 1.9;
-  const inset = 6.5;
-  // Upper bracket
-  page.drawLine({
-    start: { x: x + inset, y: markY + markSize - inset - 2 },
-    end: { x: x + inset + 12, y: markY + markSize - inset + 1 },
-    thickness: stroke,
-    color: WHITE,
-  });
-  page.drawLine({
-    start: { x: x + inset + 12, y: markY + markSize - inset + 1 },
-    end: { x: x + inset + 12, y: markY + markSize - inset - 10 },
-    thickness: stroke,
-    color: WHITE,
-  });
+  if (!embeddedLogo) {
+    // Exact 31x31 .sanra-brand-mark square in --rust (#a2432b)
+    page.drawRectangle({
+      x,
+      y: markY,
+      width: markSize,
+      height: markSize,
+      color: RUST,
+    });
 
-  // Lower mirrored bracket
-  page.drawLine({
-    start: { x: x + markSize - inset, y: markY + inset + 2 },
-    end: { x: x + markSize - inset - 12, y: markY + inset - 1 },
-    thickness: stroke,
-    color: WHITE,
-  });
-  page.drawLine({
-    start: { x: x + markSize - inset - 12, y: markY + inset - 1 },
-    end: { x: x + markSize - inset - 12, y: markY + inset + 10 },
-    thickness: stroke,
-    color: WHITE,
-  });
+    // Exact CSS geometry: top:7 left:7 width:12 height:12 border-top+right:2px white skewY(-15deg)
+    // CSS coords (top-left origin): (7, 8.61) -> (19, 5.39) -> (19, 17.39)
+    // Mirrored: (24, 22.39) -> (12, 25.61) -> (12, 13.61)
+    const stroke = 2;
+    page.drawLine({
+      start: { x: x + 7, y: topY - 8.61 },
+      end: { x: x + 19, y: topY - 5.39 },
+      thickness: stroke,
+      color: WHITE,
+    });
+    page.drawLine({
+      start: { x: x + 19, y: topY - 5.39 },
+      end: { x: x + 19, y: topY - 17.39 },
+      thickness: stroke,
+      color: WHITE,
+    });
 
-  // Wordmark: SANRA (bold) + LIVING (regular)
-  const textX = x + markSize + 10;
-  const wordmarkY = markY + 11;
+    page.drawLine({
+      start: { x: x + 24, y: topY - 22.39 },
+      end: { x: x + 12, y: topY - 25.61 },
+      thickness: stroke,
+      color: WHITE,
+    });
+    page.drawLine({
+      start: { x: x + 12, y: topY - 25.61 },
+      end: { x: x + 12, y: topY - 13.61 },
+      thickness: stroke,
+      color: WHITE,
+    });
+  }
+
+  const wordmarkY = markY + 12;
   page.drawText("SANRA", {
     x: textX,
     y: wordmarkY,
@@ -220,20 +245,19 @@ async function loadFonts(
 export async function buildWarrantyPdf(
   input: WarrantyPdfInput
 ): Promise<Uint8Array> {
-  const { order, issueDate } = input;
+  const { order, issueDate, logoBytes } = input;
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   const { regular, bold } = await loadFonts(pdfDoc);
   const rightX = PAGE_WIDTH - MARGIN;
 
-  const { startDate, expiryDate } = resolveWarrantyDates(order);
-  const warrantyYears = Number(order.warranty_years ?? 0);
-  const warrantyPeriodText =
-    warrantyYears > 0
-      ? `${warrantyYears} Year${warrantyYears === 1 ? "" : "s"}`
-      : "As specified";
+  const summary = resolveOrderWarrantySummary(order);
+  const warrantyPeriodText = summary.periodLabel ?? "As specified";
+  const expirySummaryText = summary.isMixed
+    ? `Per item (up to ${formatDateIST(summary.expiryDate)})`
+    : formatDateIST(summary.expiryDate);
 
-  // Subtle premium background & double border frame
+  // Background & double border frame
   page.drawRectangle({
     x: 0,
     y: 0,
@@ -280,7 +304,7 @@ export async function buildWarrantyPdf(
 
   // Top Header: Original SANRA LIVING Logo (left) & Manufacturer Details (right)
   const headerTop = PAGE_HEIGHT - 40;
-  drawSanraBrandLogo(page, MARGIN, headerTop, regular, bold);
+  await drawSanraBrandLogo(pdfDoc, page, MARGIN, headerTop, regular, bold, logoBytes);
 
   const mfgLines = [
     company.address,
@@ -340,9 +364,9 @@ export async function buildWarrantyPdf(
   const colW = CONTENT_WIDTH / 4;
   const summaryCells: Array<[string, string, boolean]> = [
     ["CUSTOMER", `${maskName(order.customer_name_masked)} · ${maskPhone(order.phone_last_4)}`, false],
-    ["HANDOVER DATE (START)", formatDateIST(startDate), false],
+    ["HANDOVER DATE (START)", formatDateIST(summary.startDate), false],
     ["COVERAGE PERIOD", warrantyPeriodText, false],
-    ["WARRANTY EXPIRY (IST)", formatDateIST(expiryDate), true],
+    ["WARRANTY EXPIRY (IST)", expirySummaryText, true],
   ];
 
   page.drawRectangle({
@@ -372,12 +396,12 @@ export async function buildWarrantyPdf(
       font: bold,
       color: MUTED,
     });
-    const valueLines = wrapText(value, bold, 8.8, colW - 14);
+    const valueLines = wrapText(value, bold, 8.6, colW - 14);
     valueLines.slice(0, 2).forEach((vLine, lIdx) => {
       page.drawText(vLine, {
         x: cellX + 8,
         y: y - 29 - lIdx * 10,
-        size: 8.8,
+        size: 8.6,
         font: bold,
         color: highlight ? EMERALD : INK,
       });
@@ -386,7 +410,7 @@ export async function buildWarrantyPdf(
 
   y -= cardHeight + 18;
 
-  // Products Covered Section
+  // Products Covered Section (renders per-item warranty periods & expiry dates when mixed)
   page.drawText("PRODUCTS COVERED UNDER THIS CERTIFICATE", {
     x: MARGIN,
     y,
@@ -406,14 +430,14 @@ export async function buildWarrantyPdf(
     borderWidth: 0.5,
   });
   page.drawText("ITEM DESCRIPTION", { x: MARGIN + 8, y: y - 12, size: 7.2, font: bold, color: MUTED });
-  drawRight(page, "SIZE / SPEC & QTY", rightX - 8, y - 12, bold, 7.2, MUTED);
+  drawRight(page, "SIZE / QTY / WARRANTY COVERAGE", rightX - 8, y - 12, bold, 7.2, MUTED);
   y -= 18;
 
-  const allLines = toPublicProductLines(order.configured_items_json);
+  const allLines = toPublicProductLines(order.configured_items_json, summary.startDate);
   const lines = allLines.slice(0, 10);
 
   lines.forEach((line, idx) => {
-    const rowH = 18;
+    const rowH = 19;
     if (idx % 2 === 1) {
       page.drawRectangle({
         x: MARGIN,
@@ -423,21 +447,22 @@ export async function buildWarrantyPdf(
         color: rgb(0.965, 0.958, 0.935),
       });
     }
-    page.drawText(line.name.slice(0, 62), {
+    page.drawText(line.name.slice(0, 48), {
       x: MARGIN + 8,
-      y: y - 12,
-      size: 8.6,
+      y: y - 13,
+      size: 8.4,
       font: bold,
       color: INK,
     });
-    const rightText = [
-      line.size,
-      `Qty ${line.quantity}`,
-      line.warranty_label || "",
-    ]
+    const itemCoverage = line.warranty_years != null
+      ? `${line.warranty_years} Yr${line.warranty_years === 1 ? "" : "s"}${
+          line.warranty_expiry_date ? ` (Exp ${formatDateIST(line.warranty_expiry_date)})` : ""
+        }`
+      : line.warranty_label || (summary.uniformYears != null ? `${summary.uniformYears} Yrs` : "");
+    const rightText = [line.size, `Qty ${line.quantity}`, itemCoverage]
       .filter(Boolean)
       .join("  •  ");
-    drawRight(page, rightText, rightX - 8, y - 12, regular, 8, MUTED);
+    drawRight(page, rightText, rightX - 8, y - 13, regular, 7.8, MUTED);
     page.drawLine({
       start: { x: MARGIN, y: y - rowH },
       end: { x: rightX, y: y - rowH },
@@ -470,14 +495,16 @@ export async function buildWarrantyPdf(
   });
   y -= 14;
 
-  const headline = startDate
-    ? `Coverage period: ${warrantyPeriodText} starting from recorded handover date ${formatDateIST(startDate)} through ${formatDateIST(expiryDate)} (IST).`
+  const headline = summary.isMixed
+    ? `Coverage period: Item-specific warranty periods (${warrantyPeriodText}) starting from recorded handover date ${formatDateIST(summary.startDate)} (IST).`
+    : summary.startDate
+    ? `Coverage period: ${warrantyPeriodText} starting from recorded handover date ${formatDateIST(summary.startDate)} through ${formatDateIST(summary.expiryDate)} (IST).`
     : `Coverage period: ${warrantyPeriodText} from the recorded handover date.`;
 
   y = drawWrapped(page, headline, MARGIN, y, CONTENT_WIDTH, bold, 8.6, INK, 11.5);
   y -= 2;
 
-  const customTerms = order.warranty_terms?.trim();
+  const customTerms = summary.combinedTerms;
   const termsText = customTerms ? `${customTerms} ${WARRANTY_TERMS}` : WARRANTY_TERMS;
   y = drawWrapped(page, termsText, MARGIN, y, CONTENT_WIDTH, regular, 8.3, MUTED, 11.5);
   y -= 8;

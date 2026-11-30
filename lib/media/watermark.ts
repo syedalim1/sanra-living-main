@@ -1,4 +1,4 @@
-﻿import { readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import sharp from "sharp";
@@ -101,10 +101,18 @@ async function watermarkSvg(
   const logoSize = Math.min(size * 1.32, height * .19);
   const logoSvg = logo
     ? '<image href="data:image/png;base64,' + logo.toString("base64") + '" x="' + (width - logoSize * 2) / 2 + '" y="' + (center - size * .58 - logoSize) + '" width="' + logoSize * 2 + '" height="' + logoSize + '"/>'
-    : '<g transform="translate(' + (width - logoSize) / 2 + ' ' + (center - size * .62 - logoSize) + ')">' +
-      '<rect width="' + logoSize + '" height="' + logoSize + '" rx="' + (logoSize * .08) + '" fill="' + fill + '" fill-opacity=".22" stroke="' + fill + '" stroke-width="' + Math.max(1.5, logoSize * .06) + '"/>' +
-      '<path d="M' + (logoSize * .24) + ' ' + (logoSize * .32) + ' L' + (logoSize * .62) + ' ' + (logoSize * .22) + ' L' + (logoSize * .62) + ' ' + (logoSize * .56) + ' M' + (logoSize * .76) + ' ' + (logoSize * .68) + ' L' + (logoSize * .38) + ' ' + (logoSize * .78) + ' L' + (logoSize * .38) + ' ' + (logoSize * .44) + '" fill="none" stroke="' + fill + '" stroke-width="' + Math.max(1.8, logoSize * .075) + '" stroke-linecap="square"/>' +
-      '</g>';
+    : (() => {
+        const s = logoSize / 31;
+        const left = (width - logoSize) / 2;
+        const top = center - size * .62 - logoSize;
+        // Exact geometric match to .sanra-brand-mark in components/public/public.css (31x31 box, 7px inset, 12x12 skewY(-15deg))
+        return (
+          '<g transform="translate(' + left + ' ' + top + ') scale(' + s + ')">' +
+          '<rect width="31" height="31" fill="#a2432b" fill-opacity=".85"/>' +
+          '<path d="M7 8.61 L19 5.39 L19 17.39 M24 22.39 L12 25.61 L12 13.61" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="square"/>' +
+          '</g>'
+        );
+      })();
 
   return Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +

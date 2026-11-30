@@ -62,6 +62,7 @@ export default async function AdminQuoteDetailPage({
 
   const resolvedYears: number[] = [];
   const resolvedTerms = new Set<string>();
+  let hasUnconfiguredItem = false;
   for (const item of itemsData) {
     const variant = item.variant_id ? variantMap.get(item.variant_id) : undefined;
     const product = item.product_id
@@ -70,13 +71,23 @@ export default async function AdminQuoteDetailPage({
       ? productMap.get(variant.product_id)
       : undefined;
     const build = variant?.build_category_id ? buildMap.get(variant.build_category_id) : undefined;
-    const material = variant?.frame_material ?? product?.frame_material ?? "MS";
-    const years = product?.warranty_years ?? build?.warranty_years ?? (material === "SS" ? 10 : 5);
-    resolvedYears.push(years);
+    const years = product?.warranty_years ?? build?.warranty_years ?? null;
+    if (years != null) {
+      resolvedYears.push(years);
+    } else {
+      hasUnconfiguredItem = true;
+    }
     const terms = product?.warranty_terms?.trim() || build?.warranty_terms?.trim() || product?.warranty_text?.trim();
     if (terms) resolvedTerms.add(terms);
   }
-  const suggestedWarrantyYears = resolvedYears.length > 0 ? Math.max(...resolvedYears) : 5;
+  const distinctYears = [...new Set(resolvedYears)].sort((a, b) => a - b);
+  const suggestedWarrantyYears = distinctYears.length === 1 && !hasUnconfiguredItem ? distinctYears[0] : null;
+  const warrantySummaryHint =
+    distinctYears.length > 1
+      ? `Mixed per-item warranty (${distinctYears.map((y) => `${y} yr`).join(", ")}). Leave blank to preserve each item's warranty.`
+      : distinctYears.length === 1 && !hasUnconfiguredItem
+      ? `Auto-resolved from items: ${distinctYears[0]} year${distinctYears[0] === 1 ? "" : "s"}.`
+      : "No uniform warranty configured on all items — enter years here or configure on products/materials before handover.";
   const suggestedWarrantyTerms = resolvedTerms.size > 0 ? [...resolvedTerms].join(" ") : null;
 
   return (
@@ -101,6 +112,7 @@ export default async function AdminQuoteDetailPage({
         }}
         suggestedWarrantyYears={suggestedWarrantyYears}
         suggestedWarrantyTerms={suggestedWarrantyTerms}
+        warrantySummaryHint={warrantySummaryHint}
       />
     </div>
   );

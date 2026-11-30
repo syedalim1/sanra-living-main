@@ -183,11 +183,7 @@ export async function previewCatalogBulkCsv(
     const warrantyTerms = get("warranty_terms") || null;
     const warrantyText =
       get("warranty_text") ||
-      (warrantyYears != null
-        ? `${warrantyYears}-Yr Structural Warranty`
-        : frameMaterialRaw === "SS"
-        ? "10-Yr Structural & Rust-Free Warranty"
-        : "5-Yr Welding Warranty");
+      (warrantyYears != null ? `${warrantyYears}-Yr Warranty` : "");
 
     const rawLevels = splitList(get("build_levels")).map((l) => l.toUpperCase());
     const buildLevels = (rawLevels.length > 0
@@ -222,6 +218,8 @@ export async function previewCatalogBulkCsv(
       error = "Dimensions must be positive numbers (0.01–200 ft).";
     } else if (warrantyYears !== null && (!Number.isInteger(warrantyYears) || warrantyYears < 0 || warrantyYears > 50)) {
       error = "warranty_years must be an integer 0–50.";
+    } else if (!warrantyText || warrantyText.length < 2) {
+      error = "Provide warranty_text or warranty_years.";
     } else if (buildLevels.some((l) => !VALID_BUILD_LEVELS.has(l))) {
       error = "build_levels must use ECONOMY, STANDARD, or HEAVY_DUTY.";
     } else if (sizes.some((s) => !SIZE_CODE_RE.test(s))) {

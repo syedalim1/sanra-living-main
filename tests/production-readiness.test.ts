@@ -9,6 +9,12 @@ import { encodeQrMatrix } from "../lib/pdf/qr";
 import { SITE_URL, productUrl } from "../lib/site";
 import { RecordPaymentSchema, getNextStage } from "../lib/admin/orderValidation";
 import { previewCatalogBulkCsv } from "../lib/pricing/catalogBulkImport";
+import {
+  buildPublicTrackingResponse,
+  resolveOrderWarrantySummary,
+} from "../lib/tracking/service";
+import { buildWarrantyPdf } from "../lib/pdf/warrantyPdf";
+import { PDFDocument } from "pdf-lib";
 
 vi.mock("server-only", () => ({}));
 
@@ -119,5 +125,66 @@ describe("bulk catalogue CSV preview validation", () => {
     expect(preview.rows[0]?.sku).toBe("SANRA-NEW-01");
     expect(preview.rows[0]?.variant_count).toBe(4);
     expect(preview.rows[1]?.validation_error).toContain("Invalid SKU");
+  });
+});
+
+describe("mixed-product warranty handling", () => {
+  it("preserves individual item warranty durations and expiry dates without inflating shorter items", async () => {
+    const mixedOrder = {
+      id: "22222222-2222-4222-8222-222222222222",
+      tracking_code: "SLO-1234ABCD",
+      customer_name_masked: "A***a",
+      phone_last_4: "5303",
+      current_stage: "DELIVERED" as const,
+      configured_items_json: [
+        {
+          name: "MS Cafe Chair",
+          size: "Standard",
+          quantity: 4,
+          warranty_years: 3,
+          warranty_terms: "3-Yr MS frame weld warranty",
+        },
+        {
+          name: "SS 304 Canteen Table",
+          size: "6x3 ft",
+          quantity: 1,
+          warranty_years: 10,
+          warranty_terms: "10-Yr SS rust-free warranty",
+        },
+      ],
+      warranty_years: null,
+      warranty_terms: null,
+      delivered_on: "2026-11-24",
+      warranty_expiry_date: "2036-11-24",
+      created_at: "2026-11-20T10:00:00.000Z",
+      archived: false,
+    };
+
+    const summary = resolveOrderWarrantySummary(mixedOrder);
+    expect(summary.isMixed).toBe(true);
+    expect(summary.uniformYears).toBeNull();
+    expect(summary.minYears).toBe(3);
+    expect(summary.maxYears).toBe(10);
+    expect(summary.periodLabel).toBe("3–10 Years (Per Item)");
+    expect(summary.expiryDate).toBe("2036-11-24");
+
+    const pub = buildPublicTrackingResponse({
+      order: mixedOrder,
+      events: [],
+      signedPhotos: [],
+    });
+    expect(pub.warranty_is_mixed).toBe(true);
+    expect(pub.warranty_period_label).toBe("3–10 Years (Per Item)");
+    expect(pub.product_lines[0]?.warranty_years).toBe(3);
+    expect(pub.product_lines[0]?.warranty_expiry_date).toBe("2029-11-24");
+    expect(pub.product_lines[1]?.warranty_years).toBe(10);
+    expect(pub.product_lines[1]?.warranty_expiry_date).toBe("2036-11-24");
+
+    const pdfBytes = await buildWarrantyPdf({
+      order: mixedOrder,
+      issueDate: new Date("2026-11-24T10:00:00Z"),
+    });
+    const pdf = await PDFDocument.load(pdfBytes);
+    expect(pdf.getPageCount()).toBe(1);
   });
 });

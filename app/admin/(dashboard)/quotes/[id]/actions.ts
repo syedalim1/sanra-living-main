@@ -157,8 +157,10 @@ export async function convertQuoteToOrderAction(
       p_customer_phone: phone || null,
       p_actor: session.email,
     };
-    if (warrantyYears !== undefined) rpcArgs.p_warranty_years = warrantyYears;
-    if (warrantyTerms) rpcArgs.p_warranty_terms = warrantyTerms;
+    if (warrantyYears !== undefined || Boolean(warrantyTerms)) {
+      rpcArgs.p_warranty_years = warrantyYears ?? null;
+      rpcArgs.p_warranty_terms = warrantyTerms || null;
+    }
 
     const { data, error } = await db.rpc("admin_convert_quotation_to_order", rpcArgs);
     if (error || typeof data !== "string") {
