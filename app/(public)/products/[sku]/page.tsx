@@ -1,6 +1,7 @@
 import "server-only";
 
 import React from "react";
+import { unstable_cache } from "next/cache";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { normalizeDimensionUnits, type DimensionUnitsMap } from "@/lib/dimensions";
@@ -18,7 +19,7 @@ import {
   isProductType,
   type OptionGroupRow,
 } from "@/lib/productTypeConfig";
-import { getFromPriceForProduct, getCachedFromPrices } from "@/lib/pricing/fromPrice";
+import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
 import {
   sanitizePublicConfigOptions,
   sanitizePublicOptionGroups,
@@ -355,6 +356,41 @@ function safeOverlayNote(note: string | null | undefined): string | null {
   return note;
 }
 
+const getCachedConfiguratorOptions = unstable_cache(
+  async (): Promise<ConfigOption[]> => {
+    const { data: oData } = await supabaseServer
+      .from("configurator_options")
+      .select("id, option_group, option_code, parent_code, label_en, price_delta, swatch_texture_img, sort_order, is_active")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true });
+
+    if (oData && oData.length > 0) {
+      return mergeConfigOptions(
+        FALLBACK_OPTIONS,
+        (oData as ConfigOption[]).map((row) => ({
+          ...row,
+          swatch_texture_img: publicImageUrl(row.swatch_texture_img),
+        }))
+      );
+    }
+    return FALLBACK_OPTIONS;
+  },
+  ["sanra-public-configurator-options"],
+  { revalidate: 300, tags: ["sanra-public-catalog"] }
+);
+
+const getCachedTypeOptionGroups = unstable_cache(
+  async (): Promise<Partial<OptionGroupRow>[]> => {
+    const { data } = await supabaseServer
+      .from("product_type_option_groups")
+      .select("product_type, option_group, group_title, sort_order, is_required, default_code, display_style, allow_multiple, is_active")
+      .order("sort_order");
+    return (data as Partial<OptionGroupRow>[]) ?? [];
+  },
+  ["sanra-public-type-option-groups"],
+  { revalidate: 300, tags: ["sanra-public-catalog"] }
+);
+
 export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   const [{ sku }, resolvedSearch] = await Promise.all([params, searchParams]);
   const upperSku = sku.toUpperCase();
@@ -366,15 +402,35 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   let configuratorOptions: ConfigOption[] = FALLBACK_OPTIONS;
   let typeGroups: OptionGroupRow[] = [];
 
+  let relatedSets: Array<{ sku: string; name: string }> = [];
+  let publishedVariants: Awaited<ReturnType<typeof getPublicVariantsForProduct>> = [];
+  let moqQty: number | null = null;
+  let specialQuoteQty: number | null = null;
+  let seoH1: string | null = null;
+  let imageAltText: string | null = null;
+  let fromPrice: number | null = null;
+  let relatedProducts: Array<{
+    sku: string;
+    name: string;
+    category: string;
+    from_price: number | null;
+  }> = [];
+
   try {
-    const { data: prodData } = await supabaseServer
-      .from("products")
-      .select(
-        "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, allowed_top_categories, frame_material, available_frame_materials, short_description, is_knockdown_available, warranty_text, main_image_url, ms_main_image_url, ss_main_image_url, image_review_required, hover_blueprint_img, is_active, use_cases, material_tags, sort_order, top_overlay_note, top_category_images, gallery_images, ms_gallery_images, ss_gallery_images"
-      )
-      .eq("sku", upperSku)
-      .eq("is_active", true)
-      .maybeSingle();
+    const [prodRes, cachedConfigOpts] = await Promise.all([
+      supabaseServer
+        .from("products")
+        .select(
+          "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, allowed_top_categories, frame_material, available_frame_materials, short_description, is_knockdown_available, warranty_text, main_image_url, ms_main_image_url, ss_main_image_url, image_review_required, hover_blueprint_img, is_active, use_cases, material_tags, sort_order, top_overlay_note, top_category_images, gallery_images, ms_gallery_images, ss_gallery_images"
+        )
+        .eq("sku", upperSku)
+        .eq("is_active", true)
+        .maybeSingle(),
+      getCachedConfiguratorOptions(),
+    ]);
+
+    configuratorOptions = cachedConfigOpts;
+    const prodData = prodRes.data;
 
     if (prodData) {
       const availMats = Array.isArray(prodData.available_frame_materials)
@@ -423,29 +479,6 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
         short_description: prodData.short_description ?? null,
         top_overlay_note: safeOverlayNote(prodData.top_overlay_note),
       };
-
-      const { data: vData } = await supabaseServer
-        .from("product_visual_variants")
-        .select(
-          "top_material_code, frame_color, preview_image_url, size_option, selection_key"
-        )
-        .eq("product_id", prodData.id);
-
-      if (vData) {
-        visualVariants = vData.map((row) => ({ ...row, preview_image_url: publicImageUrl(row.preview_image_url) ?? "" }));
-      }
-
-      const { data: oData } = await supabaseServer
-        .from("configurator_options")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true });
-
-      if (oData && oData.length > 0) {
-        configuratorOptions = mergeConfigOptions(FALLBACK_OPTIONS, (oData as ConfigOption[]).map((row) => ({
-          ...row, swatch_texture_img: publicImageUrl(row.swatch_texture_img),
-        })));
-      }
     }
   } catch {
     // Fail silently to fallbacks
@@ -467,79 +500,30 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
 
   typeGroups = getTypeGroupRows(engineProductType);
 
-  if (engineProductType !== "TABLE") {
-    try {
-      const { data: groupData } = await supabaseServer
-        .from("product_type_option_groups")
-        .select("*")
-        .eq("product_type", engineProductType)
-        .order("sort_order");
-
-      if (groupData && groupData.length > 0) {
-        typeGroups = getTypeGroupRows(engineProductType, groupData);
-      }
-    } catch {
-      // Keep static group mapping.
-    }
-  }
-
-  let fromPrice: number | null = null;
+  let availabilityRows: Array<{ option_code: string; is_enabled: boolean }> = [];
 
   if (product.id && !String(product.id).startsWith("fb-")) {
     try {
-      fromPrice = await getFromPriceForProduct(product.id);
-    } catch {
-      fromPrice = null;
-    }
-  }
-
-  const typeGroupSet = new Set(typeGroups.map((group) => group.option_group));
-  let typeOptions = configuratorOptions.filter((option) =>
-    typeGroupSet.has(option.option_group)
-  );
-
-  try {
-    const { data: availability } = await supabaseServer
-      .from("product_option_availability")
-      .select("option_code, is_enabled")
-      .eq("product_id", product.id);
-
-    if (availability && availability.length > 0) {
-      const tracked = new Set(
-        availability.map((row) => row.option_code)
-      );
-      const disabled = new Set(
-        availability.filter((row) => !row.is_enabled).map((row) => row.option_code)
-      );
-
-      // Options without a row (including newly added options) stay available;
-      // only options explicitly recorded as disabled are hidden.
-      typeOptions = typeOptions.filter(
-        (option) => !tracked.has(option.option_code) || !disabled.has(option.option_code)
-      );
-    }
-    // No availability rows means every option is available by default;
-    // the admin only writes rows after an option is explicitly toggled.
-  } catch {
-    // Keep all active options when availability cannot be loaded.
-  }
-
-  let relatedSets: Array<{ sku: string; name: string }> = [];
-  let publishedVariants: Awaited<ReturnType<typeof getPublicVariantsForProduct>> = [];
-  let moqQty: number | null = null;
-  let specialQuoteQty: number | null = null;
-  let seoH1: string | null = null;
-  let imageAltText: string | null = null;
-  let relatedProducts: Array<{
-    sku: string;
-    name: string;
-    category: string;
-    from_price: number | null;
-  }> = [];
-
-  if (product.id && !String(product.id).startsWith("fb-")) {
-    try {
-      const [pv, bulkRes, seoRes, relRes, priceMap] = await Promise.all([
+      const [
+        vRes,
+        allGroupRows,
+        availRes,
+        pv,
+        bulkRes,
+        seoRes,
+        relRes,
+        priceMap,
+        setLinksRes,
+      ] = await Promise.all([
+        supabaseServer
+          .from("product_visual_variants")
+          .select("top_material_code, frame_color, preview_image_url, size_option, selection_key")
+          .eq("product_id", product.id),
+        engineProductType !== "TABLE" ? getCachedTypeOptionGroups() : Promise.resolve([]),
+        supabaseServer
+          .from("product_option_availability")
+          .select("option_code, is_enabled")
+          .eq("product_id", product.id),
         getPublicVariantsForProduct(product.id),
         supabaseServer
           .from("bulk_rules")
@@ -560,8 +544,29 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
           .neq("id", product.id)
           .limit(3),
         getCachedFromPrices(),
+        product.product_type === "TABLE"
+          ? supabaseServer
+              .from("product_set_items")
+              .select("set_id")
+              .eq("product_id", product.id)
+          : Promise.resolve({ data: null }),
       ]);
 
+      if (vRes.data) {
+        visualVariants = vRes.data.map((row) => ({
+          ...row,
+          preview_image_url: publicImageUrl(row.preview_image_url) ?? "",
+        }));
+      }
+
+      if (engineProductType !== "TABLE" && allGroupRows.length > 0) {
+        const filteredGroups = allGroupRows.filter((g) => g.product_type === engineProductType);
+        if (filteredGroups.length > 0) {
+          typeGroups = getTypeGroupRows(engineProductType, filteredGroups);
+        }
+      }
+
+      availabilityRows = (availRes.data ?? []) as Array<{ option_code: string; is_enabled: boolean }>;
       publishedVariants = pv;
       moqQty = bulkRes.data?.min_qty != null ? Number(bulkRes.data.min_qty) : null;
       specialQuoteQty =
@@ -570,25 +575,15 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
           : null;
       seoH1 = seoRes.data?.product_h1 ?? null;
       imageAltText = seoRes.data?.image_alt_text ?? null;
+      fromPrice = priceMap[product.id] ?? null;
       relatedProducts = (relRes.data ?? []).map((r) => ({
         sku: r.sku as string,
         name: r.name as string,
         category: r.category as string,
         from_price: priceMap[r.id as string] ?? null,
       }));
-    } catch {
-      // Keep defaults
-    }
-  }
 
-  if (product.product_type === "TABLE") {
-    try {
-      const { data: links } = await supabaseServer
-        .from("product_set_items")
-        .select("set_id")
-        .eq("product_id", product.id);
-
-      const setIds = [...new Set((links ?? []).map((link) => link.set_id))];
+      const setIds = [...new Set((setLinksRes.data ?? []).map((link) => link.set_id))];
       if (setIds.length > 0) {
         const { data: setRows } = await supabaseServer
           .from("product_sets")
@@ -596,12 +591,26 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
           .in("id", setIds)
           .eq("is_active", true)
           .order("sort_order");
-
         relatedSets = setRows ?? [];
       }
     } catch {
-      relatedSets = [];
+      // Keep defaults
     }
+  }
+
+  const typeGroupSet = new Set(typeGroups.map((group) => group.option_group));
+  let typeOptions = configuratorOptions.filter((option) =>
+    typeGroupSet.has(option.option_group)
+  );
+
+  if (availabilityRows.length > 0) {
+    const tracked = new Set(availabilityRows.map((row) => row.option_code));
+    const disabled = new Set(
+      availabilityRows.filter((row) => !row.is_enabled).map((row) => row.option_code)
+    );
+    typeOptions = typeOptions.filter(
+      (option) => !tracked.has(option.option_code) || !disabled.has(option.option_code)
+    );
   }
 
   const canonicalUrl = productUrl(product.sku);

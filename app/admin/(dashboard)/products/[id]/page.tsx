@@ -74,8 +74,53 @@ export default async function AdminProductPage({ params, searchParams }: Product
   } | null = null;
   let checklist: PublicationChecklist | undefined = undefined;
 
+  type PreloadedEconRow = {
+    id: string;
+    variant_code: string;
+    frame_material: "MS" | "SS";
+    build_category_id: string;
+    size_code: string;
+    size_label: string;
+    length_ft: number | null;
+    width_ft: number | null;
+    height_ft: number | null;
+    surface_option_id: string | null;
+    lead_time_days: number | null;
+    availability: "IN_STOCK" | "MADE_TO_ORDER" | "QUOTE_ONLY" | "UNAVAILABLE";
+    status: "DRAFT" | "PUBLISHED";
+    updated_at: string;
+  };
+  type PreloadedBuildCatRow = {
+    id: string;
+    public_label: string;
+    level: "ECONOMY" | "STANDARD" | "HEAVY_DUTY";
+    is_active: boolean;
+    frame_material: string;
+  };
+
+  let preloadedEconRes: { data: PreloadedEconRow[] | null; error: unknown } | null = null;
+  let preloadedBuildCatsRes: { data: PreloadedBuildCatRow[] | null; error: unknown } | null = null;
+  let preloadedSurfacesRes: { data: PublicSurfaceOption[] | null; error: unknown } | null = null;
+  let preloadedProfilesRes: { data: PrivatePricingProfile[] | null; error: unknown } | null = null;
+  let preloadedSeoRes: { data: typeof productSeo; error: unknown } | null = null;
+  let preloadedOptionRes: { data: AdminOption[] | null; error: unknown } = { data: [], error: null };
+  let preloadedMaterialRes: { data: AdminMaterialOption[] | null; error: unknown } = { data: [], error: null };
+  let preloadedAvailabilityRes: { data: Array<{ option_code: string; is_enabled: boolean }> | null; error: unknown } = { data: [], error: null };
+
   if (!isNew) {
-    const [productResult, pricingResult, variantResult] = await Promise.all([
+    const [
+      productResult,
+      pricingResult,
+      variantResult,
+      optionResult,
+      materialResult,
+      availabilityResult,
+      econRes,
+      buildCatsRes,
+      surfacesRes,
+      profilesRes,
+      seoRes,
+    ] = await Promise.all([
       db.from("products").select("*").eq("id", id).maybeSingle(),
       db.from("product_pricing_rules").select("*").eq("product_id", id).maybeSingle(),
       db
@@ -85,7 +130,52 @@ export default async function AdminProductPage({ params, searchParams }: Product
         )
         .eq("product_id", id)
         .order("created_at"),
+      db
+        .from("configurator_options")
+        .select("option_group, option_code, parent_code, label_en, swatch_texture_img")
+        .eq("is_active", true)
+        .order("sort_order"),
+      db
+        .from("material_rates")
+        .select("material_code, display_name, category")
+        .order("category")
+        .order("display_name"),
+      db
+        .from("product_option_availability")
+        .select("option_code, is_enabled")
+        .eq("product_id", id),
+      db
+        .from("product_variants")
+        .select("id, variant_code, frame_material, build_category_id, size_code, size_label, length_ft, width_ft, height_ft, surface_option_id, lead_time_days, availability, status, updated_at")
+        .eq("product_id", id)
+        .eq("is_active", true)
+        .order("sort_order"),
+      db.from("build_categories").select("id, public_label, level, is_active, frame_material"),
+      db
+        .from("surface_options")
+        .select("id, code, kind, label, material_family, public_description, applicable_product_types, sort_order")
+        .eq("is_active", true)
+        .order("sort_order"),
+      db
+        .from("pricing_profiles")
+        .select("id, code, name, channel, margin_type, default_margin_pct, min_margin_pct, rounding_rule, gst_rate, gst_mode, is_active")
+        .eq("is_active", true)
+        .order("code"),
+      db
+        .from("product_seo")
+        .select("seo_title, meta_description, product_h1, image_alt_text, og_image_url")
+        .eq("product_id", id)
+        .maybeSingle(),
     ]);
+
+    preloadedOptionRes = { data: (optionResult.data as AdminOption[] | null) ?? [], error: optionResult.error };
+    preloadedMaterialRes = { data: (materialResult.data as AdminMaterialOption[] | null) ?? [], error: materialResult.error };
+    preloadedAvailabilityRes = { data: (availabilityResult.data as Array<{ option_code: string; is_enabled: boolean }> | null) ?? [], error: availabilityResult.error };
+    preloadedEconRes = { data: (econRes.data as PreloadedEconRow[] | null) ?? [], error: econRes.error };
+    preloadedBuildCatsRes = { data: (buildCatsRes.data as PreloadedBuildCatRow[] | null) ?? [], error: buildCatsRes.error };
+    preloadedSurfacesRes = { data: (surfacesRes.data as PublicSurfaceOption[] | null) ?? [], error: surfacesRes.error };
+    preloadedProfilesRes = { data: (profilesRes.data as PrivatePricingProfile[] | null) ?? [], error: profilesRes.error };
+    preloadedSeoRes = { data: (seoRes.data as typeof productSeo) ?? null, error: seoRes.error };
 
     if (productResult.error || pricingResult.error || variantResult.error) {
       throw new Error("Unable to load product details.");
@@ -186,18 +276,8 @@ export default async function AdminProductPage({ params, searchParams }: Product
     }));
   }
 
-  const [optionResult, materialResult] = product ? await Promise.all([
-    db
-      .from("configurator_options")
-      .select("option_group, option_code, parent_code, label_en, swatch_texture_img")
-      .eq("is_active", true)
-      .order("sort_order"),
-    db
-      .from("material_rates")
-      .select("material_code, display_name, category")
-      .order("category")
-      .order("display_name"),
-  ]) : [{ data: [], error: null }, { data: [], error: null }];
+  const optionResult = preloadedOptionRes;
+  const materialResult = preloadedMaterialRes;
   if (optionResult.error || materialResult.error) throw new Error("Unable to load catalog options.");
 
   const dbOptions: AdminOption[] = (optionResult.data ?? []).map((option) => ({
@@ -265,17 +345,12 @@ export default async function AdminProductPage({ params, searchParams }: Product
   let disabledOptionCodes: string[] = [];
 
   if (product && engineProductType && isProductType(engineProductType)) {
-    const [typeGroupResult, availabilityResult] = await Promise.all([
-      db
-        .from("product_type_option_groups")
-        .select("option_group, group_title, is_active, sort_order")
-        .eq("product_type", engineProductType)
-        .order("sort_order"),
-      db
-        .from("product_option_availability")
-        .select("option_code, is_enabled")
-        .eq("product_id", product.id),
-    ]);
+    const typeGroupResult = await db
+      .from("product_type_option_groups")
+      .select("option_group, group_title, is_active, sort_order")
+      .eq("product_type", engineProductType)
+      .order("sort_order");
+    const availabilityResult = preloadedAvailabilityRes;
 
     if (typeGroupResult.error || availabilityResult.error) throw new Error("Unable to load product availability.");
     availabilityGroups = (typeGroupResult.data ?? [])
@@ -328,37 +403,12 @@ export default async function AdminProductPage({ params, searchParams }: Product
     });
   }
 
-  if (!isNew && product) {
-    const [
-      econRes,
-      buildCatsRes,
-      surfacesRes,
-      profilesRes,
-      seoRes,
-    ] = await Promise.all([
-      db
-        .from("product_variants")
-        .select("*")
-        .eq("product_id", product.id)
-        .eq("is_active", true)
-        .order("sort_order"),
-      db.from("build_categories").select("id, public_label, level, is_active, frame_material"),
-      db
-        .from("surface_options")
-        .select("id, code, kind, label, material_family, public_description, applicable_product_types, sort_order")
-        .eq("is_active", true)
-        .order("sort_order"),
-      db
-        .from("pricing_profiles")
-        .select("*")
-        .eq("is_active", true)
-        .order("code"),
-      db
-        .from("product_seo")
-        .select("seo_title, meta_description, product_h1, image_alt_text, og_image_url")
-        .eq("product_id", product.id)
-        .maybeSingle(),
-    ]);
+  if (!isNew && product && preloadedEconRes && preloadedBuildCatsRes && preloadedSurfacesRes && preloadedProfilesRes && preloadedSeoRes) {
+    const econRes = preloadedEconRes;
+    const buildCatsRes = preloadedBuildCatsRes;
+    const surfacesRes = preloadedSurfacesRes;
+    const profilesRes = preloadedProfilesRes;
+    const seoRes = preloadedSeoRes;
 
     if (econRes.error || buildCatsRes.error || surfacesRes.error || profilesRes.error || seoRes.error) {
       throw new Error("Unable to load variant costing or SEO settings.");
@@ -379,7 +429,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
     if (vpError) throw new Error("Unable to load variant prices.");
 
     const vpMap = new Map((vpRows ?? []).map((row) => [row.variant_id as string, row]));
-    const buildById = new Map(buildCatsRes.data.map((build) => [build.id, build]));
+    const buildById = new Map((buildCatsRes.data ?? []).map((build) => [build.id, build]));
     const surfaceById = new Map(adminSurfaces.map((surface) => [surface.id, surface]));
     const profileMap = new Map(adminProfiles.map((profile) => [profile.id, profile]));
     const publishedReadiness: boolean[] = [];
@@ -436,7 +486,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
         build_category_label: build?.public_label ?? "Standard",
         size_code: variant.size_code,
         size_label: variant.size_label,
-        surface_label: surfaceById.get(variant.surface_option_id)?.label ?? null,
+        surface_label: variant.surface_option_id ? surfaceById.get(variant.surface_option_id)?.label ?? null : null,
         surface_option_id: variant.surface_option_id,
         manufacturing_cost: pricing?.manufacturing_cost ?? null,
         pricing_profile_id: assignedProfile,

@@ -150,8 +150,28 @@ function DeleteButton({
   );
 }
 
-export default function ProductsTable({ products }: { products: AdminProduct[] }) {
+export default function ProductsTable({
+  products,
+  query = "",
+  currentPage = 1,
+  totalPages = 1,
+  totalCount,
+}: {
+  products: AdminProduct[];
+  query?: string;
+  currentPage?: number;
+  totalPages?: number;
+  totalCount?: number;
+}) {
   const [toast, setToast] = useState<{ kind: ToastKind; message: string } | null>(null);
+
+  const pageHref = (page: number) => {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (page > 1) params.set("page", String(page));
+    const qs = params.toString();
+    return qs ? `/admin/products?${qs}` : "/admin/products";
+  };
 
   if (products.length === 0) {
     return (
@@ -244,6 +264,41 @@ export default function ProductsTable({ products }: { products: AdminProduct[] }
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-neutral-100 bg-neutral-50 text-xs text-neutral-600">
+          <span>
+            Page {currentPage} of {totalPages}
+            {typeof totalCount === "number" ? ` · ${totalCount} products` : ""}
+          </span>
+          <div className="flex items-center gap-2">
+            {currentPage > 1 ? (
+              <Link
+                href={pageHref(currentPage - 1)}
+                className="px-3 py-1.5 rounded-md border border-neutral-300 bg-white font-semibold text-neutral-800 hover:bg-neutral-100"
+              >
+                Previous
+              </Link>
+            ) : (
+              <span className="px-3 py-1.5 rounded-md border border-neutral-200 bg-neutral-100 text-neutral-400">
+                Previous
+              </span>
+            )}
+            {currentPage < totalPages ? (
+              <Link
+                href={pageHref(currentPage + 1)}
+                className="px-3 py-1.5 rounded-md border border-neutral-300 bg-white font-semibold text-neutral-800 hover:bg-neutral-100"
+              >
+                Next
+              </Link>
+            ) : (
+              <span className="px-3 py-1.5 rounded-md border border-neutral-200 bg-neutral-100 text-neutral-400">
+                Next
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {toast && (
         <AdminToast

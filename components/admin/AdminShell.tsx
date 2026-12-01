@@ -48,6 +48,7 @@ function SidebarContent({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   return (
     <div className="h-full flex flex-col bg-[#111111] text-neutral-300">
@@ -64,15 +65,21 @@ function SidebarContent({
           const active = item.exact
             ? pathname === item.href
             : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const isPending = pendingHref === item.href && !active;
           return (
             <Link
               key={item.href}
               href={item.href}
-              onClick={onNavigate}
+              onClick={() => {
+                setPendingHref(item.href);
+                onNavigate?.();
+              }}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors ${
                 active
                   ? "bg-white text-black"
-                  : "text-neutral-300 hover:bg-neutral-900 hover:text-white"
+                  : isPending
+                    ? "bg-neutral-800 text-white"
+                    : "text-neutral-300 hover:bg-neutral-900 hover:text-white"
               }`}
             >
               <Icon className="w-4 h-4" />

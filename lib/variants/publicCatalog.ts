@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { PublicBuildCategory } from "@/lib/buildCategory";
 import type {
@@ -11,6 +12,37 @@ import type {
   VariantAvailability,
 } from "./types";
 
+const getCachedAllBuildCategories = unstable_cache(
+  async (): Promise<PublicBuildCategoryOption[]> => {
+    try {
+      const { data, error } = await supabaseServer
+        .from("build_categories")
+        .select(
+          "id, code, frame_material, level, public_label, public_description, public_spec_summary, sort_order"
+        )
+        .eq("is_active", true)
+        .order("sort_order");
+
+      if (error || !data) return [];
+
+      return data.map((row) => ({
+        id: row.id as string,
+        code: row.code as string,
+        frame_material: row.frame_material as FrameMaterialCode,
+        level: row.level as BuildCategoryLevel,
+        public_label: row.public_label as PublicBuildCategory,
+        public_description: (row.public_description as string | null) ?? null,
+        public_spec_summary: (row.public_spec_summary as string | null) ?? null,
+        sort_order: Number(row.sort_order ?? 100),
+      }));
+    } catch {
+      return [];
+    }
+  },
+  ["sanra-public-build-categories"],
+  { revalidate: 300, tags: ["sanra-public-catalog"] }
+);
+
 /**
  * Fetches active public build categories (Economy, Standard, Heavy Duty).
  * Never queries build_category_specs_private.
@@ -18,36 +50,42 @@ import type {
 export async function getPublicBuildCategories(
   frameMaterial?: FrameMaterialCode
 ): Promise<PublicBuildCategoryOption[]> {
-  try {
-    let query = supabaseServer
-      .from("build_categories")
-      .select(
-        "id, code, frame_material, level, public_label, public_description, public_spec_summary, sort_order"
-      )
-      .eq("is_active", true)
-      .order("sort_order");
-
-    if (frameMaterial) {
-      query = query.eq("frame_material", frameMaterial);
-    }
-
-    const { data, error } = await query;
-    if (error || !data) return [];
-
-    return data.map((row) => ({
-      id: row.id as string,
-      code: row.code as string,
-      frame_material: row.frame_material as FrameMaterialCode,
-      level: row.level as BuildCategoryLevel,
-      public_label: row.public_label as PublicBuildCategory,
-      public_description: (row.public_description as string | null) ?? null,
-      public_spec_summary: (row.public_spec_summary as string | null) ?? null,
-      sort_order: Number(row.sort_order ?? 100),
-    }));
-  } catch {
-    return [];
-  }
+  const all = await getCachedAllBuildCategories();
+  return frameMaterial ? all.filter((c) => c.frame_material === frameMaterial) : all;
 }
+
+const getCachedAllSurfaceOptions = unstable_cache(
+  async (): Promise<PublicSurfaceOption[]> => {
+    try {
+      const { data, error } = await supabaseServer
+        .from("surface_options")
+        .select(
+          "id, code, kind, label, material_family, public_description, applicable_product_types, sort_order"
+        )
+        .eq("is_active", true)
+        .order("sort_order");
+
+      if (error || !data) return [];
+
+      return data.map((row) => ({
+        id: row.id as string,
+        code: row.code as string,
+        kind: row.kind as SurfaceKind,
+        label: row.label as string,
+        material_family: (row.material_family as string | null) ?? null,
+        public_description: (row.public_description as string | null) ?? null,
+        applicable_product_types: Array.isArray(row.applicable_product_types)
+          ? (row.applicable_product_types as string[])
+          : [],
+        sort_order: Number(row.sort_order ?? 100),
+      }));
+    } catch {
+      return [];
+    }
+  },
+  ["sanra-public-surface-options"],
+  { revalidate: 300, tags: ["sanra-public-catalog"] }
+);
 
 /**
  * Fetches active public surface options, optionally filtered by product type.
@@ -55,37 +93,10 @@ export async function getPublicBuildCategories(
 export async function getPublicSurfaceOptions(
   productType?: string
 ): Promise<PublicSurfaceOption[]> {
-  try {
-    let query = supabaseServer
-      .from("surface_options")
-      .select(
-        "id, code, kind, label, material_family, public_description, applicable_product_types, sort_order"
-      )
-      .eq("is_active", true)
-      .order("sort_order");
-
-    if (productType) {
-      query = query.contains("applicable_product_types", [productType]);
-    }
-
-    const { data, error } = await query;
-    if (error || !data) return [];
-
-    return data.map((row) => ({
-      id: row.id as string,
-      code: row.code as string,
-      kind: row.kind as SurfaceKind,
-      label: row.label as string,
-      material_family: (row.material_family as string | null) ?? null,
-      public_description: (row.public_description as string | null) ?? null,
-      applicable_product_types: Array.isArray(row.applicable_product_types)
-        ? (row.applicable_product_types as string[])
-        : [],
-      sort_order: Number(row.sort_order ?? 100),
-    }));
-  } catch {
-    return [];
-  }
+  const all = await getCachedAllSurfaceOptions();
+  return productType
+    ? all.filter((s) => s.applicable_product_types.includes(productType))
+    : all;
 }
 
 /**

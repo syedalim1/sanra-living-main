@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerClient as createSupabaseSsrClient } from "@supabase/ssr";
@@ -67,7 +68,7 @@ async function readLastSeenMs(): Promise<number | null> {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export async function getAdminSession(): Promise<AdminSession | null> {
+export const getAdminSession = cache(async (): Promise<AdminSession | null> => {
   const supabase = await createAdminAuthServerClient();
   const {
     data: { user },
@@ -88,7 +89,7 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   }
 
   return { email: user.email!, user };
-}
+});
 
 export async function requireAdmin(): Promise<AdminSession> {
   const session = await getAdminSession();

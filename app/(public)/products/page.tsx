@@ -1,6 +1,7 @@
 import "server-only";
 
 import React from "react";
+import { unstable_cache } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Search } from "lucide-react";
@@ -143,6 +144,64 @@ interface ProductsPageProps {
   }>;
 }
 
+const getCachedCatalogBase = unstable_cache(
+  async () => {
+    const { data, error } = await supabaseServer
+      .from("products")
+      .select(
+        "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, frame_material, available_frame_materials, main_image_url, ms_main_image_url, ss_main_image_url, ms_gallery_images, ss_gallery_images, image_review_required, hover_blueprint_img, use_cases, material_tags, sort_order"
+      )
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true });
+
+    const products = (!error && data ? data : []).filter(
+      (product) =>
+        typeof product.category === "string" &&
+        CORE_CATEGORIES.has(product.category.trim().toLowerCase())
+    );
+
+    if (products.length === 0) {
+      return {
+        products: [] as CatalogRow[],
+        variants: [] as Array<{ product_id: string; frame_material: string; build_category_id: string; surface_option_id: string | null }>,
+        buildCategories: [] as Array<{ id: string; public_label: string }>,
+        surfaces: [] as Array<{ id: string; code: string }>,
+        bulkRules: [] as Array<{ product_type: string; min_qty: number }>,
+      };
+    }
+
+    const [pvRes, bcRes, surfRes, bulkRes] = await Promise.all([
+      supabaseServer
+        .from("product_variants")
+        .select("product_id, frame_material, build_category_id, surface_option_id")
+        .in("product_id", products.map((p) => p.id))
+        .eq("is_active", true)
+        .eq("status", "PUBLISHED"),
+      supabaseServer.from("build_categories").select("id, public_label"),
+      supabaseServer.from("surface_options").select("id, code"),
+      supabaseServer
+        .from("bulk_rules")
+        .select("product_type, min_qty")
+        .eq("is_active", true),
+    ]);
+
+    return {
+      products: products as CatalogRow[],
+      variants: (pvRes.data ?? []) as Array<{
+        product_id: string;
+        frame_material: string;
+        build_category_id: string;
+        surface_option_id: string | null;
+      }>,
+      buildCategories: (bcRes.data ?? []) as Array<{ id: string; public_label: string }>,
+      surfaces: (surfRes.data ?? []) as Array<{ id: string; code: string }>,
+      bulkRules: (bulkRes.data ?? []) as Array<{ product_type: string; min_qty: number }>,
+    };
+  },
+  ["sanra-public-products-catalog"],
+  { revalidate: 60, tags: ["sanra-public-catalog"] }
+);
+
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
   const resolvedParams = await searchParams;
   const {
@@ -158,85 +217,40 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   } = resolvedParams;
   const pageLimit = Math.max(12, Math.min(120, Number(limitParam) || 12));
 
-  // 1. Fetch products from Supabase
+  // 1. Fetch cached catalog + prices in parallel
   let rawProducts: CatalogRow[] = [];
-
-  if (HAS_SUPABASE) {
-    try {
-      const { data, error } = await supabaseServer
-        .from("products")
-        .select(
-          "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, frame_material, available_frame_materials, main_image_url, ms_main_image_url, ss_main_image_url, ms_gallery_images, ss_gallery_images, image_review_required, hover_blueprint_img, use_cases, material_tags, sort_order"
-        )
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true });
-
-      if (!error && data) {
-        rawProducts = data;
-      }
-    } catch {
-      rawProducts = [];
-    }
-  } else {
-    rawProducts = FALLBACK_PRODUCTS;
-  }
-
-  // Only the three core categories are publicly listed. Legacy categories stay
-  // in the database but remain hidden until they are re-enabled.
-  rawProducts = rawProducts.filter(
-    (product) =>
-      typeof product.category === "string" &&
-      CORE_CATEGORIES.has(product.category.trim().toLowerCase())
-  );
-
-  // 2. Fetch computed from_prices and published variant summaries
-  const priceMap = HAS_SUPABASE ? await getCachedFromPrices() : {};
+  let priceMap: Record<string, number | null> = {};
   const variantMaterialsMap = new Map<string, Set<"SS" | "MS">>();
   const variantBuildsMap = new Map<string, Set<string>>();
   const variantSurfacesMap = new Map<string, Set<string>>();
   const bulkMoqByType = new Map<string, number>();
 
-  if (HAS_SUPABASE && rawProducts.length > 0) {
+  if (HAS_SUPABASE) {
     try {
-      const [pvRes, bcRes, surfRes, bulkRes] = await Promise.all([
-        supabaseServer
-          .from("product_variants")
-          .select("product_id, frame_material, build_category_id, surface_option_id")
-          .in("product_id", rawProducts.map((p) => p.id))
-          .eq("is_active", true)
-          .eq("status", "PUBLISHED"),
-        supabaseServer.from("build_categories").select("id, public_label"),
-        supabaseServer.from("surface_options").select("id, code"),
-        supabaseServer
-          .from("bulk_rules")
-          .select("product_type, min_qty")
-          .eq("is_active", true),
+      const [base, prices] = await Promise.all([
+        getCachedCatalogBase(),
+        getCachedFromPrices(),
       ]);
+      rawProducts = base.products;
+      priceMap = prices;
 
-      const bcLabel = new Map(
-        (bcRes.data ?? []).map((b) => [b.id as string, b.public_label as string])
-      );
-      const surfCode = new Map(
-        (surfRes.data ?? []).map((s) => [s.id as string, s.code as string])
-      );
-
-      for (const b of bulkRes.data ?? []) {
-        bulkMoqByType.set(b.product_type as string, Number(b.min_qty));
+      const bcLabel = new Map(base.buildCategories.map((b) => [b.id, b.public_label]));
+      const surfCode = new Map(base.surfaces.map((s) => [s.id, s.code]));
+      for (const b of base.bulkRules) {
+        bulkMoqByType.set(b.product_type, Number(b.min_qty));
       }
-
-      for (const v of pvRes.data ?? []) {
-        const pid = v.product_id as string;
+      for (const v of base.variants) {
+        const pid = v.product_id;
         if (!variantMaterialsMap.has(pid)) variantMaterialsMap.set(pid, new Set());
         variantMaterialsMap.get(pid)!.add(v.frame_material as "SS" | "MS");
 
-        const build = bcLabel.get(v.build_category_id as string);
+        const build = bcLabel.get(v.build_category_id);
         if (build) {
           if (!variantBuildsMap.has(pid)) variantBuildsMap.set(pid, new Set());
           variantBuildsMap.get(pid)!.add(build);
         }
-
         if (v.surface_option_id) {
-          const sc = surfCode.get(v.surface_option_id as string);
+          const sc = surfCode.get(v.surface_option_id);
           if (sc) {
             if (!variantSurfacesMap.has(pid)) variantSurfacesMap.set(pid, new Set());
             variantSurfacesMap.get(pid)!.add(sc);
@@ -244,8 +258,14 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
         }
       }
     } catch {
-      // Non-fatal
+      rawProducts = [];
     }
+  } else {
+    rawProducts = FALLBACK_PRODUCTS.filter(
+      (product) =>
+        typeof product.category === "string" &&
+        CORE_CATEGORIES.has(product.category.trim().toLowerCase())
+    );
   }
 
   let catalog: CatalogProduct[] = rawProducts.map((p) => {

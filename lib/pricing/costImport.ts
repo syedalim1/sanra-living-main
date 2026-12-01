@@ -344,6 +344,7 @@ export async function stageCostImport(params: {
 export function invalidatePricingCaches(): void {
   try {
     revalidateTag("sanra-from-prices", { expire: 0 });
+    revalidateTag("sanra-public-catalog", { expire: 0 });
   } catch {
     // Ignore outside Next.js request context
   }

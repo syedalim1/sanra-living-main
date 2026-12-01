@@ -41,6 +41,7 @@ function isUniqueViolation(error: { code?: string } | null | undefined): boolean
 
 function revalidateCatalog(sku?: string): void {
   revalidateTag("sanra-from-prices", { expire: 0 });
+  revalidateTag("sanra-public-catalog", { expire: 0 });
   revalidatePath("/products");
   revalidatePath("/admin/products");
   revalidatePath("/admin/audit");
