@@ -510,6 +510,108 @@ export async function archiveProductAction(
   return setCatalogPublication(id, false, session.email);
 }
 
+export async function deleteProductAction(
+  _prevState: AdminActionResult,
+  formData: FormData
+): Promise<AdminActionResult> {
+  const session = await requireAdmin();
+  const id = formString(formData.get("id"));
+  const redirectTo = formString(formData.get("redirect_to"));
+  if (!UUID.safeParse(id).success) {
+    return { ok: false, error: "Invalid product id." };
+  }
+
+  let deleted = false;
+  try {
+    const db = createServerClient();
+    const [productRes, visualRes, catalogRes] = await Promise.all([
+      db
+        .from("products")
+        .select(
+          "id, sku, name, main_image_url, ms_main_image_url, ss_main_image_url, hover_blueprint_img, top_category_images, gallery_images, ms_gallery_images, ss_gallery_images"
+        )
+        .eq("id", id)
+        .maybeSingle(),
+      db
+        .from("product_visual_variants")
+        .select("preview_image_url")
+        .eq("product_id", id),
+      db
+        .from("product_variants")
+        .select("variant_image_url")
+        .eq("product_id", id),
+    ]);
+
+    if (productRes.error) {
+      return { ok: false, error: "Unable to load the product." };
+    }
+    if (!productRes.data) {
+      return { ok: false, error: "Product not found." };
+    }
+
+    const product = productRes.data;
+
+    const { error: deleteError } = await db
+      .from("products")
+      .delete()
+      .eq("id", id)
+      .select("id")
+      .single();
+
+    if (deleteError) {
+      return { ok: false, error: "Unable to delete product." };
+    }
+
+    const topImages =
+      product.top_category_images && typeof product.top_category_images === "object"
+        ? Object.values(product.top_category_images as Record<string, unknown>).filter(
+            (v): v is string => typeof v === "string"
+          )
+        : [];
+    const arrayUrls = (val: unknown): string[] =>
+      Array.isArray(val) ? val.filter((v): v is string => typeof v === "string") : [];
+
+    const urlsToClean = [
+      ...new Set(
+        [
+          product.main_image_url,
+          product.ms_main_image_url,
+          product.ss_main_image_url,
+          product.hover_blueprint_img,
+          ...topImages,
+          ...arrayUrls(product.gallery_images),
+          ...arrayUrls(product.ms_gallery_images),
+          ...arrayUrls(product.ss_gallery_images),
+          ...(visualRes.data ?? []).map((v) => v.preview_image_url),
+          ...(catalogRes.data ?? []).map((v) => v.variant_image_url),
+        ].filter((u): u is string => Boolean(u && u !== PRODUCT_PLACEHOLDER))
+      ),
+    ];
+
+    if (urlsToClean.length > 0) {
+      await discardUploads(db, urlsToClean);
+    }
+
+    await writeAudit(db, session.email, {
+      action: "DELETE",
+      target_table: "products",
+      target_id: id,
+      summary: `Product ${product.sku} (${product.name}) permanently deleted`,
+    });
+
+    revalidateCatalog(product.sku);
+    deleted = true;
+  } catch {
+    return { ok: false, error: "Unable to delete product." };
+  }
+
+  if (deleted && redirectTo === "/admin/products") {
+    redirect("/admin/products");
+  }
+
+  return { ok: true };
+}
+
 export async function duplicateProductAction(
   _prevState: AdminActionResult,
   formData: FormData

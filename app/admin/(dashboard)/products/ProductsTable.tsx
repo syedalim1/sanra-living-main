@@ -5,11 +5,12 @@ import { adminImageUrl } from "@/lib/media/paths";
 import { useState, useActionState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Archive, PackageOpen, ExternalLink } from "lucide-react";
+import { Loader2, Pencil, Archive, Trash2, PackageOpen, ExternalLink } from "lucide-react";
 import { productPath } from "@/lib/site";
 import AdminToast, { type ToastKind } from "@/components/admin/Toast";
 import {
   archiveProductAction,
+  deleteProductAction,
   toggleProductActiveAction,
 } from "@/app/admin/(dashboard)/products/actions";
 import { formatINR } from "@/lib/format";
@@ -100,6 +101,55 @@ function ArchiveButton({
   );
 }
 
+function DeleteButton({
+  product,
+  onResult,
+}: {
+  product: AdminProduct;
+  onResult: (kind: ToastKind, message: string) => void;
+}) {
+  const router = useRouter();
+  const [state, formAction, pending] = useActionState(
+    async (previous: AdminActionResult, formData: FormData) => {
+      const result = await deleteProductAction(previous, formData);
+      if (result.ok) {
+        onResult("success", `${product.sku} deleted.`);
+        router.refresh();
+      } else {
+        onResult("error", result.error ?? "Unable to delete product.");
+      }
+      return result;
+    },
+    initialState
+  );
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (
+          !window.confirm(
+            `Permanently delete ${product.sku} (${product.name})? This cannot be undone.`
+          )
+        ) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="id" value={product.id} />
+      <button
+        type="submit"
+        disabled={pending}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-red-200 bg-red-50 text-[10px] font-bold uppercase tracking-wider text-red-700 hover:bg-red-100 disabled:opacity-40"
+      >
+        {pending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+        Delete
+      </button>
+      {state.error && <p className="text-[10px] text-red-600 mt-1">{state.error}</p>}
+    </form>
+  );
+}
+
 export default function ProductsTable({ products }: { products: AdminProduct[] }) {
   const [toast, setToast] = useState<{ kind: ToastKind; message: string } | null>(null);
 
@@ -180,6 +230,10 @@ export default function ProductsTable({ products }: { products: AdminProduct[] }
                       Edit
                     </Link>
                     <ArchiveButton
+                      product={product}
+                      onResult={(kind, message) => setToast({ kind, message })}
+                    />
+                    <DeleteButton
                       product={product}
                       onResult={(kind, message) => setToast({ kind, message })}
                     />

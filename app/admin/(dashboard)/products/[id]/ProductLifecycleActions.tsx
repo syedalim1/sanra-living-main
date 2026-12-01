@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { Archive, CheckCircle2, Circle, Copy, ExternalLink, Globe, EyeOff, Loader2 } from "lucide-react";
-import { archiveProductAction, duplicateProductAction } from "@/app/admin/(dashboard)/products/actions";
+import { Archive, CheckCircle2, Circle, Copy, ExternalLink, Globe, EyeOff, Loader2, Trash2 } from "lucide-react";
+import { archiveProductAction, deleteProductAction, duplicateProductAction } from "@/app/admin/(dashboard)/products/actions";
 import type { AdminActionResult, AdminProduct } from "@/lib/admin/product-types";
 import { productPath } from "@/lib/site";
 import { editorPrimary, editorSecondary } from "./EditorSection";
@@ -26,6 +26,7 @@ export default function ProductLifecycleActions({ product, checklist }: {
   const [archive, archiveAction, archiving] = useActionState(archiveProductAction, initialState);
   const [publication, publishAction, publishing] = useActionState(toggleProductPublishAction, initialVarState);
   const [duplicate, duplicateAction, duplicating] = useActionState(duplicateProductAction, initialState);
+  const [remove, deleteAction, deleting] = useActionState(deleteProductAction, initialState);
   const missingPhotos = checklist.missingPhotoMaterials ?? [];
   const photoLabel = missingPhotos.length > 0
     ? `Main photo (${missingPhotos.join(" & ")} missing)`
@@ -37,7 +38,7 @@ export default function ProductLifecycleActions({ product, checklist }: {
     [checklist.hasPublishedVariants, "Ready published variants"],
   ] as const;
   const ready = requirements.every(([complete]) => complete);
-  const error = publication.error ?? archive.error ?? duplicate.error;
+  const error = publication.error ?? archive.error ?? duplicate.error ?? remove.error;
 
   return (
     <div className="space-y-4">
@@ -93,6 +94,19 @@ export default function ProductLifecycleActions({ product, checklist }: {
               </button>
             </form>
           )}
+          <form action={deleteAction} onSubmit={(event) => {
+            if (!window.confirm(`Permanently delete ${product.sku} (${product.name})? This cannot be undone.`)) event.preventDefault();
+          }}>
+            <input type="hidden" name="id" value={product.id} />
+            <input type="hidden" name="redirect_to" value="/admin/products" />
+            <button
+              type="submit"
+              disabled={deleting}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Delete product
+            </button>
+          </form>
         </div>
       </details>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
