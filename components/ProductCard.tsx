@@ -34,7 +34,13 @@ export interface CatalogProduct {
   moq_qty?: number | null;
 }
 
-export default function ProductCard({ product }: { product: CatalogProduct }) {
+export default function ProductCard({
+  product,
+  priority = false,
+}: {
+  product: CatalogProduct;
+  priority?: boolean;
+}) {
   const materials: Array<"MS" | "SS"> = product.available_materials?.length
     ? product.available_materials
     : product.default_frame_material
@@ -79,6 +85,7 @@ export default function ProductCard({ product }: { product: CatalogProduct }) {
             src={image}
             alt={`${product.name} (${selectedMaterial === "SS" ? "Stainless Steel" : "Mild Steel"})`}
             aspectRatio="video"
+            priority={priority}
             className="sanra-product-card-view"
           />
         </Link>

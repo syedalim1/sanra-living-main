@@ -20,6 +20,12 @@ import {
   type DimensionUnitsMap,
 } from "@/lib/dimensions";
 import { formatBytes } from "@/lib/imageCompression";
+import {
+  runWithConcurrency,
+  uploadProductImageImmediate,
+  type UploadKind,
+  type UploadStage,
+} from "@/lib/admin/clientImageUpload";
 import { adminImageUrl } from "@/lib/media/paths";
 import { PRODUCT_PLACEHOLDER } from "@/lib/admin/product-types";
 import type {
@@ -58,46 +64,125 @@ function normalizeWarranty(text: string | null | undefined): string {
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
+const STAGE_LABELS: Record<UploadStage, string> = {
+  preparing: "Preparing…",
+  compressing: "Compressing…",
+  uploading: "Uploading…",
+  watermarking: "Processing watermark…",
+  uploaded: "Uploaded",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
 function ImageDropField({
   name,
+  preuploadedName,
   removeName,
+  sku,
+  uploadKind,
   label,
   helper,
   currentUrl,
   requiredWarning,
   onDirty,
+  onUploadStateChange,
 }: {
   name: string;
+  preuploadedName: string;
   removeName: string;
+  sku: string;
+  uploadKind: UploadKind;
   label: string;
   helper: string;
   currentUrl: string | null;
   requiredWarning?: boolean;
   onDirty?: () => void;
+  onUploadStateChange?: (delta: number) => void;
 }) {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
+  const [uploadedSize, setUploadedSize] = useState<number | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
+  const [stage, setStage] = useState<UploadStage | null>(null);
+  const [progress, setProgress] = useState<number>(0);
   const [removeExisting, setRemoveExisting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const activeRef = useRef(false);
 
   const hasExisting = Boolean(currentUrl && currentUrl !== PRODUCT_PLACEHOLDER);
-  const shownUrl = previewUrl ?? (removeExisting ? null : hasExisting ? adminImageUrl(currentUrl) : null);
+  const shownUrl =
+    (uploadedUrl ? adminImageUrl(uploadedUrl) : null) ??
+    previewUrl ??
+    (removeExisting ? null : hasExisting ? adminImageUrl(currentUrl) : null);
+
+  function setUploadingActive(next: boolean) {
+    if (activeRef.current !== next) {
+      activeRef.current = next;
+      onUploadStateChange?.(next ? 1 : -1);
+    }
+  }
 
   useEffect(() => {
     return () => {
+      abortRef.current?.abort();
+      if (activeRef.current) {
+        onUploadStateChange?.(-1);
+        activeRef.current = false;
+      }
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function releaseObjectUrl() {
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
+    }
+  }
+
+  async function startImmediateUpload(file: File) {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setError(null);
+    setUploadedUrl(null);
+    setProgress(0);
+    setStage("preparing");
+    setUploadingActive(true);
+
+    try {
+      const result = await uploadProductImageImmediate({
+        file,
+        sku,
+        kind: uploadKind,
+        maxDimension: 1600,
+        quality: 0.87,
+        signal: controller.signal,
+        onStage: setStage,
+        onProgress: setProgress,
+      });
+      setUploadedUrl(result.url);
+      setUploadedSize(result.uploadedSize);
+      // Clear file input so Save details only submits the lightweight URL
+      if (inputRef.current) inputRef.current.value = "";
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setStage("cancelled");
+        return;
+      }
+      setStage("failed");
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploadingActive(false);
     }
   }
 
@@ -118,27 +203,31 @@ function ImageDropField({
 
     setError(null);
     setRemoveExisting(false);
+    setSelectedFile(file);
     setSelectedName(file.name);
     setSelectedSize(file.size);
-
-    if (inputRef.current) {
-      const transfer = new DataTransfer();
-      transfer.items.add(file);
-      inputRef.current.files = transfer.files;
-    }
+    setUploadedSize(null);
 
     releaseObjectUrl();
     const preview = URL.createObjectURL(file);
     objectUrlRef.current = preview;
     setPreviewUrl(preview);
     onDirty?.();
+    void startImmediateUpload(file);
   }
 
   function clearSelection() {
+    abortRef.current?.abort();
+    setUploadingActive(false);
     releaseObjectUrl();
     setPreviewUrl(null);
+    setUploadedUrl(null);
+    setSelectedFile(null);
     setSelectedName(null);
     setSelectedSize(null);
+    setUploadedSize(null);
+    setStage(null);
+    setProgress(0);
     setError(null);
     if (inputRef.current) inputRef.current.value = "";
   }
@@ -149,13 +238,19 @@ function ImageDropField({
     void applyFile(event.dataTransfer.files?.[0]);
   }
 
+  const isWorking = stage === "preparing" || stage === "compressing" || stage === "uploading" || stage === "watermarking";
+
   return (
     <div className="min-w-0 space-y-2 rounded-xl border border-neutral-200 bg-white p-3">
+      <input type="hidden" name={preuploadedName} value={uploadedUrl ?? ""} />
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-sm font-semibold text-neutral-800">{label}</p>
-        {selectedName ? (
-          <span className="text-xs font-medium text-blue-700">Ready to upload</span>
-        ) : hasExisting && !removeExisting ? (
+        {stage && stage !== "uploaded" ? (
+          <span className={`text-xs font-medium ${stage === "failed" ? "text-red-700" : "text-blue-700"}`}>
+            {STAGE_LABELS[stage]}
+            {stage === "uploading" ? ` ${progress}%` : ""}
+          </span>
+        ) : uploadedUrl || (hasExisting && !removeExisting) ? (
           <span className="text-xs font-medium text-emerald-700">Uploaded</span>
         ) : requiredWarning ? (
           <span className="text-xs font-semibold text-amber-700">Missing photo</span>
@@ -185,18 +280,27 @@ function ImageDropField({
           </div>
         )}
 
-        {previewUrl && (
+        {(previewUrl || uploadedUrl) && (
           <button
             type="button"
             onClick={(event) => {
               event.stopPropagation();
               clearSelection();
             }}
-            aria-label="Clear selected image"
+            aria-label={isWorking ? "Cancel upload" : "Clear selected image"}
             className="absolute top-2 right-2 p-1 rounded-full bg-white/90 border border-neutral-200 text-neutral-600 hover:text-black"
           >
             <X className="w-3.5 h-3.5" />
           </button>
+        )}
+
+        {isWorking && (
+          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-neutral-200">
+            <div
+              className="h-full bg-neutral-900 transition-all duration-150"
+              style={{ width: `${stage === "watermarking" ? 100 : Math.max(10, progress)}%` }}
+            />
+          </div>
         )}
       </div>
 
@@ -219,20 +323,31 @@ function ImageDropField({
           className="inline-flex items-center gap-1.5 min-h-10 px-3 rounded-lg border border-neutral-300 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-100"
         >
           <ImagePlus className="w-3 h-3" />
-          {selectedName ? "Change image" : hasExisting ? "Replace image" : "Choose image"}
+          {selectedName ? "Change image" : hasExisting || uploadedUrl ? "Replace image" : "Choose image"}
         </button>
 
+        {stage === "failed" && selectedFile && (
+          <button
+            type="button"
+            onClick={() => void startImmediateUpload(selectedFile)}
+            className="inline-flex items-center gap-1 min-h-10 px-3 rounded-lg border border-red-300 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100"
+          >
+            Retry
+          </button>
+        )}
+
         {selectedName && (
-          <span className="text-xs text-neutral-500 truncate max-w-[220px]">
+          <span className="text-xs text-neutral-500 truncate max-w-[240px]">
             {selectedName}
-            {selectedSize != null ? " · " + formatBytes(selectedSize) : ""}
+            {selectedSize != null ? ` · ${formatBytes(selectedSize)}` : ""}
+            {uploadedSize != null && uploadedSize < (selectedSize ?? 0) ? ` → ${formatBytes(uploadedSize)}` : ""}
           </span>
         )}
       </div>
 
       <p className="text-xs text-neutral-500">{helper}</p>
 
-      {hasExisting && !selectedName && (
+      {hasExisting && !selectedName && !uploadedUrl && (
         <label className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-600 cursor-pointer">
           <input
             type="checkbox"
@@ -256,30 +371,118 @@ function ImageDropField({
   );
 }
 
+interface GalleryUploadItem {
+  id: string;
+  file: File;
+  name: string;
+  stage: UploadStage;
+  progress: number;
+  error?: string;
+  controller: AbortController;
+}
+
 function GalleryEditor({
   title,
   helper,
-  hasProduct,
+  sku,
+  uploadKind,
   editorFlagName,
   keptFieldName,
   removedFieldName,
   multiInputName,
   initialImages,
   onDirty,
+  onUploadStateChange,
 }: {
   title: string;
   helper: string;
-  hasProduct: boolean;
+  sku: string;
+  uploadKind: UploadKind;
   editorFlagName: string;
   keptFieldName: string;
   removedFieldName: string;
   multiInputName: string;
   initialImages: string[];
   onDirty: () => void;
+  onUploadStateChange: (delta: number) => void;
 }) {
   const [order, setOrder] = useState<string[]>(initialImages);
   const [removed, setRemoved] = useState<string[]>([]);
-  const [pendingCount, setPendingCount] = useState(0);
+  const [queue, setQueue] = useState<GalleryUploadItem[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function updateQueueItem(id: string, patch: Partial<GalleryUploadItem>) {
+    setQueue((curr) => curr.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }
+
+  async function processSingleItem(item: GalleryUploadItem) {
+    onUploadStateChange(1);
+    try {
+      const result = await uploadProductImageImmediate({
+        file: item.file,
+        sku,
+        kind: uploadKind,
+        maxDimension: 1400,
+        quality: 0.86,
+        signal: item.controller.signal,
+        onStage: (stage) => updateQueueItem(item.id, { stage }),
+        onProgress: (progress) => updateQueueItem(item.id, { progress }),
+      });
+      setOrder((curr) => (curr.includes(result.url) ? curr : [...curr, result.url].slice(-8)));
+      setQueue((curr) => curr.filter((q) => q.id !== item.id));
+      onDirty();
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setQueue((curr) => curr.filter((q) => q.id !== item.id));
+        return;
+      }
+      updateQueueItem(item.id, {
+        stage: "failed",
+        error: err instanceof Error ? err.message : "Upload failed.",
+      });
+    } finally {
+      onUploadStateChange(-1);
+    }
+  }
+
+  function handleSelectFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const remainingSlots = Math.max(0, 8 - order.length - queue.length);
+    const files = Array.from(fileList)
+      .filter((f) => ACCEPTED_IMAGE_TYPES.includes(f.type) && f.size > 0 && f.size <= MAX_IMAGE_BYTES)
+      .slice(0, remainingSlots > 0 ? remainingSlots : 8);
+
+    if (inputRef.current) inputRef.current.value = "";
+    if (files.length === 0) return;
+
+    const newItems: GalleryUploadItem[] = files.map((file, idx) => ({
+      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      file,
+      name: file.name,
+      stage: "preparing",
+      progress: 0,
+      controller: new AbortController(),
+    }));
+
+    setQueue((curr) => [...curr, ...newItems]);
+    onDirty();
+    void runWithConcurrency(
+      newItems.map((item) => () => processSingleItem(item)),
+      3
+    );
+  }
+
+  function retryItem(item: GalleryUploadItem) {
+    const nextItem: GalleryUploadItem = {
+      ...item,
+      stage: "preparing",
+      progress: 0,
+      error: undefined,
+      controller: new AbortController(),
+    };
+    updateQueueItem(item.id, nextItem);
+    void processSingleItem(nextItem);
+  }
 
   return (
     <div className="rounded-xl border border-neutral-200 bg-neutral-50/60 p-3 sm:p-4 space-y-3">
@@ -289,21 +492,17 @@ function GalleryEditor({
           <p className="text-xs text-neutral-500">{helper}</p>
         </div>
         <span className="text-xs font-medium text-neutral-600">
-          {order.length} / 8 saved{pendingCount > 0 ? ` · +${pendingCount} queued` : ""}
+          {order.length} / 8 uploaded{queue.length > 0 ? ` · ${queue.length} processing` : ""}
         </span>
       </div>
 
-      {hasProduct && (
-        <>
-          <input type="hidden" name={editorFlagName} value="1" />
-          {order.map((url) => (
-            <input key={`keep-${url}`} type="hidden" name={keptFieldName} value={url} />
-          ))}
-          {removed.map((url) => (
-            <input key={`rm-${url}`} type="hidden" name={removedFieldName} value={url} />
-          ))}
-        </>
-      )}
+      <input type="hidden" name={editorFlagName} value="1" />
+      {order.map((url) => (
+        <input key={`keep-${url}`} type="hidden" name={keptFieldName} value={url} />
+      ))}
+      {removed.map((url) => (
+        <input key={`rm-${url}`} type="hidden" name={removedFieldName} value={url} />
+      ))}
 
       {order.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -366,17 +565,59 @@ function GalleryEditor({
         </div>
       )}
 
+      {queue.length > 0 && (
+        <div className="space-y-2">
+          {queue.map((item) => (
+            <div key={item.id} className="rounded-lg border border-neutral-200 bg-white p-2.5 text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-neutral-800 truncate">{item.name}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={item.stage === "failed" ? "text-red-700 font-semibold" : "text-blue-700 font-medium"}>
+                    {STAGE_LABELS[item.stage]}
+                    {item.stage === "uploading" ? ` ${item.progress}%` : ""}
+                  </span>
+                  {item.stage === "failed" ? (
+                    <button
+                      type="button"
+                      onClick={() => retryItem(item)}
+                      className="px-2 py-0.5 rounded border border-red-300 bg-red-50 text-red-700 font-semibold"
+                    >
+                      Retry
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => item.controller.abort()}
+                      className="px-2 py-0.5 rounded border border-neutral-300 text-neutral-600 hover:text-black"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </div>
+              {item.stage !== "failed" && (
+                <div className="h-1 rounded-full bg-neutral-200 overflow-hidden">
+                  <div
+                    className="h-full bg-neutral-900 transition-all duration-150"
+                    style={{ width: `${item.stage === "watermarking" ? 100 : Math.max(10, item.progress)}%` }}
+                  />
+                </div>
+              )}
+              {item.error && <p className="text-red-700">{item.error}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+
       <label className="block min-w-0 text-xs font-semibold text-neutral-700">
-        Add photos (up to 8 images, auto-watermarked)
+        Add photos (up to 8 images, compressed &amp; watermarked immediately in parallel)
         <input
+          ref={inputRef}
           type="file"
           name={multiInputName}
           multiple
           accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => {
-            setPendingCount(e.target.files?.length ?? 0);
-            onDirty();
-          }}
+          onChange={(e) => handleSelectFiles(e.target.files)}
           className="mt-1 block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-neutral-900 file:px-3 file:py-2 file:text-white"
         />
       </label>
@@ -418,6 +659,7 @@ export default function ProductForm({
       : [initialDefaultMaterial];
   const initialUnits = normalizeDimensionUnits(product?.dimension_units);
 
+  const [isDirty, setIsDirty] = useState(false);
   const [state, formAction, pending] = useActionState(
     async (prev: AdminActionResult, formData: FormData) => {
       const result = await saveProductAction(prev, formData);
@@ -450,7 +692,12 @@ export default function ProductForm({
     height: initialDimInput(product?.base_height_ft, initialUnits.height),
   });
   const [editLegacy, setEditLegacy] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
+  const [activeUploads, setActiveUploads] = useState(0);
+  const submittingRef = useRef(false);
+
+  function handleUploadStateChange(delta: number) {
+    setActiveUploads((count) => Math.max(0, count + delta));
+  }
 
   const msEnabled = availableMaterials.includes("MS");
   const ssEnabled = availableMaterials.includes("SS");
@@ -518,9 +765,14 @@ export default function ProductForm({
       onChange={() => setIsDirty(true)}
       onSubmit={(event) => {
         event.preventDefault();
+        if (pending || submittingRef.current || activeUploads > 0) return;
+        submittingRef.current = true;
         const { submitter } = event.nativeEvent as SubmitEvent;
         const data = new FormData(event.currentTarget, submitter);
-        startTransition(() => formAction(data));
+        startTransition(() => {
+          submittingRef.current = false;
+          formAction(data);
+        });
       }}
       className="space-y-4"
     >
@@ -600,24 +852,32 @@ export default function ProductForm({
             <ImageDropField
               key={`ms-${product?.ms_main_image_url ?? "none"}`}
               name="ms_main_image"
+              preuploadedName="ms_main_image_url"
               removeName="remove_ms_main_image"
+              sku={sku || product?.sku || "DRAFT"}
+              uploadKind="ms-main"
               label="MS – Mild Steel Main Photo"
               helper="Shown when Mild Steel is selected on the storefront and catalog."
               currentUrl={product?.ms_main_image_url ?? null}
               requiredWarning={missingMsPhoto}
               onDirty={() => setIsDirty(true)}
+              onUploadStateChange={handleUploadStateChange}
             />
           )}
           {ssEnabled && (
             <ImageDropField
               key={`ss-${product?.ss_main_image_url ?? "none"}`}
               name="ss_main_image"
+              preuploadedName="ss_main_image_url"
               removeName="remove_ss_main_image"
+              sku={sku || product?.sku || "DRAFT"}
+              uploadKind="ss-main"
               label="SS – Stainless Steel Main Photo"
               helper="Shown when Stainless Steel is selected on the storefront and catalog."
               currentUrl={product?.ss_main_image_url ?? null}
               requiredWarning={missingSsPhoto}
               onDirty={() => setIsDirty(true)}
+              onUploadStateChange={handleUploadStateChange}
             />
           )}
         </div>
@@ -637,8 +897,8 @@ export default function ProductForm({
           <div className="mt-4 space-y-4">
             {showTopCategories && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <ImageDropField key={product?.top_category_images?.STONE ?? "stone"} name="top_stone_image" removeName="remove_top_stone_image" label="Granite top" helper="Shown when a granite top is selected." currentUrl={product?.top_category_images?.STONE ?? null} onDirty={() => setIsDirty(true)} />
-                <ImageDropField key={product?.top_category_images?.WOOD ?? "wood"} name="top_wood_image" removeName="remove_top_wood_image" label="Wood top" helper="Shown when a wood top is selected." currentUrl={product?.top_category_images?.WOOD ?? null} onDirty={() => setIsDirty(true)} />
+                <ImageDropField key={product?.top_category_images?.STONE ?? "stone"} name="top_stone_image" preuploadedName="top_stone_image_url" removeName="remove_top_stone_image" sku={sku || product?.sku || "DRAFT"} uploadKind="top-stone" label="Granite top" helper="Shown when a granite top is selected." currentUrl={product?.top_category_images?.STONE ?? null} onDirty={() => setIsDirty(true)} onUploadStateChange={handleUploadStateChange} />
+                <ImageDropField key={product?.top_category_images?.WOOD ?? "wood"} name="top_wood_image" preuploadedName="top_wood_image_url" removeName="remove_top_wood_image" sku={sku || product?.sku || "DRAFT"} uploadKind="top-wood" label="Wood top" helper="Shown when a wood top is selected." currentUrl={product?.top_category_images?.WOOD ?? null} onDirty={() => setIsDirty(true)} onUploadStateChange={handleUploadStateChange} />
               </div>
             )}
 
@@ -646,13 +906,15 @@ export default function ProductForm({
               <GalleryEditor
                 title="MS Gallery (Mild Steel)"
                 helper="Displayed only when Mild Steel is selected."
-                hasProduct={Boolean(product)}
+                sku={sku || product?.sku || "DRAFT"}
+                uploadKind="ms-gallery"
                 editorFlagName="has_ms_gallery_editor"
                 keptFieldName="kept_ms_gallery_images"
                 removedFieldName="removed_ms_gallery_images"
                 multiInputName="ms_gallery_images_multi"
                 initialImages={product?.ms_gallery_images ?? []}
                 onDirty={() => setIsDirty(true)}
+                onUploadStateChange={handleUploadStateChange}
               />
             )}
 
@@ -660,26 +922,30 @@ export default function ProductForm({
               <GalleryEditor
                 title="SS Gallery (Stainless Steel)"
                 helper="Displayed only when Stainless Steel is selected."
-                hasProduct={Boolean(product)}
+                sku={sku || product?.sku || "DRAFT"}
+                uploadKind="ss-gallery"
                 editorFlagName="has_ss_gallery_editor"
                 keptFieldName="kept_ss_gallery_images"
                 removedFieldName="removed_ss_gallery_images"
                 multiInputName="ss_gallery_images_multi"
                 initialImages={product?.ss_gallery_images ?? []}
                 onDirty={() => setIsDirty(true)}
+                onUploadStateChange={handleUploadStateChange}
               />
             )}
 
             <GalleryEditor
               title="Common Gallery (Optional)"
               helper="Shared lifestyle or detail photos shown for both MS and SS."
-              hasProduct={Boolean(product)}
+              sku={sku || product?.sku || "DRAFT"}
+              uploadKind="gallery"
               editorFlagName="has_gallery_editor"
               keptFieldName="kept_gallery_images"
               removedFieldName="removed_gallery_images"
               multiInputName="gallery_images_multi"
               initialImages={product?.gallery_images ?? []}
               onDirty={() => setIsDirty(true)}
+              onUploadStateChange={handleUploadStateChange}
             />
           </div>
         </details>
@@ -875,19 +1141,21 @@ export default function ProductForm({
 
       <div className="flex flex-col items-stretch gap-2 rounded-2xl border border-neutral-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
         <div aria-live="polite" className={`px-1 text-sm ${state.error ? "text-red-700 font-medium" : state.ok ? "text-emerald-700 font-medium" : "text-neutral-600"}`}>
-          {state.error
+          {activeUploads > 0
+            ? `Uploading ${activeUploads} image${activeUploads === 1 ? "" : "s"} in background… you can keep editing.`
+            : state.error
             ?? (state.ok && !isDirty ? "Product details saved." : null)
             ?? (isDirty ? "You have unsaved changes." : product ? "Save details before generating variants or publishing." : "Save a draft to unlock variants, costing, and SEO.")}
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           {!product && (
-            <button type="submit" name="after_save" value="new" disabled={pending} className={editorSecondary}>
+            <button type="submit" name="after_save" value="new" disabled={pending || activeUploads > 0} className={editorSecondary}>
               <Plus className="size-4" /> Save and add another
             </button>
           )}
-          <button type="submit" disabled={pending} className={editorPrimary}>
+          <button type="submit" disabled={pending || activeUploads > 0} className={editorPrimary}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-            {pending ? "Saving & uploading…" : product ? "Save details" : "Create draft"}
+            {pending ? "Saving…" : activeUploads > 0 ? "Waiting for uploads…" : product ? "Save details" : "Create draft"}
           </button>
         </div>
       </div>

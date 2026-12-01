@@ -1,4 +1,4 @@
-﻿import { createServerClient } from "@/lib/supabase/server";
+import { createServerClient } from "@/lib/supabase/server";
 import { isMediaKey, mediaUrl, MEDIA_DERIVATIVES_BUCKET, projectIdFromMediaKey } from "@/lib/media/paths";
 
 const unavailable = () => new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -25,7 +25,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
       headers: {
         "Content-Type": "image/webp",
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": projectId ? "private, no-store" : "public, max-age=60, s-maxage=60",
+        "Cache-Control": projectId
+          ? "private, no-store"
+          : "public, max-age=31536000, s-maxage=31536000, immutable",
       },
     });
   } catch {

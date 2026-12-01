@@ -156,16 +156,27 @@ export async function renderProtectedImage(
   );
   const luminance = (stats[0].mean * .213 + stats[1].mean * .715 + stats[2].mean * .072) / 255;
 
-  const composited = await image()
+  const { data: composited, info: compInfo } = await image()
     .composite([{ input: await watermarkSvg(width, height, profile, luminance, logo) }])
-    .png()
-    .toBuffer();
-  const encode = (max: number) => sharp(composited)
-    .resize({ width: max, height: max, fit: "inside", withoutEnlargement: true })
-    .withXmp(XMP)
-    .webp({ quality: profiles[profile].quality, effort: 4 })
-    .toBuffer();
-  const buffer = await encode(1600);
-  const mobile = Math.max(width, height) > 640 ? await encode(640) : buffer;
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const quality = profiles[profile].quality;
+  const encodeFull = () =>
+    sharp(composited, { raw: compInfo })
+      .withXmp(XMP)
+      .webp({ quality, effort: 4 })
+      .toBuffer();
+  const encodeMobile = () =>
+    sharp(composited, { raw: compInfo })
+      .resize({ width: 640, height: 640, fit: "inside", withoutEnlargement: true })
+      .withXmp(XMP)
+      .webp({ quality, effort: 4 })
+      .toBuffer();
+
+  const [buffer, mobile] =
+    Math.max(width, height) > 640
+      ? await Promise.all([encodeFull(), encodeMobile()])
+      : [await encodeFull()].map((b) => [b, b])[0];
   return { buffer, mobile, width, height, sourceType };
 }

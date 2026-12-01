@@ -202,6 +202,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
         supabaseServer
           .from("product_variants")
           .select("product_id, frame_material, build_category_id, surface_option_id")
+          .in("product_id", rawProducts.map((p) => p.id))
           .eq("is_active", true)
           .eq("status", "PUBLISHED"),
         supabaseServer.from("build_categories").select("id, public_label"),
@@ -417,8 +418,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
             {catalog.length > 0 ? (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 md:gap-8">
-                  {catalog.slice(0, pageLimit).map((product) => (
-                    <ProductCard key={product.id} product={product} />
+                  {catalog.slice(0, pageLimit).map((product, index) => (
+                    <ProductCard key={product.id} product={product} priority={index < 3} />
                   ))}
                 </div>
                 {catalog.length > pageLimit && (

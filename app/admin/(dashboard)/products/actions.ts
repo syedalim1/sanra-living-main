@@ -30,6 +30,7 @@ import {
   removeStoredImage,
   uploadImageFile,
 } from "@/lib/admin/images";
+import { mediaKeyFromUrl } from "@/lib/media/paths";
 import type { AdminActionResult } from "@/lib/admin/product-types";
 
 const UUID = z.string().uuid();
@@ -41,11 +42,12 @@ function isUniqueViolation(error: { code?: string } | null | undefined): boolean
 function revalidateCatalog(sku?: string): void {
   revalidateTag("sanra-from-prices", { expire: 0 });
   revalidatePath("/products");
-  revalidatePath("/products/[sku]", "page");
   revalidatePath("/admin/products");
   revalidatePath("/admin/audit");
   if (sku) {
     revalidatePath(productPath(sku));
+  } else {
+    revalidatePath("/products/[sku]", "page");
   }
 }
 
@@ -206,11 +208,16 @@ export async function saveProductAction(
 
     const values = parsed.data;
 
-    const skuCheck = await db
-      .from("products")
-      .select("id")
-      .eq("sku", values.sku)
-      .maybeSingle();
+    const [skuCheck, existing] = await Promise.all([
+      db.from("products").select("id").eq("sku", values.sku).maybeSingle(),
+      productId
+        ? db
+            .from("products")
+            .select("id, sku, main_image_url, ms_main_image_url, ss_main_image_url, hover_blueprint_img, top_category_images")
+            .eq("id", productId)
+            .maybeSingle()
+        : Promise.resolve(null),
+    ]);
 
     if (skuCheck.error) {
       return { ok: false, error: "Unable to validate the SKU." };
@@ -220,36 +227,42 @@ export async function saveProductAction(
       return { ok: false, error: "That SKU already exists." };
     }
 
-    const existing = productId
-      ? await db.from("products")
-          .select("id, sku, main_image_url, ms_main_image_url, ss_main_image_url, hover_blueprint_img, top_category_images")
-          .eq("id", productId)
-          .maybeSingle()
-      : null;
     if (existing?.error) return { ok: false, error: "Unable to load the product." };
     if (productId && !existing?.data) return { ok: false, error: "Product not found." };
     if (existing?.data && existing.data.sku !== values.sku) {
       return { ok: false, error: "The model number is locked after creation." };
     }
 
-    const msMainFile = getFormFile(formData, "ms_main_image");
-    const ssMainFile = getFormFile(formData, "ss_main_image");
+    const validPreuploadedUrl = (field: string): string | null => {
+      const raw = formString(formData.get(field)).trim();
+      return raw && mediaKeyFromUrl(raw) ? raw : null;
+    };
+
+    const preMsMainUrl = validPreuploadedUrl("ms_main_image_url");
+    const preSsMainUrl = validPreuploadedUrl("ss_main_image_url");
+    const preTopWoodUrl = validPreuploadedUrl("top_wood_image_url");
+    const preTopStoneUrl = validPreuploadedUrl("top_stone_image_url");
+
+    const msMainFile = preMsMainUrl ? null : getFormFile(formData, "ms_main_image");
+    const ssMainFile = preSsMainUrl ? null : getFormFile(formData, "ss_main_image");
     const mainFile = getFormFile(formData, "main_image");
     const removeMsMain = parseBoolean(formData.get("remove_ms_main_image"));
     const removeSsMain = parseBoolean(formData.get("remove_ss_main_image"));
     const removeMainImage = parseBoolean(formData.get("remove_main_image"));
 
-    let uploadedMsMainUrl: string | null = null;
-    let uploadedSsMainUrl: string | null = null;
+    let uploadedMsMainUrl: string | null = preMsMainUrl;
+    let uploadedSsMainUrl: string | null = preSsMainUrl;
     let uploadedMainUrl: string | null = null;
     const uploadedTopImages: Record<string, string> = {};
+    if (preTopWoodUrl) uploadedTopImages.WOOD = preTopWoodUrl;
+    if (preTopStoneUrl) uploadedTopImages.STONE = preTopStoneUrl;
     const uploadedGallery: string[] = [];
     const uploadedMsGallery: string[] = [];
     const uploadedSsGallery: string[] = [];
 
     const topImageFields = [
-      { field: "top_wood_image", key: "WOOD", prefix: "top-wood" },
-      { field: "top_stone_image", key: "STONE", prefix: "top-stone" },
+      { field: "top_wood_image", key: "WOOD", prefix: "top-wood", pre: preTopWoodUrl },
+      { field: "top_stone_image", key: "STONE", prefix: "top-stone", pre: preTopStoneUrl },
     ];
 
     const uploadMultiGallery = async (fieldName: string, prefix: string, target: string[]) => {
@@ -257,47 +270,69 @@ export async function saveProductAction(
         .getAll(fieldName)
         .filter((entry): entry is File => entry instanceof File && entry.size > 0)
         .slice(0, 8);
-      for (let i = 0; i < files.length; i += 1) {
-        target.push(await storeProductImage(db, values.sku, `${prefix}-${i + 1}`, files[i]));
-      }
+      if (files.length === 0) return;
+      const urls = await Promise.all(
+        files.map((file, i) => storeProductImage(db, values.sku, `${prefix}-${i + 1}`, file))
+      );
+      target.push(...urls);
     };
 
+    const newlyStoredUrls: string[] = [];
     try {
+      const jobs: Array<Promise<void>> = [];
       if (msMainFile) {
-        uploadedMsMainUrl = await storeProductImage(db, values.sku, "ms-main", msMainFile);
+        jobs.push(
+          storeProductImage(db, values.sku, "ms-main", msMainFile).then((url) => {
+            uploadedMsMainUrl = url;
+            newlyStoredUrls.push(url);
+          })
+        );
       }
       if (ssMainFile) {
-        uploadedSsMainUrl = await storeProductImage(db, values.sku, "ss-main", ssMainFile);
+        jobs.push(
+          storeProductImage(db, values.sku, "ss-main", ssMainFile).then((url) => {
+            uploadedSsMainUrl = url;
+            newlyStoredUrls.push(url);
+          })
+        );
       }
       if (mainFile) {
-        uploadedMainUrl = await storeProductImage(db, values.sku, "main", mainFile);
+        jobs.push(
+          storeProductImage(db, values.sku, "main", mainFile).then((url) => {
+            uploadedMainUrl = url;
+            newlyStoredUrls.push(url);
+          })
+        );
       }
 
       for (const entry of topImageFields) {
+        if (entry.pre) continue;
         const file = getFormFile(formData, entry.field);
         if (file) {
-          uploadedTopImages[entry.key] = await storeProductImage(
-            db,
-            values.sku,
-            entry.prefix,
-            file
+          jobs.push(
+            storeProductImage(db, values.sku, entry.prefix, file).then((url) => {
+              uploadedTopImages[entry.key] = url;
+              newlyStoredUrls.push(url);
+            })
           );
         }
       }
 
-      await uploadMultiGallery("gallery_images_multi", "gallery-m", uploadedGallery);
-      await uploadMultiGallery("ms_gallery_images_multi", "ms-gallery-m", uploadedMsGallery);
-      await uploadMultiGallery("ss_gallery_images_multi", "ss-gallery-m", uploadedSsGallery);
+      jobs.push(
+        uploadMultiGallery("gallery_images_multi", "gallery-m", uploadedGallery).then(() => {
+          newlyStoredUrls.push(...uploadedGallery);
+        }),
+        uploadMultiGallery("ms_gallery_images_multi", "ms-gallery-m", uploadedMsGallery).then(() => {
+          newlyStoredUrls.push(...uploadedMsGallery);
+        }),
+        uploadMultiGallery("ss_gallery_images_multi", "ss-gallery-m", uploadedSsGallery).then(() => {
+          newlyStoredUrls.push(...uploadedSsGallery);
+        })
+      );
+
+      await Promise.all(jobs);
     } catch (error) {
-      await discardUploads(db, [
-        uploadedMsMainUrl,
-        uploadedSsMainUrl,
-        uploadedMainUrl,
-        ...Object.values(uploadedTopImages),
-        ...uploadedGallery,
-        ...uploadedMsGallery,
-        ...uploadedSsGallery,
-      ]);
+      await discardUploads(db, newlyStoredUrls);
       return {
         ok: false,
         error: error instanceof Error ? error.message : "Image upload failed.",
@@ -391,16 +426,8 @@ export async function saveProductAction(
     });
 
     if (error || typeof savedProductId !== "string") {
-      if (error?.code) {
-        await discardUploads(db, [
-          uploadedMsMainUrl,
-          uploadedSsMainUrl,
-          uploadedMainUrl,
-          ...Object.values(uploadedTopImages),
-          ...uploadedGallery,
-          ...uploadedMsGallery,
-          ...uploadedSsGallery,
-        ]);
+      if (error?.code && newlyStoredUrls.length > 0) {
+        await discardUploads(db, newlyStoredUrls);
       }
       return {
         ok: false,
@@ -431,10 +458,15 @@ export async function saveProductAction(
         ...ssGalleryState.kept,
       ].filter(Boolean));
 
-      for (const url of new Set(oldPhotos)) {
-        if (url && !stillKept.has(url) && !(await isImageReferencedByVariant(db, productId, url))) {
-          await discardUploads(db, [url]);
-        }
+      const toClean = [...new Set(oldPhotos)].filter((url): url is string => Boolean(url && !stillKept.has(url)));
+      if (toClean.length > 0) {
+        await Promise.all(
+          toClean.map(async (url) => {
+            if (!(await isImageReferencedByVariant(db, productId, url))) {
+              await discardUploads(db, [url]);
+            }
+          })
+        );
       }
     }
 

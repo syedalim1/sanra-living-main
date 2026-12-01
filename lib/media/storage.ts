@@ -8,9 +8,18 @@ import { renderProtectedImage, type MediaProfile, type ProtectedImage } from "./
 
 export const LOGO_PATH = "branding/logo.png";
 
+const LOGO_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedLogo: { buffer: Buffer | null; expiresAt: number } | null = null;
+
 export async function readWatermarkLogo(db: SupabaseClient) {
+  const now = Date.now();
+  if (cachedLogo && cachedLogo.expiresAt > now) {
+    return cachedLogo.buffer;
+  }
   const { data } = await db.storage.from(MEDIA_ORIGINALS_BUCKET).download(LOGO_PATH);
-  return data ? Buffer.from(await data.arrayBuffer()) : null;
+  const buffer = data ? Buffer.from(await data.arrayBuffer()) : null;
+  cachedLogo = { buffer, expiresAt: now + LOGO_CACHE_TTL_MS };
+  return buffer;
 }
 
 export async function saveWatermarkLogo(db: SupabaseClient, file: File) {
@@ -26,6 +35,7 @@ export async function saveWatermarkLogo(db: SupabaseClient, file: File) {
     contentType: "image/png", upsert: true,
   });
   if (error) throw new Error("The logo could not be saved.");
+  cachedLogo = { buffer: png, expiresAt: Date.now() + LOGO_CACHE_TTL_MS };
 }
 
 async function archiveOriginal(db: SupabaseClient, key: string, bytes: Buffer, contentType: string) {
@@ -37,13 +47,17 @@ async function archiveOriginal(db: SupabaseClient, key: string, bytes: Buffer, c
 
 async function writeDerivatives(db: SupabaseClient, key: string, image: ProtectedImage, upsert: boolean) {
   const bucket = db.storage.from(MEDIA_DERIVATIVES_BUCKET);
-  const options = { contentType: "image/webp", cacheControl: "60", upsert };
-  const mobile = await bucket.upload("mobile/" + key, image.mobile, options);
-  if (mobile.error) throw new Error("Could not save the mobile image.");
-  const full = await bucket.upload(key, image.buffer, options);
-  if (full.error) {
-    if (!upsert) await bucket.remove(["mobile/" + key]);
-    throw new Error("Could not save the protected image.");
+  const options = { contentType: "image/webp", cacheControl: "31536000", upsert };
+  const [mobile, full] = await Promise.all([
+    bucket.upload("mobile/" + key, image.mobile, options),
+    bucket.upload(key, image.buffer, options),
+  ]);
+  if (mobile.error || full.error) {
+    if (!upsert) {
+      const toRemove = [mobile.error ? null : "mobile/" + key, full.error ? null : key].filter(Boolean) as string[];
+      if (toRemove.length > 0) await bucket.remove(toRemove).catch(() => undefined);
+    }
+    throw new Error(mobile.error ? "Could not save the mobile image." : "Could not save the protected image.");
   }
 }
 
@@ -69,12 +83,19 @@ export async function storeProtectedMedia(
   logo?: Buffer | null
 ) {
   if (!isMediaKey(key)) throw new Error("Invalid protected image key.");
-  const image = await archiveAndRender(db, key, bytes, profile, logo);
+  validateImageSize(bytes.length);
+  const image = await renderProtectedImage(bytes, profile, logo === undefined ? await readWatermarkLogo(db) : logo);
   try {
-    await writeDerivatives(db, key, image, false);
+    await Promise.all([
+      archiveOriginal(db, key, bytes, image.sourceType),
+      writeDerivatives(db, key, image, false),
+    ]);
     return mediaUrl(key);
   } catch (error) {
-    await removeOriginal(db, key);
+    await Promise.all([
+      removeOriginal(db, key).catch(() => undefined),
+      db.storage.from(MEDIA_DERIVATIVES_BUCKET).remove([key, "mobile/" + key]).catch(() => undefined),
+    ]);
     throw error;
   }
 }
