@@ -88,6 +88,7 @@ const nextConfig: NextConfig = {
     localPatterns: [
       { pathname: "/images/**" },
       { pathname: "/og-default.png" },
+      { pathname: "/SANRA Living Geometric Logo.png" },
       { pathname: "/api/media/catalog/**" },
     ],
   },
