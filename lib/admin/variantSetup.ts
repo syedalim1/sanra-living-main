@@ -46,15 +46,77 @@ export function suggestPricingProfile(
   return best && best.score !== next?.score ? best.id : null;
 }
 
+export type SurfaceCategoryKind = "CHAIR" | "TABLE" | "OTHER";
+
+const TABLE_SURFACE_PRODUCT_TYPES = new Set(["TABLE", "CHAIR_TABLE_SET", "BENCH_DESK"]);
+const CHAIR_WOOD_SURFACE_CODES = new Set(["RUBBERWOOD", "PLYWOOD", "PARTICLE_BOARD"]);
+
+export function resolveSurfaceCategoryKind(
+  productType: string,
+  category?: string | null,
+): SurfaceCategoryKind {
+  if (productType === "CHAIR") return "CHAIR";
+  if (TABLE_SURFACE_PRODUCT_TYPES.has(productType)) return "TABLE";
+  if (productType === "CUSTOM" && category) {
+    const normalized = category.toLowerCase();
+    if (/(chair|stool|seating)/.test(normalized) && !/(table|desk|set)/.test(normalized)) {
+      return "CHAIR";
+    }
+    if (/(table|desk)/.test(normalized)) {
+      return "TABLE";
+    }
+  }
+  return "OTHER";
+}
+
+export function getAdminSurfaceSectionTitle(
+  productType: string,
+  category?: string | null,
+): "Seat Options" | "Table Top Options" | null {
+  const kind = resolveSurfaceCategoryKind(productType, category);
+  if (kind === "CHAIR") return "Seat Options";
+  if (kind === "TABLE") return "Table Top Options";
+  return null;
+}
+
+export function getPublicSurfaceSectionTitle(
+  productType: string,
+  category?: string | null,
+): "Seat Material" | "Table Top Material" | "Surface Material" {
+  const kind = resolveSurfaceCategoryKind(productType, category);
+  if (kind === "CHAIR") return "Seat Material";
+  if (kind === "TABLE") return "Table Top Material";
+  return "Surface Material";
+}
+
 export function surfaceAppliesToModel(
-  surface: Pick<PublicSurfaceOption, "applicable_product_types" | "material_family" | "kind">,
+  surface: Pick<PublicSurfaceOption, "code" | "applicable_product_types" | "material_family" | "kind">,
   productType: string,
   topCategories: string[],
+  category?: string | null,
 ) {
+  const categoryKind = resolveSurfaceCategoryKind(productType, category);
+  if (categoryKind === "OTHER") return false;
+
+  if (categoryKind === "CHAIR") {
+    return (
+      surface.kind === "SEAT" ||
+      CHAIR_WOOD_SURFACE_CODES.has(surface.code) ||
+      surface.applicable_product_types.includes("CHAIR")
+    );
+  }
+
+  // Table-like categories: hide chair-specific seat options
+  if (surface.kind === "SEAT") return false;
+
   const type = productType === "CHAIR_TABLE_SET" ? "TABLE" : productType;
-  if (surface.applicable_product_types.length &&
-      !surface.applicable_product_types.includes(productType) &&
-      !surface.applicable_product_types.includes(type)) return false;
+  const appliesToTable =
+    surface.applicable_product_types.length === 0 ||
+    surface.applicable_product_types.includes(productType) ||
+    surface.applicable_product_types.includes(type) ||
+    surface.applicable_product_types.includes("TABLE");
+  if (!appliesToTable) return false;
+
   if (!topCategories.length || surface.kind !== "TABLETOP") return true;
   return !surface.material_family || topCategories.includes(surface.material_family);
 }

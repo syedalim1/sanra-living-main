@@ -50,7 +50,9 @@ export interface PublicProductVariant {
   build_category_id: string;
   build_category_label: PublicBuildCategory;
   surface_option_id: string | null;
+  surface_code?: string | null;
   surface_label: string | null;
+  surface_material_family?: string | null;
   size_code: string;
   size_label: string;
   length_ft: number | null;

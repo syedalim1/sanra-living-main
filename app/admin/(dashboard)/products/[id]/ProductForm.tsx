@@ -702,10 +702,19 @@ export default function ProductForm({
   const msEnabled = availableMaterials.includes("MS");
   const ssEnabled = availableMaterials.includes("SS");
   const showTopCategories = TOP_CATEGORY_PRODUCT_TYPES.has(productType);
-  const initialTopCategories = product?.allowed_top_categories.map((value) => value === "GRANITE" ? "STONE" : value) ?? TOP_CATEGORIES;
+  const initialTopCategories: string[] = [...(product?.allowed_top_categories.map((value) => value === "GRANITE" ? "STONE" : value) ?? TOP_CATEGORIES)];
+  const [allowedTopCategories, setAllowedTopCategories] = useState<string[]>(initialTopCategories);
   const combo = pricing?.combo_config ?? {};
   const isCombo = productType === "CHAIR_TABLE_SET" || productType === "BENCH_DESK";
   const dimLabels = getDimensionLabels(productType);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("sanra:product-editor-context", {
+        detail: { category, productType, allowedTopCategories },
+      })
+    );
+  }, [category, productType, allowedTopCategories]);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -1078,7 +1087,19 @@ export default function ProductForm({
               <div className="flex flex-wrap gap-2">
                 {TOP_CATEGORIES.map((value) => (
                   <label key={value} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm">
-                    <input type="checkbox" name="allowed_top_categories" value={value} defaultChecked={initialTopCategories.includes(value)} className="size-4 accent-black" />
+                    <input
+                      type="checkbox"
+                      name="allowed_top_categories"
+                      value={value}
+                      checked={allowedTopCategories.includes(value)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setAllowedTopCategories((prev) =>
+                          checked ? [...new Set([...prev, value])] : prev.filter((item) => item !== value)
+                        );
+                      }}
+                      className="size-4 accent-black"
+                    />
                     {TOP_CATEGORY_LABELS[value]}
                   </label>
                 ))}

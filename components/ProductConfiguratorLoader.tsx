@@ -77,6 +77,11 @@ export default function ProductConfiguratorLoader({
       <VariantConfigurator
         product={{
           ...(product as unknown as VariantConfiguratorProduct),
+          top_category_images:
+            topCategoryImages ??
+            (product as { top_category_images?: Record<string, string> | null })
+              .top_category_images ??
+            null,
           seo_h1: seoH1 ?? null,
           image_alt_text: imageAltText ?? null,
         }}

@@ -1,9 +1,10 @@
 "use client";
 
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Loader2, Save, WandSparkles } from "lucide-react";
-import type { BuildCategoryLevel, FrameMaterialCode, VariantAvailability, VariantStatus } from "@/lib/variants/types";
+import type { BuildCategoryLevel, FrameMaterialCode, SurfaceKind, VariantAvailability, VariantStatus } from "@/lib/variants/types";
+import { getAdminSurfaceSectionTitle, surfaceAppliesToModel } from "@/lib/admin/variantSetup";
 import { DIMENSION_UNITS, type DimensionUnit } from "@/lib/dimensions";
 import { EditorSection, editorInput, editorPrimary, editorSecondary } from "./EditorSection";
 import {
@@ -38,7 +39,14 @@ export interface AdminVariantRowView {
 }
 
 type ProfileOption = { id: string; name: string };
-type SurfaceOption = { id: string; label: string };
+type SurfaceOption = {
+  id: string;
+  code: string;
+  kind: SurfaceKind;
+  label: string;
+  material_family: string | null;
+  applicable_product_types: string[];
+};
 
 const initialState: VariantAdminActionState = {};
 const MATERIALS = [["MS", "MS · Mild steel"], ["SS", "SS · Stainless steel"]] as const;
@@ -93,9 +101,11 @@ function GeneratorChoices({ name, title, options, defaults }: {
   );
 }
 
-function VariantGenerator({ productId, productType, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit, variants, surfaces }: {
+function VariantGenerator({ productId, category, productType, allowedTopCategories, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit, variants, surfaces }: {
   productId: string;
+  category: string;
   productType: string;
+  allowedTopCategories: string[];
   primaryMaterial: FrameMaterialCode;
   availableMaterials: FrameMaterialCode[];
   materialTags: string[];
@@ -106,17 +116,80 @@ function VariantGenerator({ productId, productType, primaryMaterial, availableMa
 }) {
   const [state, action, pending] = useActionState(generateProductVariantsAction, initialState);
   const [sizeUnit, setSizeUnit] = useState<DimensionUnit>(defaultDimensionUnit);
-  const sizeOptions = productType === "TABLE" || productType === "CHAIR_TABLE_SET"
+  const [editorOverride, setEditorOverride] = useState<{
+    category?: string;
+    productType?: string;
+    allowedTopCategories?: string[];
+  } | null>(null);
+
+  const liveCategory = editorOverride?.category ?? category;
+  const liveProductType = editorOverride?.productType ?? productType;
+  const liveTopCategories = editorOverride?.allowedTopCategories ?? allowedTopCategories;
+
+  const sizeOptions = liveProductType === "TABLE" || liveProductType === "CHAIR_TABLE_SET"
     ? TABLE_SIZES.map((size) => [size, `${size.replace("x", " × ")} ft`] as const)
     : [];
   const enabledMaterials = MATERIALS.filter(([code]) => availableMaterials.includes(code));
   const preferredMaterials = enabledMaterials.map(([code]) => code);
-  const generated = variants.filter((variant) => !variant.variant_code.endsWith("-DEFAULT"));
+  const generated = useMemo(
+    () => variants.filter((variant) => !variant.variant_code.endsWith("-DEFAULT")),
+    [variants]
+  );
   const generatedAllowedMaterials = generated
     .map((variant) => variant.frame_material)
     .filter((mat) => availableMaterials.includes(mat));
   const expandableSizes = generated.map((variant) => variant.size_code).filter((code) =>
     !["STANDARD", "CUSTOM", ...sizeOptions.map(([value]) => value)].includes(code));
+
+  const surfaceSectionTitle = getAdminSurfaceSectionTitle(liveProductType, liveCategory);
+  const applicableSurfaces = useMemo(
+    () =>
+      surfaces.filter((surface) =>
+        surfaceAppliesToModel(surface, liveProductType, liveTopCategories, liveCategory)
+      ),
+    [surfaces, liveProductType, liveTopCategories, liveCategory]
+  );
+  const applicableSurfaceIds = useMemo(
+    () => new Set(applicableSurfaces.map((s) => s.id)),
+    [applicableSurfaces]
+  );
+
+  const [selectedSurfaceIds, setSelectedSurfaceIds] = useState<string[]>(() => [
+    ...new Set(
+      generated.flatMap(({ surface_option_id }) =>
+        surface_option_id && applicableSurfaceIds.has(surface_option_id)
+          ? [surface_option_id]
+          : []
+      )
+    ),
+  ]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        category?: string;
+        productType?: string;
+        allowedTopCategories?: string[];
+      }>).detail;
+      if (!detail) return;
+      setEditorOverride(detail);
+      const nextCategory = detail.category ?? category;
+      const nextType = detail.productType ?? productType;
+      const nextTopCats = detail.allowedTopCategories ?? allowedTopCategories;
+      const nextApplicable = new Set(
+        surfaces
+          .filter((surface) =>
+            surfaceAppliesToModel(surface, nextType, nextTopCats, nextCategory)
+          )
+          .map((s) => s.id)
+      );
+      setSelectedSurfaceIds((prev) => prev.filter((id) => nextApplicable.has(id)));
+    };
+    window.addEventListener("sanra:product-editor-context", handler);
+    return () => window.removeEventListener("sanra:product-editor-context", handler);
+  }, [category, productType, allowedTopCategories, surfaces]);
+
+  const typeMismatch = liveProductType !== productType;
 
   return (
     <form action={action} onSubmit={(event) => submitWithoutReset(event, action)} className="space-y-4">
@@ -129,10 +202,39 @@ function VariantGenerator({ productId, productType, primaryMaterial, availableMa
           defaults={generatedAllowedMaterials.length > 0 ? generatedAllowedMaterials : preferredMaterials}
         />
         <GeneratorChoices name="levels" title="Build categories" options={BUILDS} defaults={generated.length ? generated.map((variant) => variant.build_level) : ["ECONOMY", "STANDARD", "HEAVY_DUTY"]} />
-        {surfaces.length > 0 && (
+        {surfaceSectionTitle && applicableSurfaces.length > 0 && (
           <div className="space-y-2 sm:col-span-2">
-            <GeneratorChoices name="surface_ids" title="Surfaces" options={surfaces.map(({ id, label }) => [id, label])} defaults={generated.flatMap(({ surface_option_id }) => surface_option_id ? [surface_option_id] : [])} />
-            <p className="text-sm text-neutral-600">Leave surfaces unchecked for a variant with no separate surface selection.</p>
+            <fieldset className="min-w-0">
+              <legend className="mb-2 text-sm font-semibold text-neutral-800">{surfaceSectionTitle}</legend>
+              <div className="flex flex-wrap gap-2">
+                {applicableSurfaces.map(({ id, label }) => (
+                  <label key={id} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm has-checked:border-neutral-500 has-checked:bg-neutral-100">
+                    <input
+                      type="checkbox"
+                      name="surface_ids"
+                      value={id}
+                      checked={selectedSurfaceIds.includes(id)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setSelectedSurfaceIds((prev) =>
+                          checked ? [...new Set([...prev, id])] : prev.filter((item) => item !== id)
+                        );
+                      }}
+                      className={CHECKBOX}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="text-sm text-neutral-600">
+              Leave {surfaceSectionTitle.toLowerCase()} unchecked for a variant with no separate surface selection.
+            </p>
+            {typeMismatch && (
+              <p className="text-xs font-medium text-amber-700">
+                Category changed in Product details — save product details before generating variants for the new product type.
+              </p>
+            )}
           </div>
         )}
         <div className="space-y-3 sm:col-span-2">
@@ -273,9 +375,11 @@ function CostingRow({ variant: v, productId, profiles, selected, onSelect }: {
   );
 }
 
-export default function VariantCostingPanel({ productId, productType, variants, surfaces, profiles, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit = "ft" }: {
+export default function VariantCostingPanel({ productId, category, productType, allowedTopCategories, variants, surfaces, profiles, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit = "ft" }: {
   productId: string;
+  category: string;
   productType: string;
+  allowedTopCategories: string[];
   variants: AdminVariantRowView[];
   surfaces: SurfaceOption[];
   profiles: ProfileOption[];
@@ -294,7 +398,7 @@ export default function VariantCostingPanel({ productId, productType, variants, 
   return (
     <>
       <EditorSection id="variants" title="Generate variants" description="Choose the materials, build categories and sizes sold under this model number.">
-        <VariantGenerator {...{ productId, productType, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit, variants, surfaces }} />
+        <VariantGenerator {...{ productId, category, productType, allowedTopCategories, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit, variants, surfaces }} />
       </EditorSection>
       <EditorSection id="costing" title="Manufacturing costs and selling prices" description="Save a cost and pricing profile to calculate the selling price.">
         <div className="@container min-w-0 space-y-3">

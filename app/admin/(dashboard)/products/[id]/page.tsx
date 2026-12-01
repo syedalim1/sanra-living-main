@@ -25,7 +25,7 @@ import type {
 } from "@/lib/variants/types";
 import { FALLBACK_OPTIONS } from "@/lib/configuratorOptions";
 import { PRODUCT_PLACEHOLDER } from "@/lib/admin/product-types";
-import { suggestPricingProfile, surfaceAppliesToModel } from "@/lib/admin/variantSetup";
+import { suggestPricingProfile } from "@/lib/admin/variantSetup";
 import { EditorSection } from "./EditorSection";
 import { isProductType } from "@/lib/productTypeConfig";
 import { formatDimensionsSummary, normalizeDimensionUnits } from "@/lib/dimensions";
@@ -515,16 +515,23 @@ export default async function AdminProductPage({ params, searchParams }: Product
         <>
           <VariantCostingPanel
             productId={product.id}
+            category={product.category}
             productType={product.product_type}
+            allowedTopCategories={product.allowed_top_categories}
             primaryMaterial={product.frame_material === "SS" ? "SS" : "MS"}
             availableMaterials={product.available_frame_materials ?? [product.frame_material === "SS" ? "SS" : "MS"]}
             materialTags={product.material_tags}
             dimensions={dimensions}
             defaultDimensionUnit={product.dimension_units?.length ?? "ft"}
             variants={adminEconomicVariants}
-            surfaces={adminSurfaces
-              .filter((surface) => surfaceAppliesToModel(surface, product.product_type, product.allowed_top_categories))
-              .map(({ id, label }) => ({ id, label }))}
+            surfaces={adminSurfaces.map(({ id, code, kind, label, material_family, applicable_product_types }) => ({
+              id,
+              code,
+              kind,
+              label,
+              material_family,
+              applicable_product_types,
+            }))}
             profiles={adminProfiles.map(({ id, name }) => ({ id, name }))}
           />
 

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import WatermarkedImage from "@/components/WatermarkedImage";
 import { addEnquiryItem } from "@/lib/enquiryBasket";
+import { getPublicSurfaceSectionTitle } from "@/lib/admin/variantSetup";
 import { formatDimensionsSummary, type DimensionUnitsMap } from "@/lib/dimensions";
 import { resolveMaterialGallery, resolveVariantImage } from "@/lib/media/materialImages";
 import type { PublicProductVariant } from "@/lib/variants/types";
@@ -37,6 +38,7 @@ export interface VariantConfiguratorProduct {
   gallery_images: string[];
   ms_gallery_images?: string[];
   ss_gallery_images?: string[];
+  top_category_images?: Record<string, string> | null;
   short_description: string | null;
   warranty_text: string;
   use_cases?: string[];
@@ -186,12 +188,32 @@ export default function VariantConfigurator({
     sizeVariants[0] ??
     variants[0];
 
+  const surfaceSectionTitle = getPublicSurfaceSectionTitle(
+    product.product_type,
+    product.category
+  );
+
   const [quantity, setQuantity] = useState<number>(moqQty && moqQty > 1 ? moqQty : 1);
   const [buildPrices, setBuildPrices] = useState<
     Record<string, VariantPriceResponse>
   >({});
   const [loadingPrices, setLoadingPrices] = useState(false);
   const [addedToList, setAddedToList] = useState(false);
+
+  const activeSurfacePhoto = useMemo(() => {
+    const topImgs = product.top_category_images;
+    if (!topImgs || !activeVariant) return null;
+    if (activeVariant.surface_code && topImgs[activeVariant.surface_code]) {
+      return topImgs[activeVariant.surface_code];
+    }
+    if (
+      activeVariant.surface_material_family &&
+      topImgs[activeVariant.surface_material_family]
+    ) {
+      return topImgs[activeVariant.surface_material_family];
+    }
+    return null;
+  }, [product.top_category_images, activeVariant]);
 
   const imageSources = useMemo(
     () => ({
@@ -201,12 +223,14 @@ export default function VariantConfigurator({
       ssMainImage: product.ss_main_image_url,
       msGallery: product.ms_gallery_images,
       ssGallery: product.ss_gallery_images,
-      commonGallery: product.gallery_images,
+      commonGallery: activeSurfacePhoto
+        ? [activeSurfacePhoto, ...(product.gallery_images ?? [])]
+        : product.gallery_images,
       legacyMainImage: product.main_image_url,
       legacyMaterial: product.frame_material,
       imageReviewRequired: product.image_review_required,
     }),
-    [selectedMaterial, activeVariant?.variant_image_url, product]
+    [selectedMaterial, activeVariant?.variant_image_url, activeSurfacePhoto, product]
   );
 
   const primaryMaterialImage = useMemo(
@@ -308,7 +332,7 @@ export default function VariantConfigurator({
       `Frame Material: ${selectedMaterial === "SS" ? "Stainless Steel" : "Mild Steel"}`,
       `Build Category: ${activeVariant?.build_category_label ?? selectedBuild}`,
       ...(activeVariant?.surface_label
-        ? [`Surface: ${activeVariant.surface_label}`]
+        ? [`${surfaceSectionTitle}: ${activeVariant.surface_label}`]
         : []),
       `Size: ${activeVariant?.size_label ?? selectedSize}`,
       `Quantity: ${quantity}`,
@@ -512,20 +536,34 @@ export default function VariantConfigurator({
           </div>
 
           {/* 3. Surface Option */}
-          {surfaces.length > 0 && surfaces[0] !== "Standard" && (
+          {surfaces.some((s) => s !== "Standard") && (
             <div className="space-y-2">
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
-                3. Seat / Tabletop Material
+                3. {surfaceSectionTitle}
               </label>
               <div className="flex flex-wrap gap-2">
                 {surfaces.map((surf) => {
                   const swatch = SURFACE_SWATCHES[surf];
                   const isSelected = effectiveSurface === surf;
+                  const matchingSurfaceVariant = materialVariants.find(
+                    (v) => (v.surface_label ?? "Standard") === surf
+                  );
+                  const surfacePhoto =
+                    matchingSurfaceVariant?.variant_image_url ||
+                    (matchingSurfaceVariant?.surface_code
+                      ? product.top_category_images?.[matchingSurfaceVariant.surface_code]
+                      : null) ||
+                    (matchingSurfaceVariant?.surface_material_family
+                      ? product.top_category_images?.[matchingSurfaceVariant.surface_material_family]
+                      : null);
                   return (
                     <button
                       key={surf}
                       type="button"
-                      onClick={() => setSelectedSurface(surf)}
+                      onClick={() => {
+                        setSelectedSurface(surf);
+                        setSelectedImage(surfacePhoto ?? null);
+                      }}
                       className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold ${
                         isSelected
                           ? "border-[#111111] bg-neutral-900 text-white"

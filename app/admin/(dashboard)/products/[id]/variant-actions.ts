@@ -82,7 +82,7 @@ export async function generateProductVariantsAction(
   try {
     const db = createServerClient();
     const [product, cats, surfaces, profiles] = await Promise.all([
-      db.from("products").select("sku, product_type, base_length_ft, base_width_ft, allowed_top_categories, available_frame_materials")
+      db.from("products").select("sku, category, product_type, base_length_ft, base_width_ft, allowed_top_categories, available_frame_materials")
         .eq("id", d.product_id).maybeSingle(),
       db.from("build_categories").select("id, frame_material, level").eq("is_active", true).order("sort_order"),
       db.from("surface_options").select("id, code, kind, material_family, applicable_product_types").eq("is_active", true),
@@ -107,7 +107,7 @@ export async function generateProductVariantsAction(
     const surfaceById = new Map(surfaces.data.map((surface) => [surface.id, surface]));
     const selectedSurfaces = d.surface_ids.map((id) => surfaceById.get(id));
     if (selectedSurfaces.some((surface) => !surface ||
-        !surfaceAppliesToModel(surface, model.product_type, model.allowed_top_categories ?? []))) {
+        !surfaceAppliesToModel(surface, model.product_type, model.allowed_top_categories ?? [], model.category))) {
       return { ok: false, error: "Choose surfaces that are available for this model." };
     }
 
