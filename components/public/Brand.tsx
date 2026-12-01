@@ -1,10 +1,17 @@
-﻿import Link from "next/link";
+import Image from "next/image";
+import Link from "next/link";
 
 export default function Brand({ onClick }: { onClick?: () => void }) {
   return (
     <Link href="/" className="sanra-brand" aria-label="Sanra Living home" onClick={onClick}>
-      <span className="sanra-brand-mark" aria-hidden="true"><i /><i /></span>
-      <span className="sanra-brand-name" aria-hidden="true">SANRA<span> LIVING</span></span>
+      <Image
+        src="/SANRA Living Geometric Logo.png"
+        alt="SANRA Living"
+        width={150}
+        height={50}
+        priority
+        className="sanra-brand-logo"
+      />
     </Link>
   );
 }

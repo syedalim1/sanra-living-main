@@ -105,6 +105,7 @@ html:has(.sanra-site) { scroll-padding-top: 84px; }
   gap: 30px;
 }
 .sanra-brand { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; min-height: 44px; }
+.sanra-brand-logo { height: 34px; width: auto; display: block; object-fit: contain; }
 .sanra-brand-name { font-size: 1.2rem; font-weight: 790; letter-spacing: -.07em; white-space: nowrap; }
 .sanra-brand-name span { font-weight: 490; letter-spacing: -.035em; }
 .sanra-brand-mark { width: 31px; height: 31px; background: var(--rust); position: relative; flex: none; }
@@ -424,6 +425,7 @@ html:has(.sanra-site) { scroll-padding-top: 84px; }
   padding-bottom: 35px;
 }
 .sanra-footer .sanra-brand { color: white; margin-bottom: 9px; }
+.sanra-footer .sanra-brand-logo { filter: brightness(0) invert(1); }
 .sanra-footer-grid h2 {
   margin-bottom: 10px;
   color: white;

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { validateImageSize } from "@/lib/admin/validation";
@@ -10,6 +12,21 @@ export const LOGO_PATH = "branding/logo.png";
 
 const LOGO_CACHE_TTL_MS = 5 * 60 * 1000;
 let cachedLogo: { buffer: Buffer | null; expiresAt: number } | null = null;
+let bundledLogoPromise: Promise<Buffer | null> | null = null;
+
+async function readBundledLogo(): Promise<Buffer | null> {
+  bundledLogoPromise ??= readFile(
+    path.join(process.cwd(), "public", "SANRA Living Geometric Logo.png")
+  )
+    .then((raw) =>
+      sharp(raw)
+        .resize({ width: 480, height: 240, fit: "inside", withoutEnlargement: true })
+        .png()
+        .toBuffer()
+    )
+    .catch(() => null);
+  return bundledLogoPromise;
+}
 
 export async function readWatermarkLogo(db: SupabaseClient) {
   const now = Date.now();
@@ -17,7 +34,7 @@ export async function readWatermarkLogo(db: SupabaseClient) {
     return cachedLogo.buffer;
   }
   const { data } = await db.storage.from(MEDIA_ORIGINALS_BUCKET).download(LOGO_PATH);
-  const buffer = data ? Buffer.from(await data.arrayBuffer()) : null;
+  const buffer = data ? Buffer.from(await data.arrayBuffer()) : await readBundledLogo();
   cachedLogo = { buffer, expiresAt: now + LOGO_CACHE_TTL_MS };
   return buffer;
 }

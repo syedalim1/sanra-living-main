@@ -1,4 +1,4 @@
-﻿import type { NextConfig } from "next";
+import type { NextConfig } from "next";
 
 const isProduction = process.env.NODE_ENV === "production";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -77,7 +77,7 @@ const nextConfig: NextConfig = {
     "/api/quote-pdf": ["./lib/fonts/**/*"],
     "/api/warranty-pdf": ["./lib/fonts/**/*"],
     "/api/bulk-quote-pdf": ["./lib/fonts/**/*"],
-    "/*": ["./lib/fonts/**/*"],
+    "/*": ["./lib/fonts/**/*", "./public/SANRA Living Geometric Logo.png"],
   },
   experimental: {
     serverActions: {
