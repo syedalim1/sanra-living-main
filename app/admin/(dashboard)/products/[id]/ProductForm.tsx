@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState, type DragEvent } from "react";
-import { ImagePlus, Loader2, Plus, Save, X } from "lucide-react";
+import { AlertTriangle, ImagePlus, Loader2, Plus, Save, X } from "lucide-react";
 import { saveProductAction } from "@/app/admin/(dashboard)/products/actions";
 import {
   MATERIAL_TAGS,
@@ -9,6 +9,16 @@ import {
   TOP_CATEGORIES,
 } from "@/lib/admin/validation";
 import { PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
+import {
+  DIMENSION_UNITS,
+  convertDimension,
+  fromFeet,
+  getDimensionLabels,
+  normalizeDimensionUnits,
+  type DimensionKey,
+  type DimensionUnit,
+  type DimensionUnitsMap,
+} from "@/lib/dimensions";
 import { formatBytes } from "@/lib/imageCompression";
 import { adminImageUrl } from "@/lib/media/paths";
 import { PRODUCT_PLACEHOLDER } from "@/lib/admin/product-types";
@@ -38,9 +48,9 @@ const TOP_CATEGORY_LABELS: Record<string, string> = {
   STONE: "Granite Top",
   WOOD: "Wood Top",
 };
-const FRAME_MATERIAL_LABELS: Record<string, string> = {
-  MS: "MS - Mild Steel",
-  SS: "SS - Stainless Steel",
+const FRAME_MATERIAL_LABELS: Record<"MS" | "SS", string> = {
+  MS: "MS – Mild Steel",
+  SS: "SS – Stainless Steel",
 };
 function normalizeWarranty(text: string | null | undefined): string {
   return text ?? "";
@@ -48,19 +58,22 @@ function normalizeWarranty(text: string | null | undefined): string {
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
-
 function ImageDropField({
   name,
   removeName,
   label,
   helper,
   currentUrl,
+  requiredWarning,
+  onDirty,
 }: {
   name: string;
   removeName: string;
   label: string;
   helper: string;
   currentUrl: string | null;
+  requiredWarning?: boolean;
+  onDirty?: () => void;
 }) {
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
@@ -118,6 +131,7 @@ function ImageDropField({
     const preview = URL.createObjectURL(file);
     objectUrlRef.current = preview;
     setPreviewUrl(preview);
+    onDirty?.();
   }
 
   function clearSelection() {
@@ -136,16 +150,16 @@ function ImageDropField({
   }
 
   return (
-    <div className="min-w-0 space-y-2">
+    <div className="min-w-0 space-y-2 rounded-xl border border-neutral-200 bg-white p-3">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-sm font-semibold text-neutral-700">
-          {label}
-        </p>
-        {hasExisting && !selectedName && (
-          <span className="text-xs font-medium text-emerald-700">
-            Uploaded
-          </span>
-        )}
+        <p className="text-sm font-semibold text-neutral-800">{label}</p>
+        {selectedName ? (
+          <span className="text-xs font-medium text-blue-700">Ready to upload</span>
+        ) : hasExisting && !removeExisting ? (
+          <span className="text-xs font-medium text-emerald-700">Uploaded</span>
+        ) : requiredWarning ? (
+          <span className="text-xs font-semibold text-amber-700">Missing photo</span>
+        ) : null}
       </div>
 
       <div
@@ -156,7 +170,7 @@ function ImageDropField({
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
-        className={`relative h-36 rounded-xl border border-dashed overflow-hidden flex items-center justify-center cursor-pointer transition-colors ${
+        className={`relative h-40 rounded-xl border border-dashed overflow-hidden flex items-center justify-center cursor-pointer transition-colors ${
           dragging ? "border-[#111111] bg-neutral-100" : "border-neutral-300 bg-[#F5F5F7]"
         }`}
       >
@@ -167,7 +181,7 @@ function ImageDropField({
           <div className="px-4 text-center space-y-1">
             <ImagePlus className="w-6 h-6 text-neutral-400 mx-auto" />
             <p className="text-sm font-semibold text-neutral-600">Add an image</p>
-            <p className="text-xs text-neutral-500">JPG, PNG or WEBP · max 8 MB</p>
+            <p className="text-xs text-neutral-500">JPG, PNG or WEBP · max 8 MB · auto-watermarked</p>
           </div>
         )}
 
@@ -219,12 +233,18 @@ function ImageDropField({
       <p className="text-xs text-neutral-500">{helper}</p>
 
       {hasExisting && !selectedName && (
-        <label className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-600">
+        <label className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-600 cursor-pointer">
           <input
             type="checkbox"
             name={removeName}
             checked={removeExisting}
-            onChange={(event) => setRemoveExisting(event.target.checked)}
+            onChange={(event) => {
+              if (event.target.checked && !window.confirm(`Remove the current ${label}? This takes effect when you save.`)) {
+                return;
+              }
+              setRemoveExisting(event.target.checked);
+              onDirty?.();
+            }}
             className="size-4 accent-black"
           />
           Remove current image on save
@@ -232,6 +252,134 @@ function ImageDropField({
       )}
 
       {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+function GalleryEditor({
+  title,
+  helper,
+  hasProduct,
+  editorFlagName,
+  keptFieldName,
+  removedFieldName,
+  multiInputName,
+  initialImages,
+  onDirty,
+}: {
+  title: string;
+  helper: string;
+  hasProduct: boolean;
+  editorFlagName: string;
+  keptFieldName: string;
+  removedFieldName: string;
+  multiInputName: string;
+  initialImages: string[];
+  onDirty: () => void;
+}) {
+  const [order, setOrder] = useState<string[]>(initialImages);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  return (
+    <div className="rounded-xl border border-neutral-200 bg-neutral-50/60 p-3 sm:p-4 space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-neutral-800">{title}</p>
+          <p className="text-xs text-neutral-500">{helper}</p>
+        </div>
+        <span className="text-xs font-medium text-neutral-600">
+          {order.length} / 8 saved{pendingCount > 0 ? ` · +${pendingCount} queued` : ""}
+        </span>
+      </div>
+
+      {hasProduct && (
+        <>
+          <input type="hidden" name={editorFlagName} value="1" />
+          {order.map((url) => (
+            <input key={`keep-${url}`} type="hidden" name={keptFieldName} value={url} />
+          ))}
+          {removed.map((url) => (
+            <input key={`rm-${url}`} type="hidden" name={removedFieldName} value={url} />
+          ))}
+        </>
+      )}
+
+      {order.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {order.map((url, idx) => (
+            <div key={url} className="rounded-lg border border-neutral-200 bg-white overflow-hidden flex flex-col">
+              <div className="aspect-square bg-white">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={adminImageUrl(url) ?? undefined} alt={`${title} ${idx + 1}`} className="w-full h-full object-contain" />
+              </div>
+              <div className="p-2 flex items-center justify-between gap-1 text-[11px]">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => {
+                      setOrder((curr) => {
+                        const next = [...curr];
+                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                        return next;
+                      });
+                      onDirty();
+                    }}
+                    className="px-1.5 py-0.5 rounded border border-neutral-300 bg-white disabled:opacity-30"
+                    title="Move left"
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === order.length - 1}
+                    onClick={() => {
+                      setOrder((curr) => {
+                        const next = [...curr];
+                        [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                        return next;
+                      });
+                      onDirty();
+                    }}
+                    className="px-1.5 py-0.5 rounded border border-neutral-300 bg-white disabled:opacity-30"
+                    title="Move right"
+                  >
+                    →
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!window.confirm("Remove this gallery photo? This takes effect when you save.")) return;
+                    setOrder((curr) => curr.filter((u) => u !== url));
+                    setRemoved((curr) => (curr.includes(url) ? curr : [...curr, url]));
+                    onDirty();
+                  }}
+                  className="px-2 py-0.5 rounded border border-red-200 text-red-700 hover:bg-red-50 font-semibold"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <label className="block min-w-0 text-xs font-semibold text-neutral-700">
+        Add photos (up to 8 images, auto-watermarked)
+        <input
+          type="file"
+          name={multiInputName}
+          multiple
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(e) => {
+            setPendingCount(e.target.files?.length ?? 0);
+            onDirty();
+          }}
+          className="mt-1 block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-neutral-900 file:px-3 file:py-2 file:text-white"
+        />
+      </label>
     </div>
   );
 }
@@ -249,6 +397,11 @@ const LEGACY_PRICES = [
   ["wood_top_price", "Wood top price (₹)"],
 ] as const;
 
+function initialDimInput(feet: number | null | undefined, unit: DimensionUnit): string {
+  if (feet == null || feet <= 0) return "";
+  return String(fromFeet(feet, unit));
+}
+
 export default function ProductForm({
   product,
   pricing,
@@ -258,41 +411,111 @@ export default function ProductForm({
 }) {
   const initialCategory = product?.category ?? PRODUCT_CATEGORY_OPTIONS[0].value;
   const initialType = product?.product_type ?? CATEGORY_PRODUCT_TYPE[initialCategory] ?? "CHAIR";
-  const initialMaterial = product?.frame_material === "SS" ? "SS" : "MS";
-  const [state, formAction, pending] = useActionState(saveProductAction, initialState);
+  const initialDefaultMaterial: "MS" | "SS" = product?.frame_material === "SS" ? "SS" : "MS";
+  const initialAvailableMaterials: Array<"MS" | "SS"> =
+    product?.available_frame_materials && product.available_frame_materials.length > 0
+      ? product.available_frame_materials
+      : [initialDefaultMaterial];
+  const initialUnits = normalizeDimensionUnits(product?.dimension_units);
+
+  const [state, formAction, pending] = useActionState(
+    async (prev: AdminActionResult, formData: FormData) => {
+      const result = await saveProductAction(prev, formData);
+      if (result.ok) {
+        setIsDirty(false);
+      }
+      return result;
+    },
+    initialState
+  );
   const [category, setCategory] = useState(initialCategory);
   const [productType, setProductType] = useState(initialType);
-  const [frameMaterial, setFrameMaterial] = useState(initialMaterial);
+  const [availableMaterials, setAvailableMaterials] = useState<Array<"MS" | "SS">>(initialAvailableMaterials);
+  const [frameMaterial, setFrameMaterial] = useState<"MS" | "SS">(
+    initialAvailableMaterials.includes(initialDefaultMaterial) ? initialDefaultMaterial : initialAvailableMaterials[0]
+  );
   const [sku, setSku] = useState(product?.sku ?? "");
   const [name, setName] = useState(product?.name ?? "");
-  const [materialTags, setMaterialTags] = useState(product?.material_tags ?? [initialMaterial]);
+  const [materialTags, setMaterialTags] = useState(
+    product?.material_tags ?? [...initialAvailableMaterials]
+  );
   const [warranty, setWarranty] = useState(normalizeWarranty(product?.warranty_text));
   const [warrantyYears, setWarrantyYears] = useState<string>(
     product?.warranty_years != null ? String(product.warranty_years) : ""
   );
-  const [galleryOrder, setGalleryOrder] = useState<string[]>(product?.gallery_images ?? []);
-  const [removedGallery, setRemovedGallery] = useState<string[]>([]);
+  const [dimUnits, setDimUnits] = useState<DimensionUnitsMap>(initialUnits);
+  const [dimValues, setDimValues] = useState<Record<DimensionKey, string>>({
+    length: initialDimInput(product?.base_length_ft, initialUnits.length),
+    width: initialDimInput(product?.base_width_ft, initialUnits.width),
+    height: initialDimInput(product?.base_height_ft, initialUnits.height),
+  });
   const [editLegacy, setEditLegacy] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
 
+  const msEnabled = availableMaterials.includes("MS");
+  const ssEnabled = availableMaterials.includes("SS");
   const showTopCategories = TOP_CATEGORY_PRODUCT_TYPES.has(productType);
   const initialTopCategories = product?.allowed_top_categories.map((value) => value === "GRANITE" ? "STONE" : value) ?? TOP_CATEGORIES;
   const combo = pricing?.combo_config ?? {};
   const isCombo = productType === "CHAIR_TABLE_SET" || productType === "BENCH_DESK";
+  const dimLabels = getDimensionLabels(productType);
 
-  function updateMaterial(nextMaterial: "SS" | "MS") {
-    setFrameMaterial(nextMaterial);
-    setMaterialTags((current) => current.includes(nextMaterial) ? current : [...current, nextMaterial]);
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [isDirty]);
+
+  function toggleAvailableMaterial(mat: "MS" | "SS", checked: boolean) {
+    let next: Array<"MS" | "SS">;
+    if (checked) {
+      next = [...new Set([...availableMaterials, mat])];
+    } else {
+      if (availableMaterials.length <= 1) return; // Must keep at least one
+      next = availableMaterials.filter((m) => m !== mat);
+    }
+    setAvailableMaterials(next);
+    if (!next.includes(frameMaterial)) {
+      setFrameMaterial(next[0]);
+    }
+    setMaterialTags((current) => {
+      const nonFrame = current.filter((tag) => tag !== "MS" && tag !== "SS");
+      return [...new Set([...next, ...nonFrame])];
+    });
+    setIsDirty(true);
+  }
+
+  function handleUnitChange(key: DimensionKey, nextUnit: DimensionUnit) {
+    const prevUnit = dimUnits[key];
+    if (prevUnit === nextUnit) return;
+    const raw = dimValues[key].trim();
+    const num = Number(raw);
+    if (raw !== "" && Number.isFinite(num) && num > 0) {
+      const converted = convertDimension(num, prevUnit, nextUnit);
+      setDimValues((curr) => ({ ...curr, [key]: String(converted) }));
+    }
+    setDimUnits((curr) => ({ ...curr, [key]: nextUnit }));
+    setIsDirty(true);
   }
 
   function generateSku() {
     const base = name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32).replace(/-$/, "");
     const suffix = Math.floor(Math.random() * 900 + 100);
     setSku(`SANRA-${base || productType}-${suffix}`);
+    setIsDirty(true);
   }
+
+  const missingMsPhoto = msEnabled && (!product?.ms_main_image_url || product.ms_main_image_url === PRODUCT_PLACEHOLDER);
+  const missingSsPhoto = ssEnabled && (!product?.ss_main_image_url || product.ss_main_image_url === PRODUCT_PLACEHOLDER);
 
   return (
     <form
       action={formAction}
+      onChange={() => setIsDirty(true)}
       onSubmit={(event) => {
         event.preventDefault();
         const { submitter } = event.nativeEvent as SubmitEvent;
@@ -344,131 +567,211 @@ export default function ProductForm({
         </div>
       </EditorSection>
 
-      <EditorSection id="photos" title="Product photos" description="Uploaded catalog photos receive a SANRA watermark.">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <ImageDropField key={product?.main_image_url ?? "main"} name="main_image" removeName="remove_main_image" label="Main photo" helper="Used on the product page and catalog." currentUrl={product?.main_image_url ?? null} />
-          <ImageDropField key={product?.hover_blueprint_img ?? "hover"} name="hover_image" removeName="remove_hover_image" label="Blueprint" helper="Optional dimension or alternate view." currentUrl={product?.hover_blueprint_img ?? null} />
-        </div>
-        <details className="mt-4 rounded-xl border border-neutral-200 p-3 sm:p-4" open={galleryOrder.length > 0}>
-          <summary className="cursor-pointer text-sm font-semibold">
-            Gallery and surface photos{galleryOrder.length ? ` · ${galleryOrder.length} in gallery` : ""}
-          </summary>
-          {showTopCategories && (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <ImageDropField key={product?.top_category_images?.STONE ?? "stone"} name="top_stone_image" removeName="remove_top_stone_image" label="Granite top" helper="Shown when a granite top is selected." currentUrl={product?.top_category_images?.STONE ?? null} />
-              <ImageDropField key={product?.top_category_images?.WOOD ?? "wood"} name="top_wood_image" removeName="remove_top_wood_image" label="Wood top" helper="Shown when a wood top is selected." currentUrl={product?.top_category_images?.WOOD ?? null} />
-            </div>
-          )}
-
-          {product && (
-            <>
-              <input type="hidden" name="has_gallery_editor" value="1" />
-              {galleryOrder.map((url) => (
-                <input key={`keep-${url}`} type="hidden" name="kept_gallery_images" value={url} />
-              ))}
-              {removedGallery.map((url) => (
-                <input key={`rm-${url}`} type="hidden" name="removed_gallery_images" value={url} />
-              ))}
-            </>
-          )}
-
-          {galleryOrder.length > 0 && (
-            <div className="mt-4 space-y-2">
-              <p className="text-xs font-semibold text-neutral-700">
-                Current Gallery Photos (saved on update; max 8)
+      <EditorSection id="photos" title="Material-specific product photos" description="Uploaded catalog photos receive an automatic SANRA LIVING watermark. Never duplicate an image across materials.">
+        {product?.image_review_required && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Legacy image review required</p>
+              <p className="text-xs mt-0.5">
+                This product supports both MS and SS and previously had a single shared photo. Upload the dedicated MS and SS main photos below to clear this warning.
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {galleryOrder.map((url, idx) => (
-                  <div key={url} className="rounded-lg border border-neutral-200 bg-neutral-50 overflow-hidden flex flex-col">
-                    <div className="aspect-square bg-white">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={adminImageUrl(url) ?? undefined} alt={`Gallery ${idx + 1}`} className="w-full h-full object-contain" />
-                    </div>
-                    <div className="p-2 flex items-center justify-between gap-1 text-[11px]">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() =>
-                            setGalleryOrder((curr) => {
-                              const next = [...curr];
-                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                              return next;
-                            })
-                          }
-                          className="px-1.5 py-0.5 rounded border border-neutral-300 bg-white disabled:opacity-30"
-                          title="Move left"
-                        >
-                          ←
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === galleryOrder.length - 1}
-                          onClick={() =>
-                            setGalleryOrder((curr) => {
-                              const next = [...curr];
-                              [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                              return next;
-                            })
-                          }
-                          className="px-1.5 py-0.5 rounded border border-neutral-300 bg-white disabled:opacity-30"
-                          title="Move right"
-                        >
-                          →
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setGalleryOrder((curr) => curr.filter((u) => u !== url));
-                          setRemovedGallery((curr) => (curr.includes(url) ? curr : [...curr, url]));
-                        }}
-                        className="px-2 py-0.5 rounded border border-red-200 text-red-700 hover:bg-red-50 font-semibold"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
             </div>
-          )}
+          </div>
+        )}
 
-          <div className="mt-4 space-y-3">
-            <label className="block min-w-0 text-sm font-medium">
-              Upload multiple gallery photos (up to 8 images, auto-watermarked)
-              <input
-                type="file"
-                name="gallery_images_multi"
-                multiple
-                accept="image/jpeg,image/png,image/webp"
-                className="mt-1 block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-neutral-900 file:px-3 file:py-2 file:text-white"
+        {(missingMsPhoto || missingSsPhoto) && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+            <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+            <p>
+              Missing main photo for:{" "}
+              <strong>
+                {[missingMsPhoto ? "MS (Mild Steel)" : null, missingSsPhoto ? "SS (Stainless Steel)" : null]
+                  .filter(Boolean)
+                  .join(" and ")}
+              </strong>
+              . Upload before publishing.
+            </p>
+          </div>
+        )}
+
+        <div className={`grid gap-4 ${msEnabled && ssEnabled ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+          {msEnabled && (
+            <ImageDropField
+              key={`ms-${product?.ms_main_image_url ?? "none"}`}
+              name="ms_main_image"
+              removeName="remove_ms_main_image"
+              label="MS – Mild Steel Main Photo"
+              helper="Shown when Mild Steel is selected on the storefront and catalog."
+              currentUrl={product?.ms_main_image_url ?? null}
+              requiredWarning={missingMsPhoto}
+              onDirty={() => setIsDirty(true)}
+            />
+          )}
+          {ssEnabled && (
+            <ImageDropField
+              key={`ss-${product?.ss_main_image_url ?? "none"}`}
+              name="ss_main_image"
+              removeName="remove_ss_main_image"
+              label="SS – Stainless Steel Main Photo"
+              helper="Shown when Stainless Steel is selected on the storefront and catalog."
+              currentUrl={product?.ss_main_image_url ?? null}
+              requiredWarning={missingSsPhoto}
+              onDirty={() => setIsDirty(true)}
+            />
+          )}
+        </div>
+
+        <details
+          className="mt-4 rounded-xl border border-neutral-200 p-3 sm:p-4 space-y-4"
+          open={Boolean(
+            (product?.ms_gallery_images?.length ?? 0) > 0 ||
+            (product?.ss_gallery_images?.length ?? 0) > 0 ||
+            (product?.gallery_images?.length ?? 0) > 0
+          )}
+        >
+          <summary className="cursor-pointer text-sm font-semibold">
+            Material galleries, common gallery &amp; surface photos
+          </summary>
+
+          <div className="mt-4 space-y-4">
+            {showTopCategories && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ImageDropField key={product?.top_category_images?.STONE ?? "stone"} name="top_stone_image" removeName="remove_top_stone_image" label="Granite top" helper="Shown when a granite top is selected." currentUrl={product?.top_category_images?.STONE ?? null} onDirty={() => setIsDirty(true)} />
+                <ImageDropField key={product?.top_category_images?.WOOD ?? "wood"} name="top_wood_image" removeName="remove_top_wood_image" label="Wood top" helper="Shown when a wood top is selected." currentUrl={product?.top_category_images?.WOOD ?? null} onDirty={() => setIsDirty(true)} />
+              </div>
+            )}
+
+            {msEnabled && (
+              <GalleryEditor
+                title="MS Gallery (Mild Steel)"
+                helper="Displayed only when Mild Steel is selected."
+                hasProduct={Boolean(product)}
+                editorFlagName="has_ms_gallery_editor"
+                keptFieldName="kept_ms_gallery_images"
+                removedFieldName="removed_ms_gallery_images"
+                multiInputName="ms_gallery_images_multi"
+                initialImages={product?.ms_gallery_images ?? []}
+                onDirty={() => setIsDirty(true)}
               />
-            </label>
+            )}
+
+            {ssEnabled && (
+              <GalleryEditor
+                title="SS Gallery (Stainless Steel)"
+                helper="Displayed only when Stainless Steel is selected."
+                hasProduct={Boolean(product)}
+                editorFlagName="has_ss_gallery_editor"
+                keptFieldName="kept_ss_gallery_images"
+                removedFieldName="removed_ss_gallery_images"
+                multiInputName="ss_gallery_images_multi"
+                initialImages={product?.ss_gallery_images ?? []}
+                onDirty={() => setIsDirty(true)}
+              />
+            )}
+
+            <GalleryEditor
+              title="Common Gallery (Optional)"
+              helper="Shared lifestyle or detail photos shown for both MS and SS."
+              hasProduct={Boolean(product)}
+              editorFlagName="has_gallery_editor"
+              keptFieldName="kept_gallery_images"
+              removedFieldName="removed_gallery_images"
+              multiInputName="gallery_images_multi"
+              initialImages={product?.gallery_images ?? []}
+              onDirty={() => setIsDirty(true)}
+            />
           </div>
         </details>
       </EditorSection>
 
-      <EditorSection id="dimensions" title="Dimensions and materials">
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+      <EditorSection id="dimensions" title="Dimensions and materials" description="Leave dimension fields empty if not applicable. Changing units converts values automatically.">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           {([
-            ["base_length_ft", "Length", product?.base_length_ft],
-            ["base_width_ft", "Width", product?.base_width_ft],
-            ["base_height_ft", "Height", product?.base_height_ft ?? 2.5],
-          ] as const).map(([field, label, value]) => (
-            <label key={field} className="min-w-0 text-sm font-semibold">
-              {label} <span className="font-normal text-neutral-500">(ft)</span>
-              <input name={field} type="number" step="0.01" min="0.01" max="200" required defaultValue={value ?? ""} className={editorInput} />
-            </label>
+            ["length", "base_length_value", "length_unit"],
+            ["width", "base_width_value", "width_unit"],
+            ["height", "base_height_value", "height_unit"],
+          ] as const).map(([key, valueName, unitName]) => (
+            <div key={key} className="min-w-0">
+              <label htmlFor={`dim-${key}`} className="block text-sm font-semibold text-neutral-800">
+                {dimLabels[key]} <span className="font-normal text-neutral-500">(optional)</span>
+              </label>
+              <div className="mt-1 flex gap-1.5">
+                <input
+                  id={`dim-${key}`}
+                  name={valueName}
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  value={dimValues[key]}
+                  onChange={(e) => {
+                    setDimValues((curr) => ({ ...curr, [key]: e.target.value }));
+                    setIsDirty(true);
+                  }}
+                  placeholder="Optional"
+                  className={`${editorInput} mt-0 flex-1 min-w-0`}
+                />
+                <select
+                  name={unitName}
+                  aria-label={`${dimLabels[key]} unit`}
+                  value={dimUnits[key]}
+                  onChange={(e) => handleUnitChange(key, e.target.value as DimensionUnit)}
+                  className={`${editorInput} mt-0 w-20 shrink-0`}
+                >
+                  {DIMENSION_UNITS.map((u) => (
+                    <option key={u.value} value={u.value}>{u.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
           ))}
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-semibold">
-            Default frame material
-            <select name="frame_material" value={frameMaterial} onChange={(event) => updateMaterial(event.target.value === "SS" ? "SS" : "MS")} className={editorInput}>
-              {Object.entries(FRAME_MATERIAL_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
+
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <fieldset className="min-w-0">
+            <legend className="mb-1.5 text-sm font-semibold">Available frame materials</legend>
+            <div className="flex flex-wrap gap-2">
+              {(["MS", "SS"] as const).map((mat) => {
+                const checked = availableMaterials.includes(mat);
+                return (
+                  <label key={mat} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm has-checked:border-neutral-900 has-checked:bg-neutral-50">
+                    <input
+                      type="checkbox"
+                      name="available_frame_materials"
+                      value={mat}
+                      checked={checked}
+                      onChange={(e) => toggleAvailableMaterial(mat, e.target.checked)}
+                      className="size-4 accent-black"
+                    />
+                    {FRAME_MATERIAL_LABELS[mat]}
+                  </label>
+                );
+              })}
+            </div>
+            <p className="mt-1 text-xs text-neutral-500">Select MS only, SS only, or both. Syncs with catalog tags and variant generation.</p>
+          </fieldset>
+
+          {availableMaterials.length > 1 ? (
+            <label className="text-sm font-semibold">
+              Default frame material
+              <select
+                name="frame_material"
+                value={frameMaterial}
+                onChange={(event) => {
+                  setFrameMaterial(event.target.value === "SS" ? "SS" : "MS");
+                  setIsDirty(true);
+                }}
+                className={editorInput}
+              >
+                {availableMaterials.map((mat) => (
+                  <option key={mat} value={mat}>{FRAME_MATERIAL_LABELS[mat]}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <input type="hidden" name="frame_material" value={availableMaterials[0]} />
+          )}
+
           <label className="text-sm font-semibold">
             Warranty badge label
             <input name="warranty_text" value={warranty} onChange={(event) => setWarranty(event.target.value)} required minLength={2} maxLength={240} placeholder="e.g. 5-Yr Structural Weld Warranty" className={editorInput} />
@@ -484,12 +787,23 @@ export default function ProductForm({
           <fieldset className="min-w-0">
             <legend className="mb-1 text-sm font-semibold">Catalog material tags</legend>
             <div className="flex flex-wrap gap-2">
-              {[...new Set([...MATERIAL_TAGS, ...materialTags])].map((tag) => (
-                <label key={tag} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm">
-                  <input type="checkbox" name="material_tags" value={tag} checked={materialTags.includes(tag)} onChange={(event) => setMaterialTags((current) => event.target.checked ? [...current, tag] : current.filter((value) => value !== tag))} className="size-4 accent-black" />
-                  {tag}
-                </label>
-              ))}
+              {[...new Set([...MATERIAL_TAGS, ...materialTags])].map((tag) => {
+                const isFrameTag = tag === "MS" || tag === "SS";
+                return (
+                  <label key={tag} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm">
+                    <input
+                      type="checkbox"
+                      name="material_tags"
+                      value={tag}
+                      checked={materialTags.includes(tag)}
+                      disabled={isFrameTag}
+                      onChange={(event) => setMaterialTags((current) => event.target.checked ? [...current, tag] : current.filter((value) => value !== tag))}
+                      className="size-4 accent-black disabled:opacity-60"
+                    />
+                    {tag}
+                  </label>
+                );
+              })}
             </div>
           </fieldset>
           {showTopCategories && (
@@ -560,8 +874,10 @@ export default function ProductForm({
       </details>
 
       <div className="flex flex-col items-stretch gap-2 rounded-2xl border border-neutral-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div aria-live="polite" className={`px-1 text-sm ${state.error ? "text-red-700" : "text-neutral-600"}`}>
-          {state.error ?? (state.ok ? "Product details saved." : product ? "Save details before generating variants or publishing." : "Save a draft to unlock variants, costing, and SEO.")}
+        <div aria-live="polite" className={`px-1 text-sm ${state.error ? "text-red-700 font-medium" : state.ok ? "text-emerald-700 font-medium" : "text-neutral-600"}`}>
+          {state.error
+            ?? (state.ok && !isDirty ? "Product details saved." : null)
+            ?? (isDirty ? "You have unsaved changes." : product ? "Save details before generating variants or publishing." : "Save a draft to unlock variants, costing, and SEO.")}
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           {!product && (
@@ -571,7 +887,7 @@ export default function ProductForm({
           )}
           <button type="submit" disabled={pending} className={editorPrimary}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-            {pending ? "Saving…" : product ? "Save details" : "Create draft"}
+            {pending ? "Saving & uploading…" : product ? "Save details" : "Create draft"}
           </button>
         </div>
       </div>

@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState, type FormEvent } from "react
 import Link from "next/link";
 import { Loader2, Save, WandSparkles } from "lucide-react";
 import type { BuildCategoryLevel, FrameMaterialCode, VariantAvailability, VariantStatus } from "@/lib/variants/types";
+import { DIMENSION_UNITS, type DimensionUnit } from "@/lib/dimensions";
 import { EditorSection, editorInput, editorPrimary, editorSecondary } from "./EditorSection";
 import {
   bulkUpdateVariantsAction,
@@ -92,21 +93,28 @@ function GeneratorChoices({ name, title, options, defaults }: {
   );
 }
 
-function VariantGenerator({ productId, productType, primaryMaterial, materialTags, dimensions, variants, surfaces }: {
+function VariantGenerator({ productId, productType, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit, variants, surfaces }: {
   productId: string;
   productType: string;
   primaryMaterial: FrameMaterialCode;
+  availableMaterials: FrameMaterialCode[];
   materialTags: string[];
   dimensions: string;
+  defaultDimensionUnit: DimensionUnit;
   variants: AdminVariantRowView[];
   surfaces: SurfaceOption[];
 }) {
   const [state, action, pending] = useActionState(generateProductVariantsAction, initialState);
+  const [sizeUnit, setSizeUnit] = useState<DimensionUnit>(defaultDimensionUnit);
   const sizeOptions = productType === "TABLE" || productType === "CHAIR_TABLE_SET"
     ? TABLE_SIZES.map((size) => [size, `${size.replace("x", " × ")} ft`] as const)
     : [];
-  const preferredMaterials = MATERIALS.filter(([code]) => materialTags.includes(code) || code === primaryMaterial).map(([code]) => code);
+  const enabledMaterials = MATERIALS.filter(([code]) => availableMaterials.includes(code));
+  const preferredMaterials = enabledMaterials.map(([code]) => code);
   const generated = variants.filter((variant) => !variant.variant_code.endsWith("-DEFAULT"));
+  const generatedAllowedMaterials = generated
+    .map((variant) => variant.frame_material)
+    .filter((mat) => availableMaterials.includes(mat));
   const expandableSizes = generated.map((variant) => variant.size_code).filter((code) =>
     !["STANDARD", "CUSTOM", ...sizeOptions.map(([value]) => value)].includes(code));
 
@@ -114,7 +122,12 @@ function VariantGenerator({ productId, productType, primaryMaterial, materialTag
     <form action={action} onSubmit={(event) => submitWithoutReset(event, action)} className="space-y-4">
       <input type="hidden" name="product_id" value={productId} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <GeneratorChoices name="materials" title="Frame materials" options={MATERIALS} defaults={generated.length ? generated.map((variant) => variant.frame_material) : preferredMaterials} />
+        <GeneratorChoices
+          name="materials"
+          title="Frame materials (synced with product)"
+          options={enabledMaterials.length > 0 ? enabledMaterials : MATERIALS.filter(([code]) => code === primaryMaterial || materialTags.includes(code))}
+          defaults={generatedAllowedMaterials.length > 0 ? generatedAllowedMaterials : preferredMaterials}
+        />
         <GeneratorChoices name="levels" title="Build categories" options={BUILDS} defaults={generated.length ? generated.map((variant) => variant.build_level) : ["ECONOMY", "STANDARD", "HEAVY_DUTY"]} />
         {surfaces.length > 0 && (
           <div className="space-y-2 sm:col-span-2">
@@ -127,10 +140,18 @@ function VariantGenerator({ productId, productType, primaryMaterial, materialTag
             ["STANDARD", `Model size · ${dimensions}`],
             ...sizeOptions, ["CUSTOM", "Custom · Quote only"],
           ]} defaults={generated.length ? generated.map((variant) => variant.size_code) : ["STANDARD"]} />
-          <label className="block max-w-sm text-sm font-medium">
-            Additional sizes (ft)
-            <input name="additional_sizes" defaultValue={[...new Set(expandableSizes)].join(", ")} placeholder="3.5x2, 5x3" maxLength={240} className={editorInput} />
-          </label>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="block max-w-sm flex-1 text-sm font-medium">
+              Additional sizes
+              <input name="additional_sizes" defaultValue={[...new Set(expandableSizes)].join(", ")} placeholder="3.5x2, 5x3" maxLength={240} className={editorInput} />
+            </label>
+            <label className="block w-28 text-sm font-medium">
+              Unit
+              <select name="size_unit" value={sizeUnit} onChange={(e) => setSizeUnit(e.target.value as DimensionUnit)} className={editorInput}>
+                {DIMENSION_UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+              </select>
+            </label>
+          </div>
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
@@ -252,15 +273,17 @@ function CostingRow({ variant: v, productId, profiles, selected, onSelect }: {
   );
 }
 
-export default function VariantCostingPanel({ productId, productType, variants, surfaces, profiles, primaryMaterial, materialTags, dimensions }: {
+export default function VariantCostingPanel({ productId, productType, variants, surfaces, profiles, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit = "ft" }: {
   productId: string;
   productType: string;
   variants: AdminVariantRowView[];
   surfaces: SurfaceOption[];
   profiles: ProfileOption[];
   primaryMaterial: FrameMaterialCode;
+  availableMaterials: FrameMaterialCode[];
   materialTags: string[];
   dimensions: string;
+  defaultDimensionUnit?: DimensionUnit;
 }) {
   const [bulkState, bulkAction, pending] = useActionState(bulkUpdateVariantsAction, initialState);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -271,7 +294,7 @@ export default function VariantCostingPanel({ productId, productType, variants, 
   return (
     <>
       <EditorSection id="variants" title="Generate variants" description="Choose the materials, build categories and sizes sold under this model number.">
-        <VariantGenerator {...{ productId, productType, primaryMaterial, materialTags, dimensions, variants, surfaces }} />
+        <VariantGenerator {...{ productId, productType, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit, variants, surfaces }} />
       </EditorSection>
       <EditorSection id="costing" title="Manufacturing costs and selling prices" description="Save a cost and pricing profile to calculate the selling price.">
         <div className="@container min-w-0 space-y-3">

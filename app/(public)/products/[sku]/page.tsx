@@ -3,6 +3,7 @@ import "server-only";
 import React from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { normalizeDimensionUnits, type DimensionUnitsMap } from "@/lib/dimensions";
 import { publicImageUrl } from "@/lib/media/paths";
 import Link from "next/link";
 import ProductConfiguratorLoader from "@/components/ProductConfiguratorLoader";
@@ -42,6 +43,7 @@ export const instant = false;
 
 interface SkuPageProps {
   params: Promise<{ sku: string }>;
+  searchParams: Promise<{ material?: string }>;
 }
 
 type PublicProduct = {
@@ -50,18 +52,25 @@ type PublicProduct = {
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number;
-  base_width_ft: number;
-  base_height_ft?: number;
+  base_length_ft: number | null;
+  base_width_ft: number | null;
+  base_height_ft?: number | null;
+  dimension_units?: DimensionUnitsMap;
   allowed_top_categories: string[];
   frame_material?: string | null;
+  available_frame_materials?: Array<"MS" | "SS">;
   short_description?: string | null;
   is_knockdown_available: boolean;
   warranty_text: string;
   main_image_url: string;
+  ms_main_image_url?: string | null;
+  ss_main_image_url?: string | null;
+  image_review_required?: boolean;
   hover_blueprint_img?: string | null;
   top_category_images?: Record<string, string>;
   gallery_images?: string[];
+  ms_gallery_images?: string[];
+  ss_gallery_images?: string[];
   use_cases?: string[];
   material_tags?: string[];
   sort_order?: number;
@@ -346,9 +355,11 @@ function safeOverlayNote(note: string | null | undefined): string | null {
   return note;
 }
 
-export default async function SkuPage({ params }: SkuPageProps) {
-  const { sku } = await params;
+export default async function SkuPage({ params, searchParams }: SkuPageProps) {
+  const [{ sku }, resolvedSearch] = await Promise.all([params, searchParams]);
   const upperSku = sku.toUpperCase();
+  const requestedMat = resolvedSearch?.material?.toUpperCase();
+  const initialMaterial = requestedMat === "SS" || requestedMat === "MS" ? requestedMat : undefined;
 
   let product: PublicProduct | null = null;
   let visualVariants: PublicVariant[] = [];
@@ -359,22 +370,26 @@ export default async function SkuPage({ params }: SkuPageProps) {
     const { data: prodData } = await supabaseServer
       .from("products")
       .select(
-        "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, allowed_top_categories, frame_material, short_description, is_knockdown_available, warranty_text, main_image_url, hover_blueprint_img, is_active, use_cases, material_tags, sort_order, top_overlay_note, top_category_images, gallery_images"
+        "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, allowed_top_categories, frame_material, available_frame_materials, short_description, is_knockdown_available, warranty_text, main_image_url, ms_main_image_url, ss_main_image_url, image_review_required, hover_blueprint_img, is_active, use_cases, material_tags, sort_order, top_overlay_note, top_category_images, gallery_images, ms_gallery_images, ss_gallery_images"
       )
       .eq("sku", upperSku)
       .eq("is_active", true)
       .maybeSingle();
 
     if (prodData) {
+      const availMats = Array.isArray(prodData.available_frame_materials)
+        ? (prodData.available_frame_materials as string[]).filter((m): m is "MS" | "SS" => m === "MS" || m === "SS")
+        : [];
       product = {
         id: prodData.id,
         sku: prodData.sku,
         name: prodData.name,
         category: prodData.category,
         product_type: prodData.product_type,
-        base_length_ft: Number(prodData.base_length_ft),
-        base_width_ft: Number(prodData.base_width_ft),
-        base_height_ft: Number(prodData.base_height_ft ?? 2.5),
+        base_length_ft: prodData.base_length_ft != null ? Number(prodData.base_length_ft) : null,
+        base_width_ft: prodData.base_width_ft != null ? Number(prodData.base_width_ft) : null,
+        base_height_ft: prodData.base_height_ft != null ? Number(prodData.base_height_ft) : null,
+        dimension_units: normalizeDimensionUnits(prodData.dimension_units),
         top_category_images:
           prodData.top_category_images &&
           typeof prodData.top_category_images === "object"
@@ -387,7 +402,16 @@ export default async function SkuPage({ params }: SkuPageProps) {
         gallery_images: Array.isArray(prodData.gallery_images)
           ? (prodData.gallery_images as string[]).flatMap((value) => publicImageUrl(value) ?? [])
           : [],
+        ms_gallery_images: Array.isArray(prodData.ms_gallery_images)
+          ? (prodData.ms_gallery_images as string[]).flatMap((value) => publicImageUrl(value) ?? [])
+          : [],
+        ss_gallery_images: Array.isArray(prodData.ss_gallery_images)
+          ? (prodData.ss_gallery_images as string[]).flatMap((value) => publicImageUrl(value) ?? [])
+          : [],
         main_image_url: publicImageUrl(prodData.main_image_url) ?? "/images/product-placeholder.svg",
+        ms_main_image_url: publicImageUrl(prodData.ms_main_image_url),
+        ss_main_image_url: publicImageUrl(prodData.ss_main_image_url),
+        image_review_required: Boolean(prodData.image_review_required),
         hover_blueprint_img: publicImageUrl(prodData.hover_blueprint_img),
         warranty_text: prodData.warranty_text,
         is_knockdown_available: prodData.is_knockdown_available,
@@ -395,6 +419,7 @@ export default async function SkuPage({ params }: SkuPageProps) {
           ? prodData.allowed_top_categories.filter((c: string) => c !== "FRAME_ONLY")
           : ["WOOD", "STONE"],
         frame_material: prodData.frame_material ?? null,
+        available_frame_materials: availMats.length > 0 ? availMats : undefined,
         short_description: prodData.short_description ?? null,
         top_overlay_note: safeOverlayNote(prodData.top_overlay_note),
       };
@@ -635,6 +660,7 @@ export default async function SkuPage({ params }: SkuPageProps) {
 
         <ProductConfiguratorLoader
           product={product}
+          initialMaterial={initialMaterial}
           typeOptions={sanitizePublicConfigOptions(typeOptions)}
           groups={sanitizePublicOptionGroups(typeGroups)}
           visualVariants={visualVariants}

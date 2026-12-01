@@ -12,6 +12,7 @@ import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
 import { supabaseServer } from "@/lib/supabase/server";
 import { whatsappHref } from "@/lib/company";
 import { PRODUCT_CATEGORIES } from "@/lib/catalogCategories";
+import { normalizeDimensionUnits, type DimensionUnitsMap } from "@/lib/dimensions";
 import { publicImageUrl } from "@/lib/media/paths";
 
 const HAS_SUPABASE = Boolean(
@@ -110,9 +111,18 @@ interface CatalogRow {
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number | string;
-  base_width_ft: number | string;
+  base_length_ft: number | string | null;
+  base_width_ft: number | string | null;
+  base_height_ft?: number | string | null;
+  dimension_units?: Partial<DimensionUnitsMap> | null;
+  frame_material?: string | null;
+  available_frame_materials?: string[] | null;
   main_image_url: string | null;
+  ms_main_image_url?: string | null;
+  ss_main_image_url?: string | null;
+  ms_gallery_images?: string[] | null;
+  ss_gallery_images?: string[] | null;
+  image_review_required?: boolean | null;
   hover_blueprint_img?: string | null;
   from_price?: number | null;
   use_cases?: string[] | null;
@@ -156,7 +166,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
       const { data, error } = await supabaseServer
         .from("products")
         .select(
-          "id, sku, name, category, product_type, base_length_ft, base_width_ft, main_image_url, hover_blueprint_img, use_cases, material_tags, sort_order"
+          "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, frame_material, available_frame_materials, main_image_url, ms_main_image_url, ss_main_image_url, ms_gallery_images, ss_gallery_images, image_review_required, hover_blueprint_img, use_cases, material_tags, sort_order"
         )
         .eq("is_active", true)
         .order("sort_order", { ascending: true });
@@ -240,22 +250,45 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   let catalog: CatalogProduct[] = rawProducts.map((p) => {
     const fallbackPrice = typeof p.from_price === "number" ? p.from_price : null;
     const mats = variantMaterialsMap.get(p.id);
+    const productMats = Array.isArray(p.available_frame_materials)
+      ? p.available_frame_materials.filter((m): m is "SS" | "MS" => m === "SS" || m === "MS")
+      : [];
+    const combinedMats: Array<"SS" | "MS"> = mats && mats.size > 0
+      ? [...mats]
+      : productMats.length > 0
+      ? productMats
+      : p.frame_material === "SS"
+      ? ["SS"]
+      : ["MS"];
     const builds = variantBuildsMap.get(p.id);
     const surfs = variantSurfacesMap.get(p.id);
+    const defaultMat = p.frame_material === "SS" ? "SS" : "MS";
     return {
       id: p.id,
       sku: p.sku,
       name: p.name,
       category: p.category,
       product_type: p.product_type,
-      base_length_ft: Number(p.base_length_ft),
-      base_width_ft: Number(p.base_width_ft),
+      base_length_ft: p.base_length_ft != null ? Number(p.base_length_ft) : null,
+      base_width_ft: p.base_width_ft != null ? Number(p.base_width_ft) : null,
+      base_height_ft: p.base_height_ft != null ? Number(p.base_height_ft) : null,
+      dimension_units: normalizeDimensionUnits(p.dimension_units),
+      default_frame_material: defaultMat,
       main_image_url: publicImageUrl(p.main_image_url),
+      ms_main_image_url: publicImageUrl(p.ms_main_image_url),
+      ss_main_image_url: publicImageUrl(p.ss_main_image_url),
+      ms_gallery_images: Array.isArray(p.ms_gallery_images)
+        ? p.ms_gallery_images.flatMap((u) => publicImageUrl(u) ?? [])
+        : [],
+      ss_gallery_images: Array.isArray(p.ss_gallery_images)
+        ? p.ss_gallery_images.flatMap((u) => publicImageUrl(u) ?? [])
+        : [],
+      image_review_required: Boolean(p.image_review_required),
       hover_blueprint_img: publicImageUrl(p.hover_blueprint_img),
       from_price: HAS_SUPABASE ? priceMap[p.id] ?? null : fallbackPrice,
       use_cases: p.use_cases || [],
       material_tags: p.material_tags || [],
-      available_materials: mats ? [...mats] : [],
+      available_materials: combinedMats,
       available_builds: builds ? [...builds] : [],
       surface_codes: surfs ? [...surfs] : [],
       moq_qty: bulkMoqByType.get(p.product_type) ?? null,

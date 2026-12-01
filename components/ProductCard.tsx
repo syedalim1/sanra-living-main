@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Ruler } from "lucide-react";
 import { productPath } from "@/lib/site";
+import { formatDimensionsSummary, type DimensionUnitsMap } from "@/lib/dimensions";
+import { resolveMaterialMainImage } from "@/lib/media/materialImages";
 import WatermarkedImage from "./WatermarkedImage";
 
 export interface CatalogProduct {
@@ -12,9 +13,17 @@ export interface CatalogProduct {
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number;
-  base_width_ft: number;
+  base_length_ft: number | null;
+  base_width_ft: number | null;
+  base_height_ft?: number | null;
+  dimension_units?: Partial<DimensionUnitsMap> | null;
   main_image_url: string | null;
+  ms_main_image_url?: string | null;
+  ss_main_image_url?: string | null;
+  ms_gallery_images?: string[] | null;
+  ss_gallery_images?: string[] | null;
+  image_review_required?: boolean;
+  default_frame_material?: "MS" | "SS" | null;
   hover_blueprint_img?: string | null;
   from_price: number | null;
   use_cases?: string[];
@@ -26,45 +35,53 @@ export interface CatalogProduct {
 }
 
 export default function ProductCard({ product }: { product: CatalogProduct }) {
-  const [selectedView, setSelectedView] = useState<boolean | null>(null);
-  const [hovered, setHovered] = useState(false);
-  const hasAlternate = Boolean(product.hover_blueprint_img);
-  const alternate = hasAlternate && (selectedView ?? hovered);
-  const image = alternate ? product.hover_blueprint_img : product.main_image_url;
-  const href = productPath(product.sku);
+  const materials: Array<"MS" | "SS"> = product.available_materials?.length
+    ? product.available_materials
+    : product.default_frame_material
+    ? [product.default_frame_material]
+    : ["MS"];
+
+  const initialMaterial: "MS" | "SS" =
+    product.default_frame_material && materials.includes(product.default_frame_material)
+      ? product.default_frame_material
+      : materials[0];
+
+  const [selectedMaterial, setSelectedMaterial] = useState<"MS" | "SS">(initialMaterial);
+
+  const image = resolveMaterialMainImage({
+    material: selectedMaterial,
+    msMainImage: product.ms_main_image_url,
+    ssMainImage: product.ss_main_image_url,
+    msGallery: product.ms_gallery_images,
+    ssGallery: product.ss_gallery_images,
+    legacyMainImage: product.main_image_url,
+    legacyMaterial: product.default_frame_material,
+    imageReviewRequired: product.image_review_required,
+  });
+
+  const baseHref = productPath(product.sku);
+  const href = materials.length > 1 ? `${baseHref}?material=${selectedMaterial}` : baseHref;
+  const dimensionsText = formatDimensionsSummary({
+    length_ft: product.base_length_ft,
+    width_ft: product.base_width_ft,
+    height_ft: product.base_height_ft,
+    units: product.dimension_units,
+    productType: product.product_type,
+  });
 
   return (
     <article className="sanra-product-card">
-      <div
-        className="sanra-product-card-photo"
-        onPointerEnter={(event) => {
-          if (event.pointerType === "mouse") setHovered(true);
-        }}
-        onPointerLeave={() => setHovered(false)}
-      >
+      <div className="sanra-product-card-photo">
         <Link href={href} className="block" aria-label={product.name}>
           <WatermarkedImage
-            key={image ?? "catalog-image"}
+            key={`${product.id}-${selectedMaterial}-${image}`}
             sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 34vw"
             src={image}
-            fallbackSrc={product.main_image_url}
-            alt={alternate ? `${product.name}, alternate view` : product.name}
+            alt={`${product.name} (${selectedMaterial === "SS" ? "Stainless Steel" : "Mild Steel"})`}
             aspectRatio="video"
             className="sanra-product-card-view"
           />
         </Link>
-        {hasAlternate && (
-          <button
-            type="button"
-            className="sanra-product-view-toggle"
-            aria-label="Alternate product view"
-            aria-pressed={alternate}
-            onClick={() => setSelectedView(!alternate)}
-          >
-            <Ruler size={15} aria-hidden="true" />
-            {alternate ? "Main photo" : "Alternate view"}
-          </button>
-        )}
       </div>
       <div className="sanra-product-card-copy">
         <div className="flex items-center justify-between gap-2">
@@ -76,20 +93,41 @@ export default function ProductCard({ product }: { product: CatalogProduct }) {
         <h3>
           <Link href={href}>{product.name}</Link>
         </h3>
-        {product.base_length_ft > 0 && product.base_width_ft > 0 && (
-          <p className="sanra-product-dimensions">
-            {product.base_length_ft} × {product.base_width_ft} ft
-          </p>
+        {dimensionsText && (
+          <p className="sanra-product-dimensions">{dimensionsText}</p>
         )}
-        <div className="flex flex-wrap gap-1.5 mt-2">
-          {(product.available_materials ?? []).map((mat) => (
-            <span
-              key={mat}
-              className="px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200 text-[10px] font-bold text-neutral-700"
-            >
-              {mat === "SS" ? "Stainless Steel" : "Mild Steel"}
-            </span>
-          ))}
+        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+          {materials.length > 1 ? (
+            <div className="inline-flex rounded-md border border-neutral-200 bg-neutral-50 p-0.5" role="group" aria-label="Select frame material">
+              {materials.map((mat) => {
+                const active = selectedMaterial === mat;
+                return (
+                  <button
+                    key={mat}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedMaterial(mat)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                      active
+                        ? "bg-neutral-900 text-white"
+                        : "text-neutral-700 hover:bg-neutral-200/70"
+                    }`}
+                  >
+                    {mat === "SS" ? "SS · Stainless" : "MS · Mild Steel"}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            materials.map((mat) => (
+              <span
+                key={mat}
+                className="px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200 text-[10px] font-bold text-neutral-700"
+              >
+                {mat === "SS" ? "Stainless Steel" : "Mild Steel"}
+              </span>
+            ))
+          )}
           {(product.available_builds ?? []).map((build) => (
             <span
               key={build}

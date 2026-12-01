@@ -28,6 +28,7 @@ import { PRODUCT_PLACEHOLDER } from "@/lib/admin/product-types";
 import { suggestPricingProfile, surfaceAppliesToModel } from "@/lib/admin/variantSetup";
 import { EditorSection } from "./EditorSection";
 import { isProductType } from "@/lib/productTypeConfig";
+import { formatDimensionsSummary, normalizeDimensionUnits } from "@/lib/dimensions";
 import type {
   AdminMaterialOption,
   AdminOption,
@@ -94,30 +95,46 @@ export default async function AdminProductPage({ params, searchParams }: Product
     }
 
     const row = productResult.data;
+    const rawAvailableMaterials = Array.isArray(row.available_frame_materials)
+      ? (row.available_frame_materials as string[]).filter(
+          (m): m is "MS" | "SS" => m === "MS" || m === "SS"
+        )
+      : [];
+    const defaultMaterial = row.frame_material === "SS" ? "SS" : "MS";
+    const availableFrameMaterials: Array<"MS" | "SS"> =
+      rawAvailableMaterials.length > 0 ? rawAvailableMaterials : [defaultMaterial];
+
     product = {
       id: row.id,
       sku: row.sku,
       name: row.name,
       category: row.category,
       product_type: row.product_type,
-      base_length_ft: Number(row.base_length_ft),
-      base_width_ft: Number(row.base_width_ft),
-      base_height_ft: Number(row.base_height_ft ?? 2.5),
+      base_length_ft: row.base_length_ft != null ? Number(row.base_length_ft) : null,
+      base_width_ft: row.base_width_ft != null ? Number(row.base_width_ft) : null,
+      base_height_ft: row.base_height_ft != null ? Number(row.base_height_ft) : null,
+      dimension_units: normalizeDimensionUnits(row.dimension_units),
       top_category_images:
         row.top_category_images && typeof row.top_category_images === "object"
           ? (row.top_category_images as Record<string, string>)
           : {},
       gallery_images: Array.isArray(row.gallery_images) ? row.gallery_images : [],
+      ms_gallery_images: Array.isArray(row.ms_gallery_images) ? row.ms_gallery_images : [],
+      ss_gallery_images: Array.isArray(row.ss_gallery_images) ? row.ss_gallery_images : [],
       allowed_top_categories: Array.isArray(row.allowed_top_categories)
         ? (row.allowed_top_categories as string[])
         : [],
-      frame_material: row.frame_material ?? "MS",
+      frame_material: defaultMaterial,
+      available_frame_materials: availableFrameMaterials,
       short_description: row.short_description ?? null,
       is_knockdown_available: Boolean(row.is_knockdown_available),
       warranty_text: row.warranty_text,
       warranty_years: row.warranty_years == null ? null : Number(row.warranty_years),
       warranty_terms: row.warranty_terms ?? null,
       main_image_url: row.main_image_url,
+      ms_main_image_url: row.ms_main_image_url ?? null,
+      ss_main_image_url: row.ss_main_image_url ?? null,
+      image_review_required: Boolean(row.image_review_required),
       hover_blueprint_img: row.hover_blueprint_img,
       is_active: Boolean(row.is_active),
       use_cases: Array.isArray(row.use_cases) ? (row.use_cases as string[]) : [],
@@ -366,7 +383,10 @@ export default async function AdminProductPage({ params, searchParams }: Product
     const surfaceById = new Map(adminSurfaces.map((surface) => [surface.id, surface]));
     const profileMap = new Map(adminProfiles.map((profile) => [profile.id, profile]));
     const publishedReadiness: boolean[] = [];
-    const hasDimensions = product.base_length_ft > 0 && product.base_width_ft > 0 && Number(product.base_height_ft) > 0;
+    const hasDimensions =
+      (product.base_length_ft == null || product.base_length_ft > 0) &&
+      (product.base_width_ft == null || product.base_width_ft > 0) &&
+      (product.base_height_ft == null || product.base_height_ft > 0);
 
     adminEconomicVariants = econRows.map((variant) => {
       const row = vpMap.get(variant.id);
@@ -402,7 +422,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
       if (variant.status === "PUBLISHED") {
         const variantDimensions = variant.size_code === "CUSTOM"
           || (variant.size_code === "STANDARD" && hasDimensions)
-          || (Number(variant.length_ft) > 0 && Number(variant.width_ft) > 0 && Number(variant.height_ft) > 0);
+          || (Number(variant.length_ft) > 0 && Number(variant.width_ft) > 0 && (variant.height_ft == null || Number(variant.height_ft) > 0));
         publishedReadiness.push(Boolean(build?.is_active && build.frame_material === variant.frame_material
           && variant.size_label.trim() && variantDimensions
           && (!variant.surface_option_id || surfaceById.has(variant.surface_option_id))
@@ -433,8 +453,18 @@ export default async function AdminProductPage({ params, searchParams }: Product
       };
     });
 
+    const enabledMaterials = product.available_frame_materials ?? [product.frame_material === "SS" ? "SS" : "MS"];
+    const missingPhotoMaterials: Array<"MS" | "SS"> = [];
+    if (enabledMaterials.includes("MS") && (!product.ms_main_image_url || product.ms_main_image_url === PRODUCT_PLACEHOLDER)) {
+      missingPhotoMaterials.push("MS");
+    }
+    if (enabledMaterials.includes("SS") && (!product.ss_main_image_url || product.ss_main_image_url === PRODUCT_PLACEHOLDER)) {
+      missingPhotoMaterials.push("SS");
+    }
+
     checklist = {
-      hasPhoto: Boolean(product.main_image_url?.trim() && product.main_image_url !== PRODUCT_PLACEHOLDER),
+      hasPhoto: missingPhotoMaterials.length === 0,
+      missingPhotoMaterials,
       hasDescription: Boolean(product.short_description?.trim()),
       hasDimensions,
       hasPublishedVariants: publishedReadiness.length > 0 && publishedReadiness.every(Boolean),
@@ -447,7 +477,15 @@ export default async function AdminProductPage({ params, searchParams }: Product
     ["dimensions", "Dimensions and materials"],
     ...(product ? [["variants", "Variants"], ["costing", "Costing"], ["publication", "SEO and publication"]] : []),
   ];
-  const dimensions = product ? `${product.base_length_ft} × ${product.base_width_ft} ft` : "";
+  const dimensions = product
+    ? formatDimensionsSummary({
+        length_ft: product.base_length_ft,
+        width_ft: product.base_width_ft,
+        height_ft: product.base_height_ft,
+        units: product.dimension_units,
+        productType: product.product_type,
+      }) ?? "Dimensions optional / not set"
+    : "";
 
   return (
     <div className="min-w-0 space-y-4 pb-12 text-neutral-900">
@@ -479,8 +517,10 @@ export default async function AdminProductPage({ params, searchParams }: Product
             productId={product.id}
             productType={product.product_type}
             primaryMaterial={product.frame_material === "SS" ? "SS" : "MS"}
+            availableMaterials={product.available_frame_materials ?? [product.frame_material === "SS" ? "SS" : "MS"]}
             materialTags={product.material_tags}
             dimensions={dimensions}
+            defaultDimensionUnit={product.dimension_units?.length ?? "ft"}
             variants={adminEconomicVariants}
             surfaces={adminSurfaces
               .filter((surface) => surfaceAppliesToModel(surface, product.product_type, product.allowed_top_categories))

@@ -11,6 +11,7 @@ export interface EnquiryBasketItem {
   surface: string | null;
   size: string;
   quantity: number;
+  image_url?: string | null;
   product_url: string;
   added_at: string;
 }
@@ -44,6 +45,7 @@ export function addEnquiryItem(item: EnquiryBasketItem): void {
     current[idx] = {
       ...current[idx],
       quantity: Math.min(10_000, current[idx].quantity + item.quantity),
+      image_url: item.image_url ?? current[idx].image_url,
       added_at: item.added_at,
     };
   } else {

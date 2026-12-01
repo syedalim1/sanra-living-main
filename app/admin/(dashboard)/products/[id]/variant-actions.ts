@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { catalogWriteError, refreshCatalogProduct, setCatalogPublication } from "@/lib/admin/productWorkflow";
 import { NonNegativeMoney, parseBoolean } from "@/lib/admin/validation";
 import { suggestPricingProfile, surfaceAppliesToModel } from "@/lib/admin/variantSetup";
+import { fromFeet, isDimensionUnit, toFeet, type DimensionUnit } from "@/lib/dimensions";
 import { createServerClient } from "@/lib/supabase/server";
 
 export interface VariantAdminActionState {
@@ -31,16 +32,35 @@ function textOrNull(value: FormDataEntryValue | null) {
   return typeof value === "string" ? value.trim() || null : null;
 }
 
-function variantSize(code: string, product: { base_length_ft: number; base_width_ft: number }) {
+function variantSize(
+  code: string,
+  product: { base_length_ft: number | null; base_width_ft: number | null },
+  unit: DimensionUnit = "ft"
+) {
   if (code === "CUSTOM") return { size_code: code, size_label: "Custom", length_ft: null, width_ft: null };
-  const [length, width] = code === "STANDARD"
-    ? [Number(product.base_length_ft), Number(product.base_width_ft)]
-    : code.split("X").map(Number);
+  if (code === "STANDARD") {
+    const lengthFt = product.base_length_ft != null ? Number(product.base_length_ft) : null;
+    const widthFt = product.base_width_ft != null ? Number(product.base_width_ft) : null;
+    if (lengthFt == null || widthFt == null || lengthFt <= 0 || widthFt <= 0) {
+      return { size_code: "STANDARD", size_label: "Standard", length_ft: lengthFt, width_ft: widthFt };
+    }
+    const lDisplay = fromFeet(lengthFt, unit);
+    const wDisplay = fromFeet(widthFt, unit);
+    return {
+      size_code: "STANDARD",
+      size_label: `${lDisplay} × ${wDisplay} ${unit}`,
+      length_ft: lengthFt,
+      width_ft: widthFt,
+    };
+  }
+  const [rawLength, rawWidth] = code.split("X").map(Number);
+  const lengthFt = toFeet(rawLength, unit);
+  const widthFt = toFeet(rawWidth, unit);
   return {
-    size_code: code === "STANDARD" ? code : `${length}x${width}`,
-    size_label: `${length} × ${width} ft`,
-    length_ft: length,
-    width_ft: width,
+    size_code: unit === "ft" ? `${rawLength}x${rawWidth}` : `${rawLength}x${rawWidth}${unit}`,
+    size_label: `${rawLength} × ${rawWidth} ${unit}`,
+    length_ft: lengthFt,
+    width_ft: widthFt,
   };
 }
 
@@ -62,7 +82,7 @@ export async function generateProductVariantsAction(
   try {
     const db = createServerClient();
     const [product, cats, surfaces, profiles] = await Promise.all([
-      db.from("products").select("sku, product_type, base_length_ft, base_width_ft, allowed_top_categories")
+      db.from("products").select("sku, product_type, base_length_ft, base_width_ft, allowed_top_categories, available_frame_materials")
         .eq("id", d.product_id).maybeSingle(),
       db.from("build_categories").select("id, frame_material, level").eq("is_active", true).order("sort_order"),
       db.from("surface_options").select("id, code, kind, material_family, applicable_product_types").eq("is_active", true),
@@ -74,6 +94,16 @@ export async function generateProductVariantsAction(
     const model = product.data;
     if (!model) return { ok: false, error: "Product not found." };
 
+    const allowedMaterials = Array.isArray(model.available_frame_materials) && model.available_frame_materials.length > 0
+      ? model.available_frame_materials
+      : null;
+    if (allowedMaterials && d.materials.some((m) => !allowedMaterials.includes(m))) {
+      return { ok: false, error: "Selected frame materials must match the product's enabled frame materials." };
+    }
+
+    const rawSizeUnit = String(formData.get("size_unit") ?? "ft").trim().toLowerCase();
+    const sizeUnit: DimensionUnit = isDimensionUnit(rawSizeUnit) ? rawSizeUnit : "ft";
+
     const surfaceById = new Map(surfaces.data.map((surface) => [surface.id, surface]));
     const selectedSurfaces = d.surface_ids.map((id) => surfaceById.get(id));
     if (selectedSurfaces.some((surface) => !surface ||
@@ -82,7 +112,7 @@ export async function generateProductVariantsAction(
     }
 
     const sizes = [...new Map(d.sizes.map((code) => {
-      const dims = variantSize(code, model);
+      const dims = variantSize(code, model, sizeUnit);
       return [dims.size_code, dims];
     })).values()];
     if (sizes.some(({ length_ft, width_ft }) => length_ft != null && width_ft != null &&

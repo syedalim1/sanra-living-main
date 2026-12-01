@@ -43,8 +43,12 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
       name: row.name,
       category: row.category,
       product_type: row.product_type,
-      base_length_ft: Number(row.base_length_ft),
-      base_width_ft: Number(row.base_width_ft),
+      base_length_ft: row.base_length_ft != null ? Number(row.base_length_ft) : null,
+      base_width_ft: row.base_width_ft != null ? Number(row.base_width_ft) : null,
+      base_height_ft: row.base_height_ft != null ? Number(row.base_height_ft) : null,
+      ms_main_image_url: row.ms_main_image_url ?? null,
+      ss_main_image_url: row.ss_main_image_url ?? null,
+      image_review_required: Boolean(row.image_review_required),
       allowed_top_categories: Array.isArray(row.allowed_top_categories)
         ? (row.allowed_top_categories as string[])
         : [],

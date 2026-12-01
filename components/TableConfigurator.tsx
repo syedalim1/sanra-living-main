@@ -3,6 +3,10 @@
 import React, { useState, useEffect, useTransition, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import {
+  type DimensionUnitsMap,
+} from "@/lib/dimensions";
+import { resolveMaterialMainImage } from "@/lib/media/materialImages";
 import WatermarkedImage from "@/components/WatermarkedImage";
 import {
   FRAME_MATERIAL_OPTIONS,
@@ -61,9 +65,15 @@ interface TableConfiguratorProps {
     sku: string;
     name: string;
     category: string;
-    base_length_ft: number;
-    base_width_ft: number;
+    base_length_ft: number | null;
+    base_width_ft: number | null;
     main_image_url: string;
+    ms_main_image_url?: string | null;
+    ss_main_image_url?: string | null;
+    ms_gallery_images?: string[] | null;
+    ss_gallery_images?: string[] | null;
+    image_review_required?: boolean;
+    dimension_units?: Partial<DimensionUnitsMap> | null;
     hover_blueprint_img?: string | null;
     warranty_text: string;
     allowed_top_categories: string[];
@@ -589,11 +599,21 @@ export default function TableConfigurator({
       ? readTopCategoryImage(product.top_category_images ?? null, legacyTopCategoryKey)
       : null);
 
+  const materialMainImage = resolveMaterialMainImage({
+    material: selectedFrameMaterial,
+    msMainImage: product.ms_main_image_url,
+    ssMainImage: product.ss_main_image_url,
+    msGallery: product.ms_gallery_images,
+    ssGallery: product.ss_gallery_images,
+    legacyMainImage: product.main_image_url,
+    legacyMaterial: product.frame_material,
+    imageReviewRequired: product.image_review_required,
+  });
+
   const mainImageUrl =
     (activeThumbnailIndex === 0 ? topVariantImage : null) ||
     matchedVariant?.preview_image_url ||
-    product.main_image_url ||
-    product.hover_blueprint_img ||
+    materialMainImage ||
     null;
 
   const blueprintImage = product.hover_blueprint_img ?? null;

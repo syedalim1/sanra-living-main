@@ -1,3 +1,5 @@
+import type { DimensionUnitsMap } from "@/lib/dimensions";
+
 export const PRODUCT_PLACEHOLDER = "/images/product-placeholder.svg";
 
 export interface AdminProduct {
@@ -6,21 +8,28 @@ export interface AdminProduct {
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number;
-  base_width_ft: number;
+  base_length_ft: number | null;
+  base_width_ft: number | null;
   base_height_ft?: number | null;
+  dimension_units?: DimensionUnitsMap;
   pipe_spec?: string | null;
   combo_config?: Record<string, unknown> | null;
   top_category_images?: Record<string, string> | null;
   gallery_images?: string[] | null;
+  ms_gallery_images?: string[] | null;
+  ss_gallery_images?: string[] | null;
   allowed_top_categories: string[];
   frame_material?: string | null;
+  available_frame_materials?: Array<"MS" | "SS">;
   short_description?: string | null;
   is_knockdown_available: boolean;
   warranty_text: string;
   warranty_years?: number | null;
   warranty_terms?: string | null;
   main_image_url: string;
+  ms_main_image_url?: string | null;
+  ss_main_image_url?: string | null;
+  image_review_required?: boolean;
   hover_blueprint_img: string | null;
   is_active: boolean;
   use_cases: string[];

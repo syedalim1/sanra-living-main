@@ -51,6 +51,7 @@ interface ProductConfiguratorLoaderProps {
   relatedProducts?: RelatedCatalogProduct[];
   seoH1?: string | null;
   imageAltText?: string | null;
+  initialMaterial?: "MS" | "SS";
 }
 
 export default function ProductConfiguratorLoader({
@@ -69,6 +70,7 @@ export default function ProductConfiguratorLoader({
   relatedProducts,
   seoH1,
   imageAltText,
+  initialMaterial,
 }: ProductConfiguratorLoaderProps) {
   if (publishedVariants && publishedVariants.length > 0) {
     return (
@@ -78,6 +80,7 @@ export default function ProductConfiguratorLoader({
           seo_h1: seoH1 ?? null,
           image_alt_text: imageAltText ?? null,
         }}
+        initialMaterial={initialMaterial}
         variants={publishedVariants}
         moqQty={moqQty ?? null}
         specialQuoteQty={specialQuoteQty ?? null}

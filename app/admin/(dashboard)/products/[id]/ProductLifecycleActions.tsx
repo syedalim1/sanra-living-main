@@ -13,6 +13,7 @@ const initialVarState: VariantAdminActionState = {};
 
 export interface PublicationChecklist {
   hasPhoto: boolean;
+  missingPhotoMaterials?: Array<"MS" | "SS">;
   hasDescription: boolean;
   hasDimensions: boolean;
   hasPublishedVariants: boolean;
@@ -25,10 +26,14 @@ export default function ProductLifecycleActions({ product, checklist }: {
   const [archive, archiveAction, archiving] = useActionState(archiveProductAction, initialState);
   const [publication, publishAction, publishing] = useActionState(toggleProductPublishAction, initialVarState);
   const [duplicate, duplicateAction, duplicating] = useActionState(duplicateProductAction, initialState);
+  const missingPhotos = checklist.missingPhotoMaterials ?? [];
+  const photoLabel = missingPhotos.length > 0
+    ? `Main photo (${missingPhotos.join(" & ")} missing)`
+    : "Material main photos";
   const requirements = [
-    [checklist.hasPhoto, "Main photo"],
+    [checklist.hasPhoto, photoLabel],
     [checklist.hasDescription, "Catalog description"],
-    [checklist.hasDimensions, "Product dimensions"],
+    [checklist.hasDimensions, "Product dimensions (optional)"],
     [checklist.hasPublishedVariants, "Ready published variants"],
   ] as const;
   const ready = requirements.every(([complete]) => complete);

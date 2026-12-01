@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import WatermarkedImage from "@/components/WatermarkedImage";
 import { addEnquiryItem } from "@/lib/enquiryBasket";
+import { formatDimensionsSummary, type DimensionUnitsMap } from "@/lib/dimensions";
+import { resolveMaterialGallery, resolveVariantImage } from "@/lib/media/materialImages";
 import type { PublicProductVariant } from "@/lib/variants/types";
 import type { PublicBuildCategory } from "@/lib/buildCategory";
 
@@ -23,11 +25,18 @@ export interface VariantConfiguratorProduct {
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number;
-  base_width_ft: number;
-  base_height_ft: number;
+  base_length_ft: number | null;
+  base_width_ft: number | null;
+  base_height_ft: number | null;
+  dimension_units?: Partial<DimensionUnitsMap> | null;
+  frame_material?: string | null;
   main_image_url: string;
+  ms_main_image_url?: string | null;
+  ss_main_image_url?: string | null;
+  image_review_required?: boolean;
   gallery_images: string[];
+  ms_gallery_images?: string[];
+  ss_gallery_images?: string[];
   short_description: string | null;
   warranty_text: string;
   use_cases?: string[];
@@ -82,6 +91,7 @@ export default function VariantConfigurator({
   specialQuoteQty,
   whatsappNumber,
   relatedProducts,
+  initialMaterial,
 }: {
   product: VariantConfiguratorProduct;
   variants: PublicProductVariant[];
@@ -89,6 +99,7 @@ export default function VariantConfigurator({
   specialQuoteQty: number | null;
   whatsappNumber: string;
   relatedProducts: RelatedCatalogProduct[];
+  initialMaterial?: "MS" | "SS";
 }) {
   const materials = useMemo(
     () =>
@@ -98,9 +109,14 @@ export default function VariantConfigurator({
     [variants]
   );
 
-  const [selectedMaterial, setSelectedMaterial] = useState<"SS" | "MS">(
-    materials[0] ?? "MS"
-  );
+  const defaultMaterial = useMemo<"SS" | "MS">(() => {
+    if (initialMaterial && materials.includes(initialMaterial)) return initialMaterial;
+    const prodDefault = product.frame_material === "SS" ? "SS" : "MS";
+    if (materials.includes(prodDefault)) return prodDefault;
+    return materials[0] ?? "MS";
+  }, [initialMaterial, materials, product.frame_material]);
+
+  const [selectedMaterial, setSelectedMaterial] = useState<"SS" | "MS">(defaultMaterial);
 
   const materialVariants = useMemo(
     () => variants.filter((v) => v.frame_material === selectedMaterial),
@@ -177,20 +193,49 @@ export default function VariantConfigurator({
   const [loadingPrices, setLoadingPrices] = useState(false);
   const [addedToList, setAddedToList] = useState(false);
 
-  const gallery = useMemo(() => {
-    const imgs = [
-      activeVariant?.variant_image_url,
-      product.main_image_url,
-      ...product.gallery_images,
-    ].filter((u): u is string => Boolean(u));
-    return [...new Set(imgs)];
-  }, [activeVariant, product.main_image_url, product.gallery_images]);
+  const imageSources = useMemo(
+    () => ({
+      material: selectedMaterial,
+      variantImageUrl: activeVariant?.variant_image_url,
+      msMainImage: product.ms_main_image_url,
+      ssMainImage: product.ss_main_image_url,
+      msGallery: product.ms_gallery_images,
+      ssGallery: product.ss_gallery_images,
+      commonGallery: product.gallery_images,
+      legacyMainImage: product.main_image_url,
+      legacyMaterial: product.frame_material,
+      imageReviewRequired: product.image_review_required,
+    }),
+    [selectedMaterial, activeVariant?.variant_image_url, product]
+  );
+
+  const primaryMaterialImage = useMemo(
+    () => resolveVariantImage(imageSources),
+    [imageSources]
+  );
+
+  const gallery = useMemo(
+    () => resolveMaterialGallery(imageSources),
+    [imageSources]
+  );
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const activeImage =
     selectedImage && gallery.includes(selectedImage)
       ? selectedImage
-      : (gallery[0] ?? product.main_image_url);
+      : primaryMaterialImage;
+
+  const dimensionsSummary = useMemo(
+    () =>
+      formatDimensionsSummary({
+        length_ft: product.base_length_ft,
+        width_ft: product.base_width_ft,
+        height_ft: product.base_height_ft,
+        units: product.dimension_units,
+        productType: product.product_type,
+      }),
+    [product]
+  );
 
   // Fetch authoritative server-side prices for Economy, Standard, Heavy Duty simultaneously
   useEffect(() => {
@@ -247,7 +292,8 @@ export default function VariantConfigurator({
       surface: activeVariant.surface_label,
       size: activeVariant.size_label,
       quantity,
-      product_url: `${window.location.origin}/products/${encodeURIComponent(product.sku.toLowerCase())}`,
+      image_url: activeImage,
+      product_url: `${window.location.origin}/products/${encodeURIComponent(product.sku.toLowerCase())}?material=${selectedMaterial}`,
       added_at: new Date().toISOString(),
     });
     setAddedToList(true);
@@ -284,10 +330,9 @@ export default function VariantConfigurator({
         <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
           <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-[#F5F5F7] aspect-square">
             <WatermarkedImage
-              key={activeImage}
+              key={`${selectedMaterial}-${activeImage}`}
               src={activeImage}
-              fallbackSrc={product.main_image_url}
-              alt={product.image_alt_text || product.name}
+              alt={`${product.image_alt_text || product.name} (${selectedMaterial === "SS" ? "Stainless Steel" : "Mild Steel"})`}
               aspectRatio="square"
               sizes="(max-width: 1024px) 100vw, 50vw"
               priority
@@ -329,6 +374,11 @@ export default function VariantConfigurator({
             <h1 className="text-2xl sm:text-3xl font-black text-[#111111] tracking-tight mt-1">
               {product.seo_h1 || product.name}
             </h1>
+            {dimensionsSummary && (
+              <p className="mt-1.5 text-xs font-semibold text-neutral-600">
+                Dimensions: <span className="text-neutral-900">{dimensionsSummary}</span>
+              </p>
+            )}
             {product.short_description && (
               <p className="mt-2 text-sm text-neutral-600 leading-relaxed">
                 {product.short_description}
@@ -404,7 +454,10 @@ export default function VariantConfigurator({
                 <button
                   key={mat}
                   type="button"
-                  onClick={() => setSelectedMaterial(mat)}
+                  onClick={() => {
+                    setSelectedMaterial(mat);
+                    setSelectedImage(null);
+                  }}
                   className={`p-3 rounded-lg border text-left transition-colors ${
                     selectedMaterial === mat
                       ? "border-[#111111] bg-neutral-900 text-white"

@@ -18,9 +18,11 @@ import {
   formString,
   formStringArray,
   parseBoolean,
+  parseNullableNumber,
   parseNumber,
   validateImageSize,
 } from "@/lib/admin/validation";
+import { isDimensionUnit, toFeet, type DimensionUnit } from "@/lib/dimensions";
 
 import {
   buildStoragePath,
@@ -114,19 +116,76 @@ export async function saveProductAction(
     const rawWarrantyYears = formString(formData.get("warranty_years")).trim();
     const parsedWarrantyYears = rawWarrantyYears ? Math.trunc(Number(rawWarrantyYears)) : null;
 
+    const parseDimensionField = (
+      valueKey: string,
+      legacyFeetKey: string,
+      unitKey: string
+    ): { feet: number | null; unit: DimensionUnit; error?: string } => {
+      const rawUnit = formString(formData.get(unitKey)).trim().toLowerCase();
+      const unit: DimensionUnit = isDimensionUnit(rawUnit) ? rawUnit : "ft";
+      const hasValueField = formData.has(valueKey);
+      const rawStr = formString(formData.get(hasValueField ? valueKey : legacyFeetKey)).trim();
+      if (!rawStr) {
+        return { feet: null, unit };
+      }
+      const num = parseNullableNumber(rawStr);
+      if (num == null || num <= 0) {
+        return { feet: null, unit, error: "Dimensions must be positive numbers or left empty." };
+      }
+      const feet = hasValueField ? toFeet(num, unit) : num;
+      return { feet, unit };
+    };
+
+    const lengthDim = parseDimensionField("base_length_value", "base_length_ft", "length_unit");
+    const widthDim = parseDimensionField("base_width_value", "base_width_ft", "width_unit");
+    const heightDim = parseDimensionField("base_height_value", "base_height_ft", "height_unit");
+
+    const dimError = lengthDim.error ?? widthDim.error ?? heightDim.error;
+    if (dimError) {
+      return { ok: false, error: dimError };
+    }
+
+    const rawDefaultMaterial = (formString(formData.get("frame_material")) || "MS").toUpperCase();
+    const defaultMaterial = rawDefaultMaterial === "SS" ? "SS" : "MS";
+    const rawAvailableMaterials = formStringArray(formData, "available_frame_materials")
+      .map((m) => m.toUpperCase())
+      .filter((m): m is "MS" | "SS" => m === "MS" || m === "SS");
+    const availableMaterials: Array<"MS" | "SS"> =
+      rawAvailableMaterials.length > 0
+        ? [...new Set(rawAvailableMaterials)]
+        : [defaultMaterial];
+    const effectiveDefaultMaterial = availableMaterials.includes(defaultMaterial)
+      ? defaultMaterial
+      : availableMaterials[0];
+
+    // Sync MS/SS in material_tags with available_frame_materials while preserving non-frame tags
+    const rawMaterialTags = formStringArray(formData, "material_tags");
+    const syncedMaterialTags = [
+      ...new Set([
+        ...availableMaterials,
+        ...rawMaterialTags.filter((tag) => tag !== "MS" && tag !== "SS"),
+      ]),
+    ];
+
     const parsed = ProductFormSchema.safeParse({
       sku: formString(formData.get("sku")),
       name: formString(formData.get("name")),
       category: formString(formData.get("category")),
       product_type: productType,
-      base_length_ft: parseNumber(formData.get("base_length_ft")),
-      base_width_ft: parseNumber(formData.get("base_width_ft")),
-      base_height_ft: parseNumber(formData.get("base_height_ft"), 2.5),
+      base_length_ft: lengthDim.feet,
+      base_width_ft: widthDim.feet,
+      base_height_ft: heightDim.feet,
+      dimension_units: {
+        length: lengthDim.unit,
+        width: widthDim.unit,
+        height: heightDim.unit,
+      },
       short_description: formString(formData.get("short_description")),
       pipe_spec: formString(formData.get("pipe_spec")),
-      frame_material: (formString(formData.get("frame_material")) || "MS").toUpperCase(),
+      available_frame_materials: availableMaterials,
+      frame_material: effectiveDefaultMaterial,
       use_cases: formStringArray(formData, "use_cases"),
-      material_tags: formStringArray(formData, "material_tags"),
+      material_tags: syncedMaterialTags,
       sort_order: Math.trunc(parseNumber(formData.get("sort_order"), 100)),
       warranty_text: formString(formData.get("warranty_text")),
       warranty_years: parsedWarrantyYears,
@@ -163,7 +222,7 @@ export async function saveProductAction(
 
     const existing = productId
       ? await db.from("products")
-          .select("id, sku, main_image_url, hover_blueprint_img, top_category_images")
+          .select("id, sku, main_image_url, ms_main_image_url, ss_main_image_url, hover_blueprint_img, top_category_images")
           .eq("id", productId)
           .maybeSingle()
       : null;
@@ -173,27 +232,45 @@ export async function saveProductAction(
       return { ok: false, error: "The model number is locked after creation." };
     }
 
+    const msMainFile = getFormFile(formData, "ms_main_image");
+    const ssMainFile = getFormFile(formData, "ss_main_image");
     const mainFile = getFormFile(formData, "main_image");
-    const hoverFile = getFormFile(formData, "hover_image");
+    const removeMsMain = parseBoolean(formData.get("remove_ms_main_image"));
+    const removeSsMain = parseBoolean(formData.get("remove_ss_main_image"));
     const removeMainImage = parseBoolean(formData.get("remove_main_image"));
-    const removeHoverImage = parseBoolean(formData.get("remove_hover_image"));
 
+    let uploadedMsMainUrl: string | null = null;
+    let uploadedSsMainUrl: string | null = null;
     let uploadedMainUrl: string | null = null;
-    let uploadedHoverUrl: string | null = null;
     const uploadedTopImages: Record<string, string> = {};
     const uploadedGallery: string[] = [];
+    const uploadedMsGallery: string[] = [];
+    const uploadedSsGallery: string[] = [];
 
     const topImageFields = [
       { field: "top_wood_image", key: "WOOD", prefix: "top-wood" },
       { field: "top_stone_image", key: "STONE", prefix: "top-stone" },
     ];
 
+    const uploadMultiGallery = async (fieldName: string, prefix: string, target: string[]) => {
+      const files = formData
+        .getAll(fieldName)
+        .filter((entry): entry is File => entry instanceof File && entry.size > 0)
+        .slice(0, 8);
+      for (let i = 0; i < files.length; i += 1) {
+        target.push(await storeProductImage(db, values.sku, `${prefix}-${i + 1}`, files[i]));
+      }
+    };
+
     try {
+      if (msMainFile) {
+        uploadedMsMainUrl = await storeProductImage(db, values.sku, "ms-main", msMainFile);
+      }
+      if (ssMainFile) {
+        uploadedSsMainUrl = await storeProductImage(db, values.sku, "ss-main", ssMainFile);
+      }
       if (mainFile) {
         uploadedMainUrl = await storeProductImage(db, values.sku, "main", mainFile);
-      }
-      if (hoverFile) {
-        uploadedHoverUrl = await storeProductImage(db, values.sku, "hover", hoverFile);
       }
 
       for (const entry of topImageFields) {
@@ -208,29 +285,18 @@ export async function saveProductAction(
         }
       }
 
-      for (let index = 1; index <= 4; index += 1) {
-        const file = getFormFile(formData, `gallery_image_${index}`);
-        if (file) {
-          uploadedGallery.push(
-            await storeProductImage(db, values.sku, `gallery-${index}`, file)
-          );
-        }
-      }
-      const multiGalleryFiles = formData
-        .getAll("gallery_images_multi")
-        .filter((entry): entry is File => entry instanceof File && entry.size > 0)
-        .slice(0, 8);
-      for (let i = 0; i < multiGalleryFiles.length; i += 1) {
-        uploadedGallery.push(
-          await storeProductImage(db, values.sku, `gallery-m${i + 1}`, multiGalleryFiles[i])
-        );
-      }
+      await uploadMultiGallery("gallery_images_multi", "gallery-m", uploadedGallery);
+      await uploadMultiGallery("ms_gallery_images_multi", "ms-gallery-m", uploadedMsGallery);
+      await uploadMultiGallery("ss_gallery_images_multi", "ss-gallery-m", uploadedSsGallery);
     } catch (error) {
       await discardUploads(db, [
+        uploadedMsMainUrl,
+        uploadedSsMainUrl,
         uploadedMainUrl,
-        uploadedHoverUrl,
         ...Object.values(uploadedTopImages),
         ...uploadedGallery,
+        ...uploadedMsGallery,
+        ...uploadedSsGallery,
       ]);
       return {
         ok: false,
@@ -260,31 +326,42 @@ export async function saveProductAction(
       }
     }
 
-    const hasGalleryEditor = parseBoolean(formData.get("has_gallery_editor"));
-    const keptGallery = hasGalleryEditor
-      ? formStringArray(formData, "kept_gallery_images").slice(0, 8)
-      : [];
-    const removedGallery = hasGalleryEditor
-      ? formStringArray(formData, "removed_gallery_images")
-      : [];
+    const readGalleryState = (
+      editorFlag: string,
+      keptField: string,
+      removedField: string,
+      uploaded: string[]
+    ) => {
+      const hasEditor = parseBoolean(formData.get(editorFlag));
+      const kept = hasEditor ? formStringArray(formData, keptField).slice(0, 8) : [];
+      const removed = hasEditor ? formStringArray(formData, removedField) : [];
+      const next = hasEditor
+        ? [...kept, ...uploaded].slice(-8)
+        : !productId || uploaded.length > 0
+        ? uploaded
+        : undefined;
+      return { hasEditor, kept, removed, next };
+    };
 
+    const commonGalleryState = readGalleryState("has_gallery_editor", "kept_gallery_images", "removed_gallery_images", uploadedGallery);
+    const msGalleryState = readGalleryState("has_ms_gallery_editor", "kept_ms_gallery_images", "removed_ms_gallery_images", uploadedMsGallery);
+    const ssGalleryState = readGalleryState("has_ss_gallery_editor", "kept_ss_gallery_images", "removed_ss_gallery_images", uploadedSsGallery);
+
+    const nextMsMain = uploadedMsMainUrl ?? (removeMsMain ? null : undefined);
+    const nextSsMain = uploadedSsMainUrl ?? (removeSsMain ? null : undefined);
     const nextMain = uploadedMainUrl ?? (!productId || removeMainImage ? PRODUCT_PLACEHOLDER : undefined);
-    const nextHover = uploadedHoverUrl ?? (!productId || removeHoverImage ? null : undefined);
-    const nextGallery = hasGalleryEditor
-      ? [...keptGallery, ...uploadedGallery].slice(-8)
-      : !productId || uploadedGallery.length > 0
-      ? uploadedGallery
-      : undefined;
 
     const productPatch = {
       sku: values.sku,
       name: values.name,
       category: values.category,
       product_type: values.product_type,
-      base_length_ft: values.base_length_ft,
-      base_width_ft: values.base_width_ft,
-      base_height_ft: values.base_height_ft,
+      base_length_ft: values.base_length_ft ?? null,
+      base_width_ft: values.base_width_ft ?? null,
+      base_height_ft: values.base_height_ft ?? null,
+      dimension_units: values.dimension_units,
       allowed_top_categories: values.allowed_top_categories,
+      available_frame_materials: values.available_frame_materials,
       frame_material: values.frame_material,
       short_description: values.short_description || null,
       is_knockdown_available: values.is_knockdown_available,
@@ -294,11 +371,16 @@ export async function saveProductAction(
       use_cases: values.use_cases,
       material_tags: values.material_tags,
       sort_order: values.sort_order,
-      main_image_url: nextMain,
-      hover_blueprint_img: nextHover,
+      ...(nextMsMain !== undefined ? { ms_main_image_url: nextMsMain } : {}),
+      ...(nextSsMain !== undefined ? { ss_main_image_url: nextSsMain } : {}),
+      ...(nextMain !== undefined ? { main_image_url: nextMain } : {}),
       top_category_images: !productId || Object.keys(topPatch).length > 0 ? topPatch : undefined,
-      gallery_images: nextGallery,
-      ...(hasGalleryEditor ? { _replace_gallery: true } : {}),
+      gallery_images: commonGalleryState.next,
+      ...(commonGalleryState.hasEditor ? { _replace_gallery: true } : {}),
+      ms_gallery_images: msGalleryState.next,
+      ...(msGalleryState.hasEditor ? { _replace_ms_gallery: true } : {}),
+      ss_gallery_images: ssGalleryState.next,
+      ...(ssGalleryState.hasEditor ? { _replace_ss_gallery: true } : {}),
     };
 
     const { data: savedProductId, error } = await db.rpc("admin_save_catalog_product", {
@@ -310,7 +392,15 @@ export async function saveProductAction(
 
     if (error || typeof savedProductId !== "string") {
       if (error?.code) {
-        await discardUploads(db, [uploadedMainUrl, uploadedHoverUrl, ...Object.values(uploadedTopImages), ...uploadedGallery]);
+        await discardUploads(db, [
+          uploadedMsMainUrl,
+          uploadedSsMainUrl,
+          uploadedMainUrl,
+          ...Object.values(uploadedTopImages),
+          ...uploadedGallery,
+          ...uploadedMsGallery,
+          ...uploadedSsGallery,
+        ]);
       }
       return {
         ok: false,
@@ -323,14 +413,26 @@ export async function saveProductAction(
     const previous = existing?.data;
     if (previous && productId) {
       const oldPhotos = [
+        nextMsMain !== undefined ? previous.ms_main_image_url : null,
+        nextSsMain !== undefined ? previous.ss_main_image_url : null,
         nextMain !== undefined ? previous.main_image_url : null,
-        nextHover !== undefined ? previous.hover_blueprint_img : null,
         ...Object.keys(topPatch).map((key) => previous.top_category_images?.[key] as string | undefined),
-        ...removedGallery,
+        ...commonGalleryState.removed,
+        ...msGalleryState.removed,
+        ...ssGalleryState.removed,
       ];
+      const stillKept = new Set([
+        nextMsMain,
+        nextSsMain,
+        nextMain,
+        ...Object.values(topPatch),
+        ...commonGalleryState.kept,
+        ...msGalleryState.kept,
+        ...ssGalleryState.kept,
+      ].filter(Boolean));
+
       for (const url of new Set(oldPhotos)) {
-        if (url && !Object.values(topPatch).includes(url) && url !== nextMain && url !== nextHover && !keptGallery.includes(url) &&
-          !(await isImageReferencedByVariant(db, productId, url))) {
+        if (url && !stillKept.has(url) && !(await isImageReferencedByVariant(db, productId, url))) {
           await discardUploads(db, [url]);
         }
       }

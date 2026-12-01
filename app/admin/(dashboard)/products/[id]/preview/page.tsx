@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { publicImageUrl } from "@/lib/media/paths";
+import { normalizeDimensionUnits } from "@/lib/dimensions";
 import ProductConfiguratorLoader from "@/components/ProductConfiguratorLoader";
 import {
   FALLBACK_OPTIONS,
@@ -45,7 +46,7 @@ export default async function AdminProductDraftPreviewPage({
   const { data: prodData, error } = await db
     .from("products")
     .select(
-      "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, allowed_top_categories, frame_material, short_description, is_knockdown_available, warranty_text, main_image_url, hover_blueprint_img, is_active, top_overlay_note, top_category_images, gallery_images"
+      "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, allowed_top_categories, frame_material, available_frame_materials, short_description, is_knockdown_available, warranty_text, main_image_url, ms_main_image_url, ss_main_image_url, image_review_required, hover_blueprint_img, is_active, top_overlay_note, top_category_images, gallery_images, ms_gallery_images, ss_gallery_images"
     )
     .eq("id", id)
     .maybeSingle();
@@ -60,9 +61,10 @@ export default async function AdminProductDraftPreviewPage({
     name: prodData.name as string,
     category: prodData.category as string,
     product_type: prodData.product_type as string,
-    base_length_ft: Number(prodData.base_length_ft),
-    base_width_ft: Number(prodData.base_width_ft),
-    base_height_ft: Number(prodData.base_height_ft ?? 2.5),
+    base_length_ft: prodData.base_length_ft != null ? Number(prodData.base_length_ft) : null,
+    base_width_ft: prodData.base_width_ft != null ? Number(prodData.base_width_ft) : null,
+    base_height_ft: prodData.base_height_ft != null ? Number(prodData.base_height_ft) : null,
+    dimension_units: normalizeDimensionUnits(prodData.dimension_units),
     top_category_images:
       prodData.top_category_images && typeof prodData.top_category_images === "object"
         ? Object.fromEntries(
@@ -77,8 +79,17 @@ export default async function AdminProductDraftPreviewPage({
     gallery_images: Array.isArray(prodData.gallery_images)
       ? (prodData.gallery_images as string[]).flatMap((value) => publicImageUrl(value) ?? [])
       : [],
+    ms_gallery_images: Array.isArray(prodData.ms_gallery_images)
+      ? (prodData.ms_gallery_images as string[]).flatMap((value) => publicImageUrl(value) ?? [])
+      : [],
+    ss_gallery_images: Array.isArray(prodData.ss_gallery_images)
+      ? (prodData.ss_gallery_images as string[]).flatMap((value) => publicImageUrl(value) ?? [])
+      : [],
     main_image_url:
       publicImageUrl(prodData.main_image_url) ?? "/images/product-placeholder.svg",
+    ms_main_image_url: publicImageUrl(prodData.ms_main_image_url),
+    ss_main_image_url: publicImageUrl(prodData.ss_main_image_url),
+    image_review_required: Boolean(prodData.image_review_required),
     hover_blueprint_img: publicImageUrl(prodData.hover_blueprint_img),
     warranty_text: prodData.warranty_text as string,
     is_knockdown_available: Boolean(prodData.is_knockdown_available),
@@ -86,6 +97,9 @@ export default async function AdminProductDraftPreviewPage({
       ? (prodData.allowed_top_categories as string[]).filter((c) => c !== "FRAME_ONLY")
       : ["WOOD", "STONE"],
     frame_material: (prodData.frame_material as string | null) ?? null,
+    available_frame_materials: Array.isArray(prodData.available_frame_materials)
+      ? (prodData.available_frame_materials as string[]).filter((m): m is "MS" | "SS" => m === "MS" || m === "SS")
+      : undefined,
     short_description: (prodData.short_description as string | null) ?? null,
     top_overlay_note: (prodData.top_overlay_note as string | null) ?? null,
   };

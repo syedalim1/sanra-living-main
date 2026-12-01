@@ -16,6 +16,7 @@ import {
   writeEnquiryBasket,
   type EnquiryBasketItem,
 } from "@/lib/enquiryBasket";
+import WatermarkedImage from "@/components/WatermarkedImage";
 
 interface RepricedItem {
   variant_id: string;
@@ -225,37 +226,49 @@ export default function EnquiryBasketClient() {
               key={item.variant_id}
               className="bg-white rounded-xl border border-neutral-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono font-bold text-neutral-500">
-                    {item.sku}
-                  </span>
-                  <Link
-                    href={`/products/${encodeURIComponent(item.sku.toLowerCase())}`}
-                    className="text-sm font-bold text-[#111111] hover:underline"
-                  >
-                    {item.name}
-                  </Link>
-                </div>
-                <p className="text-xs text-neutral-600">
-                  {item.frame_material} · {item.build_category}
-                  {item.surface ? ` · ${item.surface}` : ""} · {item.size}
-                </p>
-                {rp && !rp.requires_quote && rp.unit_price != null ? (
-                  <p className="text-xs font-semibold text-neutral-800">
-                    ₹{rp.unit_price.toLocaleString("en-IN")} / pc ·{" "}
-                    {rp.price_basis === "GST_INCLUSIVE"
-                      ? `Incl. ${rp.gst_rate ?? 18}% GST`
-                      : `Excl. ${rp.gst_rate ?? 18}% GST`}
-                  </p>
-                ) : (
-                  <p className="text-xs font-semibold text-amber-700 inline-flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    Custom Quotation Required
-                    {rp?.quote_reason === "BELOW_MOQ" ? " (Below MOQ)" : ""}
-                    {rp?.quote_reason === "BULK_SPECIAL_QUOTE" ? " (50+ Bulk Quote)" : ""}
-                  </p>
+              <div className="flex items-start gap-3">
+                {item.image_url && (
+                  <div className="w-16 h-16 rounded-lg overflow-hidden border border-neutral-200 bg-[#F5F5F7] shrink-0">
+                    <WatermarkedImage
+                      src={item.image_url}
+                      alt={`${item.name} (${item.frame_material})`}
+                      aspectRatio="square"
+                      sizes="64px"
+                    />
+                  </div>
                 )}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono font-bold text-neutral-500">
+                      {item.sku}
+                    </span>
+                    <Link
+                      href={`/products/${encodeURIComponent(item.sku.toLowerCase())}?material=${item.frame_material.toLowerCase().includes("stainless") ? "SS" : "MS"}`}
+                      className="text-sm font-bold text-[#111111] hover:underline"
+                    >
+                      {item.name}
+                    </Link>
+                  </div>
+                  <p className="text-xs text-neutral-600">
+                    {item.frame_material} · {item.build_category}
+                    {item.surface ? ` · ${item.surface}` : ""} · {item.size}
+                  </p>
+                  {rp && !rp.requires_quote && rp.unit_price != null ? (
+                    <p className="text-xs font-semibold text-neutral-800">
+                      ₹{rp.unit_price.toLocaleString("en-IN")} / pc ·{" "}
+                      {rp.price_basis === "GST_INCLUSIVE"
+                        ? `Incl. ${rp.gst_rate ?? 18}% GST`
+                        : `Excl. ${rp.gst_rate ?? 18}% GST`}
+                    </p>
+                  ) : (
+                    <p className="text-xs font-semibold text-amber-700 inline-flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      Custom Quotation Required
+                      {rp?.quote_reason === "BELOW_MOQ" ? " (Below MOQ)" : ""}
+                      {rp?.quote_reason === "BULK_SPECIAL_QUOTE" ? " (50+ Bulk Quote)" : ""}
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-3 self-end sm:self-center">

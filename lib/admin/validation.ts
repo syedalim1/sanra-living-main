@@ -87,11 +87,14 @@ export const VARIANT_FRAME_COLORS = [
 
 export const SKU_PATTERN = /^[A-Z0-9]+(?:-[A-Z0-9]+)+$/;
 
-const DimensionSchema = z
+const DimensionUnitSchema = z.enum(["ft", "in", "mm", "cm"]);
+
+const OptionalDimensionFeetSchema = z
   .number()
-  .min(0.01, { message: "Enter a positive dimension in feet." })
-  .max(200)
-  .refine(hasAtMostTwoDecimals, { message: "Use at most 2 decimal places." });
+  .positive({ message: "Dimensions must be greater than 0." })
+  .max(500, { message: "Dimension exceeds maximum allowed size." })
+  .nullable()
+  .optional();
 
 export const ProductFormSchema = z.object({
   sku: z
@@ -112,11 +115,23 @@ export const ProductFormSchema = z.object({
     .min(2)
     .max(40)
     .regex(/^[A-Z0-9_]+$/, { message: "Product type must be uppercase letters, numbers or underscores." }),
-  base_length_ft: DimensionSchema,
-  base_width_ft: DimensionSchema,
-  base_height_ft: DimensionSchema,
+  base_length_ft: OptionalDimensionFeetSchema,
+  base_width_ft: OptionalDimensionFeetSchema,
+  base_height_ft: OptionalDimensionFeetSchema,
+  dimension_units: z
+    .object({
+      length: DimensionUnitSchema.default("ft"),
+      width: DimensionUnitSchema.default("ft"),
+      height: DimensionUnitSchema.default("ft"),
+    })
+    .optional(),
   short_description: z.string().trim().max(2000).optional().default(""),
   pipe_spec: z.string().trim().max(160).optional().default(""),
+  available_frame_materials: z
+    .array(z.enum(FRAME_MATERIALS))
+    .min(1, { message: "Select at least one frame material (MS or SS)." })
+    .max(2)
+    .default(["MS"]),
   frame_material: z.enum(FRAME_MATERIALS).default("MS"),
   use_cases: z.array(z.string().trim().min(1).max(40)).max(20),
   material_tags: z.array(z.string().trim().min(1).max(40)).max(20),
