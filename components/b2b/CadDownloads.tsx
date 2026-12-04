@@ -1,5 +1,6 @@
 "use client";
 
+import { trackStorefrontEvent } from "@/lib/storefrontAnalytics";
 import { useState } from "react";
 import {
   Download,
@@ -101,6 +102,7 @@ export default function CadDownloads({
       link.click();
       link.remove();
 
+      trackStorefrontEvent("sanra_cad_download");
       setDownloaded(true);
     } catch {
       setError("Could not prepare this model download.");
