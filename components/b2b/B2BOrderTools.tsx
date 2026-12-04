@@ -1,5 +1,6 @@
 "use client";
 
+import { trackStorefrontEvent } from "@/lib/storefrontAnalytics";
 import { useEffect, useMemo, useState } from "react";
 import {
   Calculator,
@@ -499,6 +500,7 @@ export default function B2BOrderTools({
     const base = whatsappNumber
       ? `https://wa.me/${whatsappNumber}`
       : "https://wa.me/";
+    trackStorefrontEvent("sanra_whatsapp_click");
     window.open(
       `${base}?text=${encodeURIComponent(buildMessage(reference))}`,
       "_blank",
@@ -564,6 +566,7 @@ export default function B2BOrderTools({
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
+      trackStorefrontEvent("sanra_quote_download");
       setPdfOpen(false);
     } catch {
       setPdfError("Unable to generate the bulk quote.");
