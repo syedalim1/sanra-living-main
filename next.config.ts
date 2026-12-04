@@ -24,11 +24,11 @@ const supabaseWs = supabase.replace(/^http/, "ws");
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com${isProduction ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${supabase} https://*.supabase.co https://images.unsplash.com`,
+  `img-src 'self' data: blob: ${supabase} https://*.supabase.co https://images.unsplash.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com`,
   "font-src 'self' data:",
-  `connect-src 'self' ${supabase} https://*.supabase.co ${supabaseWs} wss://*.supabase.co https://wa.me${
+  `connect-src 'self' ${supabase} https://*.supabase.co ${supabaseWs} wss://*.supabase.co https://wa.me https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com${
     isProduction ? "" : " ws: http: https:"
   }`,
   "frame-ancestors 'none'",
