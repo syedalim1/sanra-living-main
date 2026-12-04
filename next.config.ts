@@ -39,6 +39,11 @@ const contentSecurityPolicy = [
   ...(isProduction ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
+const restrictedContentSecurityPolicy = contentSecurityPolicy
+  .replaceAll(" https://www.googletagmanager.com", "")
+  .replaceAll(" https://*.google-analytics.com", "")
+  .replaceAll(" https://*.analytics.google.com", "");
+
 const globalSecurityHeaders = [
   {
     key: "Strict-Transport-Security",
@@ -69,6 +74,7 @@ const catalogCacheHeaders = [
 ];
 
 const adminSecurityHeaders = [
+  { key: "Content-Security-Policy", value: restrictedContentSecurityPolicy },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "no-referrer" },
@@ -152,6 +158,10 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      { source: "/track", headers: adminSecurityHeaders },
+      { source: "/track/:path*", headers: adminSecurityHeaders },
+      { source: "/staff", headers: adminSecurityHeaders },
+      { source: "/staff/:path*", headers: adminSecurityHeaders },
       { source: "/admin", headers: adminSecurityHeaders },
       { source: "/admin/:path*", headers: adminSecurityHeaders },
       { source: "/api/admin/:path*", headers: adminSecurityHeaders },
