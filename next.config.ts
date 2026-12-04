@@ -31,6 +31,12 @@ const contentSecurityPolicy = [
   ...(isProduction ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
+const analyticsContentSecurityPolicy = contentSecurityPolicy
+  .replace("script-src 'self'", "script-src 'self' https://www.googletagmanager.com")
+  .replace("img-src 'self'", "img-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com")
+  .replace("connect-src 'self'", "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com");
+const analyticsHeaders = [{ key: "Content-Security-Policy", value: analyticsContentSecurityPolicy }];
+
 const globalSecurityHeaders = [
   {
     key: "Strict-Transport-Security",
@@ -128,6 +134,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      ...["/", "/products", "/products/:path*", "/sets", "/sets/:path*", "/projects", "/projects/:path*", "/collections/:path*", "/industries/:path*", "/b2b", "/contact", "/privacy", "/terms"].map((source) => ({ source, headers: analyticsHeaders })),
       { source: "/admin", headers: adminSecurityHeaders },
       { source: "/admin/:path*", headers: adminSecurityHeaders },
       { source: "/api/admin/:path*", headers: adminSecurityHeaders },
