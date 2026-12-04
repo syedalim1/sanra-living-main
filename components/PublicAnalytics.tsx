@@ -51,10 +51,10 @@ export default function PublicAnalytics() {
   const eligible = publicPath(path);
 
   useEffect(() => {
-    if (window.location.hostname !== "sanraliving.com" || process.env.NODE_ENV !== "production") return;
+    if (!["sanraliving.com", "www.sanraliving.com"].includes(window.location.hostname) || process.env.NODE_ENV !== "production") return;
     const w = googleWindow();
     const loaded = document.getElementById("sanra-gtm");
-    if (!eligible || choice !== "allow") {
+    if (!eligible || choice !== "allow" || process.env.NEXT_PUBLIC_SANRA_ANALYTICS_ENABLED !== "true") {
       // A loaded third-party script cannot be safely unloaded from a SPA.
       // Reset the document when consent is revoked or a restricted route is entered.
       if (loaded) {
@@ -67,7 +67,9 @@ export default function PublicAnalytics() {
       w.dataLayer = w.dataLayer || [];
       w.gtag = function () { w.dataLayer?.push(arguments); };
       w.gtag("consent", "default", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+      w.gtag("set", { allow_google_signals: false, allow_ad_personalization_signals: false, page_location: window.location.origin + window.location.pathname });
       w.gtag("js", new Date());
+      w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
       const script = document.createElement("script");
       script.id = "sanra-gtm";
       script.async = true;
@@ -100,7 +102,7 @@ export default function PublicAnalytics() {
     return () => document.removeEventListener("click", onClick, true);
   }, [path, eligible, choice]);
 
-  if (!eligible) return null;
+  if (!eligible || process.env.NEXT_PUBLIC_SANRA_ANALYTICS_ENABLED !== "true") return null;
   if (choice !== "unset") return (
     <div className="bg-white px-4 py-2 text-center text-xs text-neutral-600">
       <button type="button" className="underline" onClick={() => choose(choice === "allow" ? "deny" : "allow")}>
@@ -109,7 +111,7 @@ export default function PublicAnalytics() {
     </div>
   );
   return (
-    <aside aria-label="Analytics preferences" className="bg-neutral-50 border-t border-neutral-200 p-4 text-sm text-neutral-700">
+    <aside aria-label="Analytics preferences" className="fixed inset-x-0 bottom-0 z-50 bg-neutral-50 border-t border-neutral-200 p-4 text-sm text-neutral-700 shadow-lg">
       <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-3">
         <p>Allow optional analytics to help SANRA LIVING understand how visitors use our website? <a href="/privacy" className="underline">Privacy policy</a></p>
         <div className="flex gap-2">
