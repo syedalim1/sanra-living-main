@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import PublicAnalytics from "@/components/PublicAnalytics";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
@@ -69,6 +71,7 @@ export default function RootLayout({
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />
+        <Suspense fallback={null}><PublicAnalytics /></Suspense>
         <FloatingWhatsApp whatsappNumber={company.whatsappNumber} />
       </body>
     </html>
