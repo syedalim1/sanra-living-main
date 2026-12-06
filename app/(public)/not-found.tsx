@@ -6,8 +6,8 @@ export default function NotFound() {
   return (
     <div className="min-h-[65vh] bg-white flex items-center justify-center px-4 py-16">
       <div className="max-w-lg text-center space-y-5">
-        <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-neutral-500 bg-neutral-100 border border-neutral-200 px-3 py-1 rounded-full">
-          404
+        <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-neutral-600 bg-neutral-100 border border-neutral-200 px-3 py-1 rounded-full">
+          SANRA LIVING · Indian Make Steel Industries · 404
         </span>
         <h1 className="text-3xl sm:text-4xl font-black text-[#111111] tracking-tight">
           This page cannot be found

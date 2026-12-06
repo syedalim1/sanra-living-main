@@ -37,7 +37,7 @@ export default function GlobalError({
               color: "#b91c1c",
             }}
           >
-            SANRA LIVING
+            SANRA LIVING · Indian Make Steel Industries
           </p>
           <h1 style={{ fontSize: "30px", lineHeight: 1.15, margin: "12px 0" }}>
             We hit a temporary problem

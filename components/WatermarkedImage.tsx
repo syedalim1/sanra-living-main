@@ -15,6 +15,7 @@ interface WatermarkedImageProps {
   aspectRatio?: "square" | "video" | "auto" | "wide";
   priority?: boolean;
   sizes?: string;
+  objectFit?: "cover" | "contain";
 }
 
 const aspectClasses = { square: "aspect-square", wide: "aspect-video", video: "aspect-[4/3]", auto: "" };
@@ -29,6 +30,7 @@ export default function WatermarkedImage({
   aspectRatio = "video",
   priority = false,
   sizes = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw",
+  objectFit = "cover",
 }: WatermarkedImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [failedFallback, setFailedFallback] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export default function WatermarkedImage({
           loading={priority && protectedPhoto ? "eager" : undefined}
           sizes={sizes}
           unoptimized={protectedPhoto}
-          className="w-full h-full object-cover"
+          className={`w-full h-full ${objectFit === "contain" ? "object-contain" : "object-cover"}`}
           onError={() => current === primary ? setFailedSrc(primary) : setFailedFallback(current)}
         />
       </picture>

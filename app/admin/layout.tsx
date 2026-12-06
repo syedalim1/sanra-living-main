@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "SANRA Internal Console",
+  title: "SANRA LIVING | Admin Console",
   robots: {
     index: false,
     follow: false,

@@ -165,15 +165,16 @@ export default function SetConfigurator({
   const unit = price.requires_quote ? null : price.unit_price ?? null;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+    <div data-set-configurator className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 pb-16 sm:pb-0">
       <div className="lg:col-span-6 space-y-3">
-        <div className="rounded-xl overflow-hidden border border-neutral-200">
+        <div className="rounded-xl overflow-hidden border border-neutral-200 bg-[#F5F5F7] p-2">
           <WatermarkedImage
             key={images[gallery] ?? "set-image"}
             src={images[gallery] ?? null}
             fallbackSrc={mainImage ?? null}
             alt={name}
             aspectRatio="video"
+            objectFit="contain"
             priority
             sizes="(max-width: 1024px) 100vw, 50vw"
           />
@@ -185,26 +186,26 @@ export default function SetConfigurator({
                 key={src}
                 type="button"
                 onClick={() => setGallery(index)}
-                className={`w-16 h-16 rounded border overflow-hidden ${
+                className={`w-16 h-16 min-h-[44px] rounded border overflow-hidden bg-[#F5F5F7] ${
                   gallery === index ? "border-black" : "border-neutral-200"
                 }`}
                 aria-label={`Show image ${index + 1}`}
               >
-                <WatermarkedImage src={src} alt="" aspectRatio="square" sizes="64px" />
+                <WatermarkedImage src={src} alt="" aspectRatio="square" objectFit="contain" sizes="64px" />
               </button>
             ))}
           </div>
         )}
       </div>
 
-      <div className="lg:col-span-6 space-y-5">
+      <div className="lg:col-span-6 space-y-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#111111] tracking-tight">
+          <p className="text-[11px] font-mono font-semibold text-neutral-500 uppercase tracking-wider">
+            {sku} · Configurable Set
+          </p>
+          <h1 className="text-[19px] sm:text-[22px] lg:text-[25px] font-bold leading-snug text-[#111111] tracking-tight mt-1">
             {name}
           </h1>
-          {description && (
-            <p className="text-sm text-neutral-600 mt-2">{description}</p>
-          )}
         </div>
 
         <div className="space-y-2">
@@ -356,6 +357,14 @@ export default function SetConfigurator({
           <p className="text-xs font-semibold text-red-700">
             Unable to prepare the request. Please try again.
           </p>
+        )}
+        {description && (
+          <section className="pt-4 border-t border-neutral-200 space-y-1.5">
+            <h2 className="text-base font-bold text-[#111111] tracking-tight">
+              Set Description
+            </h2>
+            <p className="text-sm text-neutral-700 leading-relaxed">{description}</p>
+          </section>
         )}
       </div>
     </div>

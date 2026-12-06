@@ -20,6 +20,22 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: HOME_TITLE,
   description: HOME_DESCRIPTION,
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg?v=2", type: "image/svg+xml" },
+      { url: "/icons/icon-16x16.png?v=2", sizes: "16x16", type: "image/png" },
+      { url: "/icons/icon-32x32.png?v=2", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-48x48.png?v=2", sizes: "48x48", type: "image/png" },
+      { url: "/icons/icon-96x96.png?v=2", sizes: "96x96", type: "image/png" },
+      { url: "/icons/icon-192x192.png?v=2", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512x512.png?v=2", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: [{ url: "/favicon.ico?v=2", type: "image/x-icon" }],
+    apple: [
+      { url: "/icons/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" },
+    ],
+  },
+  manifest: "/manifest.webmanifest",
   ...(process.env.VERCEL_ENV === "preview"
     ? { robots: { index: false, follow: false } }
     : {}),

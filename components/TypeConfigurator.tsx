@@ -556,14 +556,14 @@ export default function TypeConfigurator({
       data-type-configurator
       className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start pb-24 sm:pb-0"
     >
-      <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-5">
-        <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-[#F5F5F7] aspect-square">
+      <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-4">
+        <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-[#F5F5F7] aspect-square p-2">
           <SafeImage
             key={activeImage}
             src={activeImage}
             fallback={product.main_image_url}
             alt={product.name}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-contain"
             sizes="(max-width: 1024px) 100vw, 50vw"
             priority
           />
@@ -674,22 +674,17 @@ export default function TypeConfigurator({
         </div>
       </div>
 
-      <div className="lg:col-span-6 space-y-8">
+      <div className="lg:col-span-6 space-y-6">
         <div>
-          <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-neutral-600 bg-neutral-100 border border-neutral-200 px-3 py-1 rounded-full mb-2">
+          <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-neutral-600 bg-neutral-100 border border-neutral-200 px-2.5 py-0.5 rounded-full mb-1.5">
             Factory Customizer
           </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#111111] tracking-tight">
-            {product.name}
-          </h1>
-          <p className="text-xs text-neutral-500 mt-1 uppercase tracking-wider font-semibold">
+          <p className="text-[11px] sm:text-xs text-neutral-500 uppercase tracking-wider font-semibold">
             SKU: {product.sku} • Direct SIDCO Coimbatore Production
           </p>
-          {product.short_description && (
-            <p className="mt-2 text-sm leading-relaxed text-neutral-600">
-              {product.short_description}
-            </p>
-          )}
+          <h1 className="text-[19px] sm:text-[22px] lg:text-[25px] font-bold leading-snug text-[#111111] tracking-tight mt-1">
+            {product.name}
+          </h1>
         </div>
 
         {visibleGroups.map((group, index) => {
@@ -984,7 +979,7 @@ export default function TypeConfigurator({
               <MessageSquare className="w-4 h-4" />
               {whatsappStatus === "loading"
                 ? "Opening WhatsApp..."
-                : "ðŸ“² Book This Configuration on WhatsApp"}
+                : "Book This Configuration on WhatsApp"}
             </button>
 
             <button
@@ -1000,7 +995,7 @@ export default function TypeConfigurator({
               <FileText className="w-4 h-4" />
               {pdfStatus === "loading"
                 ? "Generating PDF..."
-                : "ðŸ“„ Download Instant Factory Quote (PDF)"}
+                : "Download Instant Factory Quote (PDF)"}
             </button>
 
             {whatsappStatus === "error" && whatsappError && (
@@ -1049,9 +1044,20 @@ export default function TypeConfigurator({
             {completeSet.label}
           </Link>
         </div>
+
+        {product.short_description && (
+          <section className="pt-4 border-t border-neutral-200 space-y-2">
+            <h2 className="text-base font-bold text-[#111111] tracking-tight">
+              Product Description
+            </h2>
+            <p className="text-sm leading-relaxed text-neutral-700">
+              {product.short_description}
+            </p>
+          </section>
+        )}
       </div>
 
-      <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-neutral-200 px-4 py-3 flex items-center justify-between">
+      <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-neutral-200 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between">
         <div>
           <p className="text-[9px] font-bold uppercase tracking-widest text-neutral-500">
             Your Price

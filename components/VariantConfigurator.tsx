@@ -451,15 +451,16 @@ export default function VariantConfigurator({
   }
 
   return (
-    <div className="space-y-12">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* Left: Product Gallery */}
-        <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
-          <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-[#F5F5F7] aspect-square">
+    <div data-variant-configurator className="space-y-8 sm:space-y-10 pb-16 sm:pb-0">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
+        {/* 2. Product Images */}
+        <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-2.5 sm:space-y-3">
+          <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-[#F5F5F7] aspect-square p-2">
             <WatermarkedImage
               src={activeImage}
               alt={`${product.image_alt_text || product.name} (${selectedMaterial === "SS" ? "Stainless Steel" : "Mild Steel"})`}
               aspectRatio="square"
+              objectFit="contain"
               sizes="(max-width: 1024px) 100vw, 50vw"
               priority
             />
@@ -471,7 +472,7 @@ export default function VariantConfigurator({
                   key={img}
                   type="button"
                   onClick={() => setSelectedImage(img)}
-                  className={`w-16 h-16 rounded-lg overflow-hidden border shrink-0 ${
+                  className={`w-14 h-14 sm:w-16 sm:h-16 min-h-[44px] rounded-lg overflow-hidden border bg-[#F5F5F7] shrink-0 ${
                     activeImage === img
                       ? "border-neutral-900 ring-1 ring-neutral-900"
                       : "border-neutral-200"
@@ -481,6 +482,7 @@ export default function VariantConfigurator({
                     src={img}
                     alt={product.name}
                     aspectRatio="square"
+                    objectFit="contain"
                     sizes="64px"
                   />
                 </button>
@@ -489,34 +491,25 @@ export default function VariantConfigurator({
           )}
         </div>
 
-        {/* Right: Smart Variant Configurator */}
-        <div className="lg:col-span-6 space-y-6">
+        {/* Right: Title, Price & Smart Configurator */}
+        <div className="lg:col-span-6 space-y-4 sm:space-y-5">
+          {/* 3. Category and model number + 4. Compact product title */}
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 font-semibold uppercase tracking-wider">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs text-neutral-500 font-semibold uppercase tracking-wider">
               <span>{product.category}</span>
               <span>·</span>
               <span className="font-mono text-neutral-800">{product.sku}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[#111111] tracking-tight mt-1">
+            <h1 className="text-[19px] sm:text-[22px] lg:text-[25px] font-bold leading-snug tracking-tight text-[#111111] mt-1">
               {product.seo_h1 || product.name}
             </h1>
-            {dimensionsSummary && (
-              <p className="mt-1.5 text-xs font-semibold text-neutral-600">
-                Dimensions: <span className="text-neutral-900">{dimensionsSummary}</span>
-              </p>
-            )}
-            {product.short_description && (
-              <p className="mt-2 text-sm text-neutral-600 leading-relaxed">
-                {product.short_description}
-              </p>
-            )}
           </div>
 
-          {/* Live Price & Status Summary Box */}
-          <div className="p-4 rounded-xl border border-neutral-200 bg-white space-y-2">
+          {/* 5. Selling price and GST summary */}
+          <div className="p-3.5 sm:p-4 rounded-xl border border-neutral-200 bg-white space-y-1.5 min-h-[84px]">
             {loadingPrices && !activePrice ? (
-              <p className="text-sm font-semibold text-neutral-500">
-                Updating factory price...
+              <p className="text-sm font-medium text-neutral-500">
+                Loading factory price...
               </p>
             ) : activePrice &&
               !activePrice.requires_quote &&
@@ -524,19 +517,19 @@ export default function VariantConfigurator({
               <>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <span className="text-2xl font-black text-[#111111]">
+                    <span className="text-xl sm:text-2xl font-bold text-[#111111]">
                       ₹{activePrice.unit_price.toLocaleString("en-IN")}
                     </span>
-                    <span className="text-xs text-neutral-500 ml-1">
-                      / piece ·{" "}
+                    <span className="text-[11px] sm:text-xs text-neutral-500 ml-1">
+                      / pc ·{" "}
                       {activePrice.price_basis === "GST_INCLUSIVE"
                         ? `Incl. ${activePrice.gst_rate ?? 18}% GST`
                         : `Excl. ${activePrice.gst_rate ?? 18}% GST`}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-sm font-bold text-neutral-800 block">
-                      Est. Total: ₹{(activePrice.total_price ?? 0).toLocaleString("en-IN")}
+                    <span className="text-sm font-bold text-neutral-900 block">
+                      Total: ₹{(activePrice.total_price ?? 0).toLocaleString("en-IN")}
                     </span>
                     {activePrice.gst_amount != null && activePrice.gst_amount > 0 && (
                       <span className="text-[11px] text-neutral-500">
@@ -547,7 +540,7 @@ export default function VariantConfigurator({
                     )}
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-3 text-[11px] text-neutral-600 pt-1">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-neutral-600 pt-0.5">
                   <span>Qty: {quantity}</span>
                   {moqQty != null && <span>MOQ: {moqQty} pcs</span>}
                   {activePrice.lead_time_days != null && (
@@ -697,19 +690,26 @@ export default function VariantConfigurator({
             </div>
           )}
 
-          {/* 4. Size */}
+          {/* 9. Size & Dimensions */}
           {sizes.length > 0 && (
-            <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
-                4. Size &amp; Dimensions
-              </label>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
+                  4. Size &amp; Dimensions
+                </label>
+                {dimensionsSummary && (
+                  <span className="text-[11px] font-medium text-neutral-600">
+                    {dimensionsSummary}
+                  </span>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2">
                 {sizes.map((s) => (
                   <button
                     key={s.code}
                     type="button"
                     onClick={() => setSelectedSize(s.code)}
-                    className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
+                    className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold ${
                       selectedSize === s.code || effectiveSize === s.code
                         ? "border-[#111111] bg-neutral-900 text-white"
                         : "border-neutral-200 bg-white text-neutral-800 hover:border-neutral-400"
@@ -791,13 +791,13 @@ export default function VariantConfigurator({
             </div>
           </div>
 
-          {/* Enquiry Actions */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+          {/* 12. Enquiry & Quotation Buttons */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <a
               href={whatsappUrl()}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800"
             >
               <MessageSquare className="w-4 h-4" />
               Request WhatsApp Quote
@@ -805,7 +805,7 @@ export default function VariantConfigurator({
             <button
               type="button"
               onClick={handleAddToEnquiryList}
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-300 bg-white text-neutral-900 text-xs font-bold hover:bg-neutral-50"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-neutral-300 bg-white text-neutral-900 text-xs font-bold hover:bg-neutral-50"
             >
               {addedToList ? (
                 <>
@@ -821,56 +821,107 @@ export default function VariantConfigurator({
             </button>
             <Link
               href="/contact"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 sm:col-span-2"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 sm:col-span-2"
             >
               <Phone className="w-3.5 h-3.5" />
               Contact Factory — SIDCO Coimbatore
             </Link>
           </div>
-
-          {/* Product Details */}
-          <div className="pt-4 border-t border-neutral-200 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-neutral-700">
-            <div className="flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 text-neutral-700 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block text-[#111111]">Warranty</strong>
-                <span>{product.warranty_text}</span>
-              </div>
-            </div>
-            <div className="flex items-start gap-2">
-              <Truck className="w-4 h-4 text-neutral-700 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block text-[#111111]">Dispatch</strong>
-                <span>Coimbatore &amp; Pan-India</span>
-              </div>
-            </div>
-            <div className="flex items-start gap-2">
-              <Factory className="w-4 h-4 text-neutral-700 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block text-[#111111]">Manufacturer</strong>
-                <span>Indian Make Steel Industries</span>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 
-      {/* Related Products */}
+      {/* 13. Product Description (full server-rendered text below configurator & CTA) */}
+      {product.short_description && (
+        <section
+          aria-labelledby="product-description-heading"
+          className="pt-6 border-t border-neutral-200 space-y-2"
+        >
+          <h2
+            id="product-description-heading"
+            className="text-base sm:text-lg font-bold text-[#111111] tracking-tight"
+          >
+            Product Description
+          </h2>
+          <p className="text-sm text-neutral-700 leading-relaxed max-w-3xl">
+            {product.short_description}
+          </p>
+        </section>
+      )}
+
+      {/* 14. Product Specifications */}
+      <section
+        aria-labelledby="product-specs-heading"
+        className="pt-6 border-t border-neutral-200 space-y-4"
+      >
+        <h2
+          id="product-specs-heading"
+          className="text-base sm:text-lg font-bold text-[#111111] tracking-tight"
+        >
+          Product Specifications
+        </h2>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <div className="p-3 rounded-lg border border-neutral-200 bg-white">
+            <dt className="text-neutral-500 font-semibold uppercase tracking-wider text-[10px]">
+              Model SKU
+            </dt>
+            <dd className="font-mono font-bold text-[#111111] mt-0.5">{product.sku}</dd>
+          </div>
+          <div className="p-3 rounded-lg border border-neutral-200 bg-white">
+            <dt className="text-neutral-500 font-semibold uppercase tracking-wider text-[10px]">
+              Frame Material
+            </dt>
+            <dd className="font-semibold text-[#111111] mt-0.5">
+              {selectedMaterial === "SS" ? "Stainless Steel (SS)" : "Mild Steel (MS)"}
+            </dd>
+          </div>
+          {dimensionsSummary && (
+            <div className="p-3 rounded-lg border border-neutral-200 bg-white">
+              <dt className="text-neutral-500 font-semibold uppercase tracking-wider text-[10px]">
+                Dimensions
+              </dt>
+              <dd className="font-semibold text-[#111111] mt-0.5">{dimensionsSummary}</dd>
+            </div>
+          )}
+          <div className="p-3 rounded-lg border border-neutral-200 bg-white flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 text-neutral-700 shrink-0 mt-0.5" />
+            <div>
+              <dt className="font-semibold text-[#111111]">Warranty</dt>
+              <dd className="text-neutral-700 mt-0.5">{product.warranty_text}</dd>
+            </div>
+          </div>
+          <div className="p-3 rounded-lg border border-neutral-200 bg-white flex items-start gap-2">
+            <Truck className="w-4 h-4 text-neutral-700 shrink-0 mt-0.5" />
+            <div>
+              <dt className="font-semibold text-[#111111]">Dispatch</dt>
+              <dd className="text-neutral-700 mt-0.5">Coimbatore &amp; Pan-India</dd>
+            </div>
+          </div>
+          <div className="p-3 rounded-lg border border-neutral-200 bg-white flex items-start gap-2">
+            <Factory className="w-4 h-4 text-neutral-700 shrink-0 mt-0.5" />
+            <div>
+              <dt className="font-semibold text-[#111111]">Manufacturer</dt>
+              <dd className="text-neutral-700 mt-0.5">Indian Make Steel Industries</dd>
+            </div>
+          </div>
+        </dl>
+      </section>
+
+      {/* 15. Related Products */}
       {relatedProducts.length > 0 && (
-        <section className="pt-8 border-t border-neutral-200">
-          <h2 className="text-lg font-extrabold text-[#111111] tracking-tight mb-4">
+        <section className="pt-6 border-t border-neutral-200">
+          <h2 className="text-base sm:text-lg font-bold text-[#111111] tracking-tight mb-3">
             Related Products
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             {relatedProducts.map((rel) => (
               <Link
                 key={rel.sku}
                 href={`/products/${encodeURIComponent(rel.sku.toLowerCase())}`}
-                className="p-4 rounded-xl border border-neutral-200 bg-white hover:border-neutral-400 transition-colors"
+                className="p-3.5 sm:p-4 rounded-xl border border-neutral-200 bg-white hover:border-neutral-400 transition-colors"
               >
                 <p className="text-[10px] font-mono text-neutral-500">{rel.sku}</p>
                 <p className="text-sm font-bold text-[#111111] mt-1">{rel.name}</p>
-                <p className="text-xs font-semibold text-neutral-700 mt-2">
+                <p className="text-xs font-semibold text-neutral-700 mt-1.5">
                   {rel.from_price != null
                     ? `From ₹${rel.from_price.toLocaleString("en-IN")}`
                     : "Request Quote"}

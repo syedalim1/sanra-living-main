@@ -19,7 +19,7 @@ export default function GlobalRouteError({
     <div className="min-h-[65vh] bg-white flex items-center justify-center px-4 py-16">
       <div className="max-w-lg text-center space-y-5">
         <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-red-700 bg-red-50 border border-red-200 px-3 py-1 rounded-full">
-          Something went wrong
+          SANRA LIVING · Temporary Issue
         </span>
         <h1 className="text-3xl sm:text-4xl font-black text-[#111111] tracking-tight">
           We hit a temporary problem

@@ -24,6 +24,9 @@ export default function ProductsError({
         <h2 className="text-xl font-bold text-[#111111] mb-2">
           Unable to Load Products
         </h2>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-3">
+          SANRA LIVING · Indian Make Steel Industries
+        </p>
         <p className="text-xs sm:text-sm text-neutral-600 mb-6 leading-relaxed">
           We encountered an issue retrieving the live factory catalog from SIDCO. Please retry or contact our factory desk on WhatsApp.
         </p>

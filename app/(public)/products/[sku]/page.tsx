@@ -320,7 +320,7 @@ export async function generateMetadata({ params }: SkuPageProps): Promise<Metada
           .join(", ")
       : category;
 
-  const title = seoTitle || `${name} | ${SITE_NAME} Factory Direct`;
+  const title = seoTitle || `${name} | ${SITE_NAME}`;
   const description =
     seoDescription ||
     `${name} — ${useCaseText}. Configure live factory pricing, material options and direct SIDCO Coimbatore dispatch.`;
@@ -584,7 +584,7 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   ]);
 
   return (
-    <div className="sanra-subpage min-h-[70vh] py-10 md:py-14">
+    <div className="sanra-subpage min-h-[70vh] py-5 sm:py-8 md:py-12">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -599,7 +599,7 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
       />
       <div className="sanra-container">
         {/* Breadcrumb Navigation */}
-        <div className="flex items-center gap-2 mb-8 text-xs text-neutral-500 font-semibold uppercase tracking-wider">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-4 sm:mb-7 text-[11px] sm:text-xs text-neutral-500 font-semibold uppercase tracking-wider">
           <Link href="/" className="hover:text-black transition-colors">
             Home
           </Link>

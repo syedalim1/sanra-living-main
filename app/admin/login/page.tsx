@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import LoginForm from "@/app/admin/login/LoginForm";
 
 export const metadata: Metadata = {
-  title: "SANRA Staff Access",
+  title: "SANRA LIVING | Admin Console Login",
   robots: { index: false, follow: false, nocache: true },
 };
 
@@ -27,8 +27,8 @@ export default function AdminLoginPage() {
           <LoginForm />
         </div>
 
-        <p className="text-center text-[11px] text-neutral-400 mt-6">
-          SANRA LIVING • SIDCO Coimbatore
+        <p className="text-center text-[11px] text-neutral-500 mt-6">
+          SANRA LIVING · Indian Make Steel Industries · SIDCO Coimbatore
         </p>
       </div>
     </div>

@@ -772,6 +772,7 @@ export default function TableConfigurator({
                 fallbackSrc={product.main_image_url}
                 alt={product.name}
                 aspectRatio="square"
+                objectFit="contain"
                 sizes="(max-width: 1024px) 100vw, 50vw"
                 priority
               />
@@ -806,19 +807,14 @@ export default function TableConfigurator({
           </div>
         </div>
 
-        <div className="lg:col-span-6 space-y-5">
+        <div className="lg:col-span-6 space-y-4 sm:space-y-5">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-[#111111]">
-              {product.name}
-            </h1>
-            <p className="mt-1 text-xs uppercase tracking-wider text-neutral-500">
+            <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-neutral-500">
               {product.sku} · Direct SIDCO Coimbatore production
             </p>
-            {product.short_description && (
-              <p className="mt-2 text-sm leading-relaxed text-neutral-600">
-                {product.short_description}
-              </p>
-            )}
+            <h1 className="text-[19px] sm:text-[22px] lg:text-[25px] font-bold leading-snug tracking-tight text-[#111111] mt-1">
+              {product.name}
+            </h1>
           </div>
 
           <div className="rounded-lg border border-neutral-200 p-4 space-y-3">
@@ -1216,7 +1212,18 @@ export default function TableConfigurator({
         </div>
       </div>
 
-      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden border-t border-neutral-200 bg-white px-4 py-2.5 flex items-center justify-between gap-3">
+      {product.short_description && (
+        <section className="mt-8 pt-6 border-t border-neutral-200 space-y-2">
+          <h2 className="text-base sm:text-lg font-bold text-[#111111] tracking-tight">
+            Product Description
+          </h2>
+          <p className="text-sm leading-relaxed text-neutral-700 max-w-3xl">
+            {product.short_description}
+          </p>
+        </section>
+      )}
+
+      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden border-t border-neutral-200 bg-white px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-lg font-black text-[#111111] truncate">
             {priceData.requires_quote

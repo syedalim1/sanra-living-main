@@ -652,3 +652,53 @@ describe("Phase 2 instant quantity pricing schedules & bracket cache", () => {
     expect(qty20?.requires_quote).toBe(true);
   });
 });
+
+describe("Brand identity, favicon assets & mobile product page layout", () => {
+  it("provides extracted SANRA emblem favicons across required sizes, ICO, SVG, and Apple icon", async () => {
+    const requiredFiles = [
+      "app/favicon.ico",
+      "public/icons/icon.svg",
+      "public/icons/icon-16x16.png",
+      "public/icons/icon-32x32.png",
+      "public/icons/icon-48x48.png",
+      "public/icons/icon-96x96.png",
+      "public/icons/icon-192x192.png",
+      "public/icons/icon-512x512.png",
+      "public/icons/apple-touch-icon.png",
+    ];
+    for (const rel of requiredFiles) {
+      const buf = readFileSync(path.join(process.cwd(), rel));
+      expect(buf.byteLength, `${rel} must be non-empty`).toBeGreaterThan(100);
+    }
+
+    const { default: manifest } = await import("@/app/manifest");
+    const m = manifest();
+    expect(m.name).toContain("SANRA LIVING");
+    expect(m.icons?.some((i) => i.sizes === "192x192")).toBe(true);
+    expect(m.icons?.some((i) => i.sizes === "512x512")).toBe(true);
+  });
+
+  it("places VariantConfigurator product description after configurator & enquiry controls with compact title sizing", () => {
+    const src = readFileSync(
+      path.join(process.cwd(), "components/VariantConfigurator.tsx"),
+      "utf8"
+    );
+    expect(src).toContain("text-[19px] sm:text-[22px] lg:text-[25px] font-bold");
+    expect(src).toContain('objectFit="contain"');
+    const titleIdx = src.indexOf("<h1");
+    const priceIdx = src.indexOf("5. Selling price and GST summary");
+    const qtyIdx = src.indexOf("5. Quantity");
+    const whatsappBtnIdx = src.indexOf("Request WhatsApp Quote");
+    const descIdx = src.indexOf('id="product-description-heading"');
+    const specsIdx = src.indexOf('id="product-specs-heading"');
+    const relatedIdx = src.indexOf("Related Products");
+
+    expect(titleIdx).toBeGreaterThan(-1);
+    expect(priceIdx).toBeGreaterThan(titleIdx);
+    expect(qtyIdx).toBeGreaterThan(priceIdx);
+    expect(whatsappBtnIdx).toBeGreaterThan(qtyIdx);
+    expect(descIdx).toBeGreaterThan(whatsappBtnIdx);
+    expect(specsIdx).toBeGreaterThan(descIdx);
+    expect(relatedIdx).toBeGreaterThan(specsIdx);
+  });
+});
