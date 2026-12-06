@@ -1,3 +1,4 @@
+import { readProductDimensions } from "@/lib/productDimensions";
 import "server-only";
 
 import Link from "next/link";
@@ -43,8 +44,7 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
       name: row.name,
       category: row.category,
       product_type: row.product_type,
-      base_length_ft: Number(row.base_length_ft),
-      base_width_ft: Number(row.base_width_ft),
+      ...readProductDimensions(row),
       allowed_top_categories: Array.isArray(row.allowed_top_categories)
         ? (row.allowed_top_categories as string[])
         : [],

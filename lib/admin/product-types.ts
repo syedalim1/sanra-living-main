@@ -1,14 +1,13 @@
+import type { ProductDimensions } from "@/lib/productDimensions";
+
 export const PRODUCT_PLACEHOLDER = "/images/product-placeholder.svg";
 
-export interface AdminProduct {
+export interface AdminProduct extends ProductDimensions {
   id: string;
   sku: string;
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number;
-  base_width_ft: number;
-  base_height_ft?: number | null;
   pipe_spec?: string | null;
   combo_config?: Record<string, unknown> | null;
   top_category_images?: Record<string, string> | null;

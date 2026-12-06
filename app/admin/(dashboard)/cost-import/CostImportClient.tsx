@@ -46,7 +46,7 @@ export default function CostImportClient({
             </h2>
             <p className="text-xs text-neutral-500 mt-1">
               Export final manufacturing costs from your Excel costing sheet as CSV
-              (File → Save As → CSV UTF-8 / Comma delimited). Never upload the full cutting-list workbook.
+              (File → Save As → CSV UTF-8 / Comma delimited). Leave Size blank to use the standard chair variant. Other products require Size. Never upload the full cutting-list workbook.
             </p>
           </div>
           <a

@@ -1,3 +1,4 @@
+import { readProductDimensions } from "@/lib/productDimensions";
 import "server-only";
 
 import React from "react";
@@ -110,8 +111,9 @@ interface CatalogRow {
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number | string;
-  base_width_ft: number | string;
+  base_length_ft: number | string | null;
+  base_width_ft: number | string | null;
+  base_height_ft?: number | string | null;
   main_image_url: string | null;
   hover_blueprint_img?: string | null;
   from_price?: number | null;
@@ -156,7 +158,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
       const { data, error } = await supabaseServer
         .from("products")
         .select(
-          "id, sku, name, category, product_type, base_length_ft, base_width_ft, main_image_url, hover_blueprint_img, use_cases, material_tags, sort_order"
+          "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, main_image_url, hover_blueprint_img, use_cases, material_tags, sort_order"
         )
         .eq("is_active", true)
         .order("sort_order", { ascending: true });
@@ -248,8 +250,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
       name: p.name,
       category: p.category,
       product_type: p.product_type,
-      base_length_ft: Number(p.base_length_ft),
-      base_width_ft: Number(p.base_width_ft),
+      ...readProductDimensions(p),
       main_image_url: publicImageUrl(p.main_image_url),
       hover_blueprint_img: publicImageUrl(p.hover_blueprint_img),
       from_price: HAS_SUPABASE ? priceMap[p.id] ?? null : fallbackPrice,

@@ -35,8 +35,8 @@ interface TypeConfiguratorProduct {
   name: string;
   category: string;
   product_type: NonTableProductType;
-  base_length_ft: number;
-  base_width_ft: number;
+  base_length_ft: number | null;
+  base_width_ft: number | null;
   main_image_url: string;
   hover_blueprint_img?: string | null;
   warranty_text: string;

@@ -97,7 +97,7 @@ function VariantGenerator({ productId, productType, primaryMaterial, materialTag
   productType: string;
   primaryMaterial: FrameMaterialCode;
   materialTags: string[];
-  dimensions: string;
+  dimensions: string | null;
   variants: AdminVariantRowView[];
   surfaces: SurfaceOption[];
 }) {
@@ -124,7 +124,7 @@ function VariantGenerator({ productId, productType, primaryMaterial, materialTag
         )}
         <div className="space-y-3 sm:col-span-2">
           <GeneratorChoices name="sizes" title="Sizes" options={[
-            ["STANDARD", `Model size · ${dimensions}`],
+            ["STANDARD", dimensions ? `Model size · ${dimensions}` : "Standard"],
             ...sizeOptions, ["CUSTOM", "Custom · Quote only"],
           ]} defaults={generated.length ? generated.map((variant) => variant.size_code) : ["STANDARD"]} />
           <label className="block max-w-sm text-sm font-medium">
@@ -260,7 +260,7 @@ export default function VariantCostingPanel({ productId, productType, variants, 
   profiles: ProfileOption[];
   primaryMaterial: FrameMaterialCode;
   materialTags: string[];
-  dimensions: string;
+  dimensions: string | null;
 }) {
   const [bulkState, bulkAction, pending] = useActionState(bulkUpdateVariantsAction, initialState);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);

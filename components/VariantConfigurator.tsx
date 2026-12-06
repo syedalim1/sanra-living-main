@@ -1,5 +1,6 @@
 "use client";
 
+import { formatProductDimensions, type ProductDimensions } from "@/lib/productDimensions";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -17,15 +18,12 @@ import { addEnquiryItem } from "@/lib/enquiryBasket";
 import type { PublicProductVariant } from "@/lib/variants/types";
 import type { PublicBuildCategory } from "@/lib/buildCategory";
 
-export interface VariantConfiguratorProduct {
+export interface VariantConfiguratorProduct extends ProductDimensions {
   id: string;
   sku: string;
   name: string;
   category: string;
   product_type: string;
-  base_length_ft: number;
-  base_width_ft: number;
-  base_height_ft: number;
   main_image_url: string;
   gallery_images: string[];
   short_description: string | null;
@@ -138,6 +136,11 @@ export default function VariantConfigurator({
     }
     return [...seen.entries()].map(([code, label]) => ({ code, label }));
   }, [surfaceVariants]);
+
+  const hideSizePicker = product.product_type === "CHAIR" && sizes.length === 1
+    && sizes[0].code === "STANDARD" && surfaceVariants.every((variant) =>
+      !formatProductDimensions({ base_length_ft: variant.length_ft, base_width_ft: variant.width_ft, base_height_ft: variant.height_ft })
+    );
 
   const [selectedSize, setSelectedSize] = useState<string>(
     sizes[0]?.code ?? "STANDARD"
@@ -494,7 +497,7 @@ export default function VariantConfigurator({
           )}
 
           {/* 4. Size */}
-          {sizes.length > 0 && (
+          {sizes.length > 0 && !hideSizePicker && (
             <div className="space-y-2">
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600">
                 4. Size &amp; Dimensions

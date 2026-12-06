@@ -1,5 +1,6 @@
 "use client";
 
+import { DIMENSION_FIELDS, requiresProductDimensions } from "@/lib/productDimensions";
 import { startTransition, useActionState, useEffect, useRef, useState, type DragEvent } from "react";
 import { ImagePlus, Loader2, Plus, Save, X } from "lucide-react";
 import { saveProductAction } from "@/app/admin/(dashboard)/products/actions";
@@ -451,14 +452,10 @@ export default function ProductForm({
 
       <EditorSection id="dimensions" title="Dimensions and materials">
         <div className="grid grid-cols-3 gap-2 sm:gap-4">
-          {([
-            ["base_length_ft", "Length", product?.base_length_ft],
-            ["base_width_ft", "Width", product?.base_width_ft],
-            ["base_height_ft", "Height", product?.base_height_ft ?? 2.5],
-          ] as const).map(([field, label, value]) => (
+          {DIMENSION_FIELDS.map(([field, label]) => (
             <label key={field} className="min-w-0 text-sm font-semibold">
               {label} <span className="font-normal text-neutral-500">(ft)</span>
-              <input name={field} type="number" step="0.01" min="0.01" max="200" required defaultValue={value ?? ""} className={editorInput} />
+              <input name={field} type="number" step="0.01" min="0.01" max="200" required={requiresProductDimensions(productType)} defaultValue={product?.[field] ?? ""} className={editorInput} />
             </label>
           ))}
         </div>

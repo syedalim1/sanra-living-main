@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { revalidateTag } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
+import { requiresProductDimensions } from "@/lib/productDimensions";
 import type { VariantAvailability } from "@/lib/variants/types";
 
 export interface CostImportCsvRow {
@@ -103,7 +104,6 @@ export function parseCostImportCsv(csvText: string): CostImportCsvRow[] {
     "model_number",
     "frame_material",
     "build_category",
-    "size",
     "final_manufacturing_cost",
   ];
   for (const col of required) {
@@ -163,7 +163,7 @@ export async function stageCostImport(params: {
 
   const [productsRes, buildCatsRes, surfacesRes, variantsRes, pricingRes] =
     await Promise.all([
-      supabaseServer.from("products").select("id, sku"),
+      supabaseServer.from("products").select("id, sku, product_type"),
       supabaseServer
         .from("build_categories")
         .select("id, code, frame_material, public_label"),
@@ -185,7 +185,7 @@ export async function stageCostImport(params: {
   const productBySku = new Map(
     (productsRes.data ?? []).map((p) => [
       String(p.sku).trim().toUpperCase(),
-      p.id as string,
+      { id: p.id as string, type: String(p.product_type) },
     ])
   );
   const buildCatByKey = new Map(
@@ -224,12 +224,14 @@ export async function stageCostImport(params: {
     let matchedVariantCode: string | null = null;
     let existingCost: number | null = null;
 
-    const productId = productBySku.get(sku);
+    const product = productBySku.get(sku);
     const buildCategoryId = buildCatByKey.get(`${frameMaterial}:${buildLabel}`);
     const surfaceId = surfaceKey ? surfaceByKey.get(surfaceKey) ?? null : null;
 
-    if (!productId) {
+    if (!product) {
       validationError = `Unknown model number: ${sku}`;
+    } else if (!sizeKey && requiresProductDimensions(product.type)) {
+      validationError = "Size is required for this product type.";
     } else if (!buildCategoryId) {
       validationError = `Invalid frame/build combination: ${raw.frame_material} / ${raw.build_category}`;
     } else if (surfaceKey && !surfaceId) {
@@ -237,18 +239,22 @@ export async function stageCostImport(params: {
     } else if (!Number.isFinite(costNum) || costNum <= 0) {
       validationError = "Manufacturing cost must be greater than 0.";
     } else {
-      const variant = (variantsRes.data ?? []).find(
+      const matches = (variantsRes.data ?? []).filter(
         (v) =>
-          v.product_id === productId &&
+          v.product_id === product.id &&
           v.frame_material === frameMaterial &&
           v.build_category_id === buildCategoryId &&
           (surfaceId ? v.surface_option_id === surfaceId : v.surface_option_id == null) &&
-          (String(v.size_code).toLowerCase() === sizeKey ||
-            String(v.size_label).toLowerCase() === sizeKey)
+          (sizeKey
+            ? String(v.size_code).toLowerCase() === sizeKey || String(v.size_label).toLowerCase() === sizeKey
+            : String(v.size_code).toUpperCase() === "STANDARD")
       );
 
+      const [variant] = matches;
       if (!variant) {
         validationError = "No matching product variant found.";
+      } else if (!sizeKey && matches.length > 1) {
+        validationError = "More than one standard chair variant matches. Resolve the duplicate variants before importing.";
       } else if (seenVariantCodes.has(variant.variant_code as string)) {
         validationError = `Duplicate variant in import file: ${variant.variant_code}`;
       } else {

@@ -1,3 +1,4 @@
+import { DIMENSION_FIELDS, requiresProductDimensions } from "@/lib/productDimensions";
 import { z } from "zod";
 import { USE_CASES } from "@/lib/useCases";
 
@@ -93,6 +94,11 @@ const DimensionSchema = z
   .max(200)
   .refine(hasAtMostTwoDecimals, { message: "Use at most 2 decimal places." });
 
+const OptionalDimensionSchema = z.preprocess(
+  (value) => typeof value === "string" ? (value.trim() === "" ? null : Number(value)) : value ?? null,
+  DimensionSchema.nullable(),
+);
+
 export const ProductFormSchema = z.object({
   sku: z
     .string()
@@ -112,9 +118,9 @@ export const ProductFormSchema = z.object({
     .min(2)
     .max(40)
     .regex(/^[A-Z0-9_]+$/, { message: "Product type must be uppercase letters, numbers or underscores." }),
-  base_length_ft: DimensionSchema,
-  base_width_ft: DimensionSchema,
-  base_height_ft: DimensionSchema,
+  base_length_ft: OptionalDimensionSchema,
+  base_width_ft: OptionalDimensionSchema,
+  base_height_ft: OptionalDimensionSchema,
   short_description: z.string().trim().max(2000).optional().default(""),
   pipe_spec: z.string().trim().max(160).optional().default(""),
   frame_material: z.enum(FRAME_MATERIALS).default("MS"),
@@ -129,6 +135,13 @@ export const ProductFormSchema = z.object({
   direct_price: NonNegativeMoney.max(100000000).nullable().optional(),
   granite_top_price: NonNegativeMoney.max(100000000).nullable().optional(),
   wood_top_price: NonNegativeMoney.max(100000000).nullable().optional(),
+}).superRefine((values, context) => {
+  if (!requiresProductDimensions(values.product_type)) return;
+  for (const [field, label] of DIMENSION_FIELDS) {
+    if (values[field] === null) {
+      context.addIssue({ code: "custom", path: [field], message: `${label} is required.` });
+    }
+  }
 });
 
 export type ProductFormValues = z.infer<typeof ProductFormSchema>;
