@@ -16,11 +16,11 @@ const supabaseWs = supabase.replace(/^http/, "ws");
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com${isProduction ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${supabase} https://*.supabase.co https://images.unsplash.com`,
+  `img-src 'self' data: blob: ${supabase} https://*.supabase.co https://images.unsplash.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com`,
   "font-src 'self' data:",
-  `connect-src 'self' ${supabase} https://*.supabase.co ${supabaseWs} wss://*.supabase.co https://wa.me${
+  `connect-src 'self' ${supabase} https://*.supabase.co ${supabaseWs} wss://*.supabase.co https://wa.me https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com${
     isProduction ? "" : " ws: http: https:"
   }`,
   "frame-ancestors 'none'",
@@ -30,6 +30,11 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   ...(isProduction ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
+
+const restrictedContentSecurityPolicy = contentSecurityPolicy
+  .replaceAll(" https://www.googletagmanager.com", "")
+  .replaceAll(" https://*.google-analytics.com", "")
+  .replaceAll(" https://*.analytics.google.com", "");
 
 const globalSecurityHeaders = [
   {
@@ -61,6 +66,7 @@ const catalogCacheHeaders = [
 ];
 
 const adminSecurityHeaders = [
+  { key: "Content-Security-Policy", value: restrictedContentSecurityPolicy },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "no-referrer" },
@@ -128,6 +134,10 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      { source: "/track", headers: adminSecurityHeaders },
+      { source: "/track/:path*", headers: adminSecurityHeaders },
+      { source: "/staff", headers: adminSecurityHeaders },
+      { source: "/staff/:path*", headers: adminSecurityHeaders },
       { source: "/admin", headers: adminSecurityHeaders },
       { source: "/admin/:path*", headers: adminSecurityHeaders },
       { source: "/api/admin/:path*", headers: adminSecurityHeaders },

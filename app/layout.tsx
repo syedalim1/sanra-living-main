@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import PublicAnalytics from "@/components/PublicAnalytics";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { buildOrganizationJsonLd } from "@/lib/seo/structuredData";
-import AnalyticsTracker from "@/components/public/AnalyticsTracker";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -71,7 +72,6 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const orgJsonLd = buildOrganizationJsonLd();
-  const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim() || undefined;
 
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
@@ -82,8 +82,11 @@ export default function RootLayout({
             __html: JSON.stringify(orgJsonLd).replace(/</g, "\\u003c"),
           }}
         />
-        <AnalyticsTracker gaId={gaId} />
         {children}
+        <Suspense fallback={null}>
+          <PublicAnalytics />
+        </Suspense>
+
       </body>
     </html>
   );
