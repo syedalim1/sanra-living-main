@@ -66,10 +66,6 @@ export function formatRateNumber(value: number): string {
 export const MATERIAL_TAGS = ["MS", "SS", "WOOD", "GRANITE", "PLYWOOD"] as const;
 export const TOP_CATEGORIES = ["WOOD", "STONE"] as const;
 export const FRAME_MATERIALS = ["MS", "SS"] as const;
-export const WARRANTY_PRESETS = {
-  MS: "3-Yr Welding Warranty",
-  SS: "3-Yr SS Replacement Guarantee",
-} as const;
 export const PRODUCT_TYPES = [
   "TABLE",
   "CHAIR",
@@ -91,11 +87,14 @@ export const VARIANT_FRAME_COLORS = [
 
 export const SKU_PATTERN = /^[A-Z0-9]+(?:-[A-Z0-9]+)+$/;
 
-const DimensionSchema = z
+const DimensionUnitSchema = z.enum(["ft", "in", "mm", "cm"]);
+
+const OptionalDimensionFeetSchema = z
   .number()
-  .min(1, { message: "Enter at least 1 ft." })
-  .max(200)
-  .refine(hasAtMostTwoDecimals, { message: "Use at most 2 decimal places." });
+  .positive({ message: "Dimensions must be greater than 0." })
+  .max(500, { message: "Dimension exceeds maximum allowed size." })
+  .nullable()
+  .optional();
 
 export const ProductFormSchema = z.object({
   sku: z
@@ -116,17 +115,30 @@ export const ProductFormSchema = z.object({
     .min(2)
     .max(40)
     .regex(/^[A-Z0-9_]+$/, { message: "Product type must be uppercase letters, numbers or underscores." }),
-  base_length_ft: DimensionSchema,
-  base_width_ft: DimensionSchema,
-  base_height_ft: z.number().min(0).max(200),
+  base_length_ft: OptionalDimensionFeetSchema,
+  base_width_ft: OptionalDimensionFeetSchema,
+  base_height_ft: OptionalDimensionFeetSchema,
+  dimension_units: z
+    .object({
+      length: DimensionUnitSchema.default("ft"),
+      width: DimensionUnitSchema.default("ft"),
+      height: DimensionUnitSchema.default("ft"),
+    })
+    .optional(),
   short_description: z.string().trim().max(2000).optional().default(""),
   pipe_spec: z.string().trim().max(160).optional().default(""),
+  available_frame_materials: z
+    .array(z.enum(FRAME_MATERIALS))
+    .min(1, { message: "Select at least one frame material (MS or SS)." })
+    .max(2)
+    .default(["MS"]),
   frame_material: z.enum(FRAME_MATERIALS).default("MS"),
   use_cases: z.array(z.string().trim().min(1).max(40)).max(20),
   material_tags: z.array(z.string().trim().min(1).max(40)).max(20),
   sort_order: z.number().int().min(0).max(100000),
   warranty_text: z.string().trim().min(2).max(240),
-  is_active: z.boolean(),
+  warranty_years: z.number().int().min(0).max(50).nullable().optional(),
+  warranty_terms: z.string().trim().max(800).nullable().optional(),
   is_knockdown_available: z.boolean(),
   allowed_top_categories: z.array(z.enum(TOP_CATEGORIES)).max(TOP_CATEGORIES.length),
   direct_price: NonNegativeMoney.max(100000000).nullable().optional(),

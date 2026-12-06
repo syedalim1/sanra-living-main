@@ -9,10 +9,7 @@ import { generateQuoteRef } from "@/lib/quoteRef";
 import { ConfigEnvelopeSchema, ConfigPriceInputSchema } from "@/lib/schemas";
 import { buildQuotePdf } from "@/lib/pdf/quotePdf";
 import { checkSharedRateLimit } from "@/lib/rateLimit";
-function getWebsiteName(req: NextRequest): string {
-  const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  return forwardedHost || req.headers.get("host") || req.nextUrl.host || "SANRA LIVING";
-}
+import { SITE_URL } from "@/lib/site";
 
 export async function POST(req: NextRequest) {
   try {
@@ -87,7 +84,7 @@ export async function POST(req: NextRequest) {
       },
       reference,
       issueDate: new Date(),
-      websiteName: getWebsiteName(req),
+      websiteName: SITE_URL,
     });
 
     return new NextResponse(Buffer.from(pdfBytes), {

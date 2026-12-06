@@ -6,22 +6,36 @@ import { usePathname } from "next/navigation";
 import {
   Menu,
   X,
+  LayoutDashboard,
   SlidersHorizontal,
   Package,
+  Layers,
+  FileSpreadsheet,
+  Images,
+  Camera,
   ClipboardList,
   Users,
-  ListTree,
+  Search,
+  Settings,
+  History,
   LogOut,
   ExternalLink,
 } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 
 const NAV_ITEMS = [
-  { label: "Rates", href: "/admin/rates", icon: SlidersHorizontal },
-  { label: "Options", href: "/admin/options", icon: ListTree },
+  { label: "Dashboard", href: "/admin", icon: LayoutDashboard, exact: true },
   { label: "Products", href: "/admin/products", icon: Package },
+  { label: "Dining Sets", href: "/admin/sets", icon: Layers },
+  { label: "Cost Import", href: "/admin/cost-import", icon: FileSpreadsheet },
+  { label: "Pricing Rules", href: "/admin/pricing-rules", icon: SlidersHorizontal },
+  { label: "Enquiries", href: "/admin/leads", icon: Users, badgeKey: "leads" },
   { label: "Orders", href: "/admin/orders", icon: ClipboardList },
-  { label: "Leads", href: "/admin/leads", icon: Users, badgeKey: "leads" },
+  { label: "Projects", href: "/admin/projects", icon: Images },
+  { label: "Media", href: "/admin/media", icon: Camera },
+  { label: "SEO", href: "/admin/seo", icon: Search },
+  { label: "Settings", href: "/admin/options", icon: Settings },
+  { label: "Audit History", href: "/admin/audit", icon: History },
 ];
 
 function SidebarContent({
@@ -34,6 +48,7 @@ function SidebarContent({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   return (
     <div className="h-full flex flex-col bg-[#111111] text-neutral-300">
@@ -47,16 +62,24 @@ function SidebarContent({
       <nav className="flex-1 px-3 py-4 space-y-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = item.exact
+            ? pathname === item.href
+            : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const isPending = pendingHref === item.href && !active;
           return (
             <Link
               key={item.href}
               href={item.href}
-              onClick={onNavigate}
+              onClick={() => {
+                setPendingHref(item.href);
+                onNavigate?.();
+              }}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors ${
                 active
                   ? "bg-white text-black"
-                  : "text-neutral-300 hover:bg-neutral-900 hover:text-white"
+                  : isPending
+                    ? "bg-neutral-800 text-white"
+                    : "text-neutral-300 hover:bg-neutral-900 hover:text-white"
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -114,7 +137,7 @@ export default function AdminShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7]">
+    <div className="min-h-screen bg-[#F5F5F7] overflow-x-hidden">
       <aside className="hidden lg:block fixed inset-y-0 left-0 w-64 z-40">
         <SidebarContent email={email} newLeadCount={newLeadCount} />
       </aside>
@@ -162,8 +185,8 @@ export default function AdminShell({
         </div>
       )}
 
-      <main className="lg:pl-64">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10">{children}</div>
+      <main className="lg:pl-64 min-w-0">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 min-w-0">{children}</div>
       </main>
     </div>
   );

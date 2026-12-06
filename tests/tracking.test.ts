@@ -10,6 +10,7 @@ import {
   normalizePhoneLast4,
   normalizeTrackingCode,
 } from "../lib/tracking/mask";
+import { trackingShareText, trackingWhatsAppUrl } from "../lib/tracking/share";
 import type {
   PhotoRecord,
   StageEvent,
@@ -84,12 +85,35 @@ describe("tracking privacy helpers", () => {
     expect(maskPhone("03")).toBe("+91 ******");
   });
 
-  it("normalizes codes with or without the SANRA prefix", () => {
-    expect(normalizeTrackingCode("7k9p")).toBe("SANRA-7K9P");
-    expect(normalizeTrackingCode("SANRA-7K9P")).toBe("SANRA-7K9P");
-    expect(normalizeTrackingCode("sanra7k9p")).toBe("SANRA-7K9P");
-    expect(normalizeTrackingCode("SANRA-0O1I")).toBeNull();
+  it.each([
+    ["7k9p", "SANRA-7K9P"],
+    ["SANRA-7K9P", "SANRA-7K9P"],
+    ["sanra7k9p", "SANRA-7K9P"],
+    [" slo-a1b2c3d4 ", "SLO-A1B2C3D4"],
+    ["sloa1b2c3d4", "SLO-A1B2C3D4"],
+    ["a1b2c3d4", "SLO-A1B2C3D4"],
+    ["SLO-00000000", "SLO-00000000"],
+    ["SANRA-0O1I", null],
+    ["SLO-A1B2C3G4", null],
+    ["SLO-A1B2C3D", null],
+    ["SLO-A1B2C3D4F", null],
+    ["SLO-7K9P", null],
+    ["SANRA-A1B2C3D4", null],
+  ])("normalizes %s to %s", (input, expected) => {
+    expect(normalizeTrackingCode(input)).toBe(expected);
+  });
+
+  it("normalizes the last four digits of a phone number", () => {
     expect(normalizePhoneLast4("98765 5303")).toBe("5303");
+  });
+
+  it.each(["SLO-A1B2C3D4", "SANRA-7K9P"])("shares %s separately from the official tracking URL", (code) => {
+    const url = "https://sanraliving.com/track";
+    expect(trackingShareText(code)).toBe(`Tracking code: ${code}\nTrack: ${url}`);
+    const whatsapp = new URL(trackingWhatsAppUrl(code, "+91 70000 00001", "READY"));
+    expect(whatsapp.origin + whatsapp.pathname).toBe("https://wa.me/917000000001");
+    expect(whatsapp.searchParams.get("text")).toContain(`order ${code} is now Ready`);
+    expect(whatsapp.searchParams.get("text")).toContain(`open ${url} and enter your code`);
   });
 });
 
@@ -124,12 +148,15 @@ describe("tracking verification", () => {
     expect(unknownCode.kind).toBe("generic_failure");
   });
 
-  it("locks a code after five failed attempts", async () => {
-    const store = makeStore();
+  it.each([
+    ["SANRA-AAAA", "aaaa"],
+    ["SLO-A1B2C3D4", "sloa1b2c3d4"],
+  ])("locks %s across input formats after five failures", async (canonicalCode, alias) => {
+    const store = makeStore({ ...order, tracking_code: canonicalCode });
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const result = await verifyTracking({
-        code: "SANRA-AAAA",
+        code: alias,
         last4: "1111",
         ipHash: "hash",
         store,
@@ -139,8 +166,8 @@ describe("tracking verification", () => {
     }
 
     const locked = await verifyTracking({
-      code: "SANRA-AAAA",
-      last4: "1111",
+      code: canonicalCode,
+      last4: "5303",
       ipHash: "hash",
       store,
       now,
@@ -196,6 +223,11 @@ describe("public tracking payload", () => {
         "stage_timeline",
         "warranty_available",
         "warranty_expiry_date",
+        "warranty_is_mixed",
+        "warranty_period_label",
+        "warranty_start_date",
+        "warranty_terms",
+        "warranty_years",
       ].sort()
     );
 
@@ -211,19 +243,28 @@ describe("public tracking payload", () => {
     });
   });
 
-  it("marks warranty unavailable before READY", () => {
+  it("marks warranty unavailable before DELIVERED / handover", () => {
     expect(isWarrantyEligible(order)).toBe(false);
     expect(
       isWarrantyEligible({
         current_stage: "READY",
-        warranty_expiry_date: "2027-11-17",
+        delivered_on: null,
+        warranty_expiry_date: null,
+      })
+    ).toBe(false);
+    expect(
+      isWarrantyEligible({
+        current_stage: "DELIVERED",
+        delivered_on: "2026-11-17",
+        warranty_expiry_date: "2036-11-17",
       })
     ).toBe(true);
     expect(
       isWarrantyEligible({
         current_stage: "READY",
-        warranty_expiry_date: null,
+        delivered_on: "2026-11-17",
+        warranty_expiry_date: "2031-11-17",
       })
-    ).toBe(false);
+    ).toBe(true);
   });
 });

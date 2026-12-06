@@ -2,7 +2,7 @@ import "server-only";
 
 import Link from "next/link";
 import { connection } from "next/server";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Upload } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
@@ -13,8 +13,10 @@ export const metadata = {
   title: "Products | SANRA Internal",
 };
 
+const PAGE_SIZE = 25;
+
 interface ProductsPageProps {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
 }
 
 export const instant = false;
@@ -23,10 +25,32 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
   await connection();
   await requireAdmin();
   const db = createServerClient();
-  const { q } = await searchParams;
+  const { q, page: pageParam } = await searchParams;
+
+  const trimmedQuery = (q ?? "").trim();
+  const safePattern = trimmedQuery.replace(/[,%()]/g, "").slice(0, 80);
+  const currentPage = Math.max(1, Math.trunc(Number(pageParam) || 1));
+  const from = (currentPage - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
+
+  let queryBuilder = db
+    .from("products")
+    .select(
+      "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, ms_main_image_url, ss_main_image_url, image_review_required, allowed_top_categories, is_knockdown_available, warranty_text, main_image_url, hover_blueprint_img, is_active, use_cases, material_tags, sort_order",
+      { count: "exact" }
+    )
+    .order("sort_order")
+    .order("sku")
+    .range(from, to);
+
+  if (safePattern) {
+    queryBuilder = queryBuilder.or(
+      `sku.ilike.%${safePattern}%,name.ilike.%${safePattern}%,category.ilike.%${safePattern}%`
+    );
+  }
 
   const [productResult, priceMap] = await Promise.all([
-    db.from("products").select("*").order("sort_order").order("sku"),
+    queryBuilder,
     getCachedFromPrices(),
   ]);
 
@@ -34,38 +58,34 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
     throw new Error("Unable to load products.");
   }
 
-  const query = (q ?? "").trim().toLowerCase();
+  const totalCount = productResult.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  const products: AdminProduct[] = (productResult.data ?? [])
-    .map((row) => ({
-      id: row.id,
-      sku: row.sku,
-      name: row.name,
-      category: row.category,
-      product_type: row.product_type,
-      base_length_ft: Number(row.base_length_ft),
-      base_width_ft: Number(row.base_width_ft),
-      allowed_top_categories: Array.isArray(row.allowed_top_categories)
-        ? (row.allowed_top_categories as string[])
-        : [],
-      is_knockdown_available: Boolean(row.is_knockdown_available),
-      warranty_text: row.warranty_text,
-      main_image_url: row.main_image_url,
-      hover_blueprint_img: row.hover_blueprint_img,
-      is_active: Boolean(row.is_active),
-      use_cases: Array.isArray(row.use_cases) ? (row.use_cases as string[]) : [],
-      material_tags: Array.isArray(row.material_tags) ? (row.material_tags as string[]) : [],
-      sort_order: Number(row.sort_order ?? 100),
-      from_price: priceMap[row.id] ?? null,
-    }))
-    .filter((product) => {
-      if (!query) return true;
-      return (
-        product.name.toLowerCase().includes(query) ||
-        product.sku.toLowerCase().includes(query) ||
-        product.category.toLowerCase().includes(query)
-      );
-    });
+  const products: AdminProduct[] = (productResult.data ?? []).map((row) => ({
+    id: row.id,
+    sku: row.sku,
+    name: row.name,
+    category: row.category,
+    product_type: row.product_type,
+    base_length_ft: row.base_length_ft != null ? Number(row.base_length_ft) : null,
+    base_width_ft: row.base_width_ft != null ? Number(row.base_width_ft) : null,
+    base_height_ft: row.base_height_ft != null ? Number(row.base_height_ft) : null,
+    ms_main_image_url: row.ms_main_image_url ?? null,
+    ss_main_image_url: row.ss_main_image_url ?? null,
+    image_review_required: Boolean(row.image_review_required),
+    allowed_top_categories: Array.isArray(row.allowed_top_categories)
+      ? (row.allowed_top_categories as string[])
+      : [],
+    is_knockdown_available: Boolean(row.is_knockdown_available),
+    warranty_text: row.warranty_text,
+    main_image_url: row.main_image_url,
+    hover_blueprint_img: row.hover_blueprint_img,
+    is_active: Boolean(row.is_active),
+    use_cases: Array.isArray(row.use_cases) ? (row.use_cases as string[]) : [],
+    material_tags: Array.isArray(row.material_tags) ? (row.material_tags as string[]) : [],
+    sort_order: Number(row.sort_order ?? 100),
+    from_price: priceMap[row.id] ?? null,
+  }));
 
   return (
     <div className="space-y-6">
@@ -83,13 +103,22 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
           </p>
         </div>
 
-        <Link
-          href="/admin/products/new"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-black text-white text-[11px] font-bold uppercase tracking-wider"
-        >
-          <Plus className="w-4 h-4" />
-          Add New Product
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/products/bulk"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-800 text-[11px] font-bold uppercase tracking-wider"
+          >
+            <Upload className="w-4 h-4" />
+            Bulk Upload CSV
+          </Link>
+          <Link
+            href="/admin/products/new"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-black text-white text-[11px] font-bold uppercase tracking-wider"
+          >
+            <Plus className="w-4 h-4" />
+            Add New Product
+          </Link>
+        </div>
       </div>
 
       <form method="get" className="flex items-center gap-2 max-w-md">
@@ -111,7 +140,13 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
         </button>
       </form>
 
-      <ProductsTable products={products} />
+      <ProductsTable
+        products={products}
+        query={trimmedQuery}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalCount={totalCount}
+      />
     </div>
   );
 }

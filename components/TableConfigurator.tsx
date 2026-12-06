@@ -4,6 +4,10 @@ import { trackStorefrontEvent } from "@/lib/storefrontAnalytics";
 import React, { useState, useEffect, useTransition, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import {
+  type DimensionUnitsMap,
+} from "@/lib/dimensions";
+import { resolveMaterialMainImage } from "@/lib/media/materialImages";
 import WatermarkedImage from "@/components/WatermarkedImage";
 import {
   FRAME_MATERIAL_OPTIONS,
@@ -13,6 +17,7 @@ import {
   isFrameMaterial,
   type ConfigOption,
 } from "@/lib/configuratorOptions";
+import { buildCategoryForCode } from "@/lib/buildCategory";
 import {
   ChevronDown,
   Sparkles,
@@ -61,9 +66,15 @@ interface TableConfiguratorProps {
     sku: string;
     name: string;
     category: string;
-    base_length_ft: number;
-    base_width_ft: number;
+    base_length_ft: number | null;
+    base_width_ft: number | null;
     main_image_url: string;
+    ms_main_image_url?: string | null;
+    ss_main_image_url?: string | null;
+    ms_gallery_images?: string[] | null;
+    ss_gallery_images?: string[] | null;
+    image_review_required?: boolean;
+    dimension_units?: Partial<DimensionUnitsMap> | null;
     hover_blueprint_img?: string | null;
     warranty_text: string;
     allowed_top_categories: string[];
@@ -79,7 +90,6 @@ interface TableConfiguratorProps {
   options: ConfigOption[];
   visualVariants: VisualVariant[];
   topCategoryImages?: Record<string, string> | null;
-  pipeSpec?: string | null;
   chairAddonPrice?: number | null;
   fromPrice?: number | null;
 }
@@ -89,7 +99,6 @@ export default function TableConfigurator({
   options,
   visualVariants,
   topCategoryImages,
-  pipeSpec,
   chairAddonPrice,
   fromPrice,
 }: TableConfiguratorProps) {
@@ -593,11 +602,21 @@ export default function TableConfigurator({
       ? readTopCategoryImage(product.top_category_images ?? null, legacyTopCategoryKey)
       : null);
 
+  const materialMainImage = resolveMaterialMainImage({
+    material: selectedFrameMaterial,
+    msMainImage: product.ms_main_image_url,
+    ssMainImage: product.ss_main_image_url,
+    msGallery: product.ms_gallery_images,
+    ssGallery: product.ss_gallery_images,
+    legacyMainImage: product.main_image_url,
+    legacyMaterial: product.frame_material,
+    imageReviewRequired: product.image_review_required,
+  });
+
   const mainImageUrl =
     (activeThumbnailIndex === 0 ? topVariantImage : null) ||
     matchedVariant?.preview_image_url ||
-    product.main_image_url ||
-    product.hover_blueprint_img ||
+    materialMainImage ||
     null;
 
   const blueprintImage = product.hover_blueprint_img ?? null;
@@ -698,9 +717,7 @@ export default function TableConfigurator({
     selectedTopTab;
 
   const gaugeLabel = (option: ConfigOption) => {
-    const short = option.label_en.split("(")[0].trim();
-    if (option.option_code === "G16") return "16G Recommended";
-    return short.replace(" Gauge", "G");
+    return buildCategoryForCode(option.option_code) ?? "Standard";
   };
 
   const section = (
@@ -757,8 +774,8 @@ export default function TableConfigurator({
                       <span>{Number(product.base_height_ft ?? 2.5)} ft</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Pipe</span>
-                      <span className="text-right max-w-[60%]">{pipeSpec || "Steel tube frame"}</span>
+                      <span>Frame</span>
+                      <span className="text-right max-w-[60%]">Commercial steel frame</span>
                     </div>
                   </div>
                 </div>
@@ -840,12 +857,6 @@ export default function TableConfigurator({
               {quantity > 1 && priceData.unit_price != null && (
                 <p className="mt-1 text-xs text-neutral-500">
                   ₹{priceData.unit_price.toLocaleString("en-IN")} per unit
-                </p>
-              )}
-
-              {quantity >= 4 && !priceData.requires_quote && (
-                <p className="mt-1.5 text-xs text-neutral-500">
-                  Bulk discount available. Confirm best price on WhatsApp.
                 </p>
               )}
             </div>
@@ -1006,7 +1017,7 @@ export default function TableConfigurator({
 
                 {selectedFrameMaterial === "MS" && (
                   <>
-                    <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Pipe gauge">
+                    <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Build category">
                       {gauges.map((gauge) => (
                         <button
                           key={gauge.option_code}
@@ -1025,11 +1036,7 @@ export default function TableConfigurator({
                       ))}
                     </div>
                     <p className="text-xs text-neutral-500">
-                      {currentGaugeOption?.load_kg
-                        ? `${currentGaugeOption.load_kg} Kg tested · `
-                        : ""}
-                      {currentGaugeOption?.warranty_text || product.warranty_text} · Cafe,
-                      hotel, IT office
+                      {currentGaugeOption?.warranty_text || product.warranty_text} · Commercial &amp; hospitality use
                     </p>
                   </>
                 )}

@@ -20,6 +20,7 @@ import {
   Truck,
 } from "lucide-react";
 import PincodeEstimator from "@/components/PincodeEstimator";
+import { resolveMaterialMainImage } from "@/lib/media/materialImages";
 import type { ConfigOption } from "@/lib/configuratorOptions";
 import {
   buildSelectionKey,
@@ -36,9 +37,15 @@ interface TypeConfiguratorProduct {
   name: string;
   category: string;
   product_type: NonTableProductType;
-  base_length_ft: number;
-  base_width_ft: number;
+  base_length_ft: number | null;
+  base_width_ft: number | null;
   main_image_url: string;
+  ms_main_image_url?: string | null;
+  ss_main_image_url?: string | null;
+  ms_gallery_images?: string[] | null;
+  ss_gallery_images?: string[] | null;
+  image_review_required?: boolean;
+  frame_material?: string | null;
   hover_blueprint_img?: string | null;
   warranty_text: string;
   short_description?: string | null;
@@ -233,8 +240,8 @@ function featureBadges(
       icon: ShieldCheck,
       text:
         selections.GRADE === "SSG_304"
-          ? "Food-grade Stainless Steel 304"
-          : "Indoor Stainless Steel 202",
+          ? "Commercial Stainless Steel — Heavy Duty"
+          : "Commercial Stainless Steel — Standard",
     },
     { icon: Droplets, text: "Easy to clean" },
     { icon: Sparkles, text: "Rust-proof finish" },
@@ -498,8 +505,19 @@ export default function TypeConfigurator({
   const matchedVariant = visualVariants.find(
     (variant) => variant.selection_key === selectionKey
   );
+  const isSS = isSSSelection(product.product_type, selections);
+  const materialMainImage = resolveMaterialMainImage({
+    material: isSS ? "SS" : "MS",
+    msMainImage: product.ms_main_image_url,
+    ssMainImage: product.ss_main_image_url,
+    msGallery: product.ms_gallery_images,
+    ssGallery: product.ss_gallery_images,
+    legacyMainImage: product.main_image_url,
+    legacyMaterial: product.frame_material,
+    imageReviewRequired: product.image_review_required,
+  });
   const previewUrl =
-    matchedVariant?.preview_image_url || product.main_image_url || null;
+    matchedVariant?.preview_image_url || materialMainImage || null;
   const activeImage =
     activeThumbnailIndex === 1 && product.hover_blueprint_img
       ? product.hover_blueprint_img
@@ -519,7 +537,6 @@ export default function TypeConfigurator({
 
   const badges = featureBadges(product.product_type, selections);
   const completeSet = completeSetLink(product.product_type);
-  const isSS = isSSSelection(product.product_type, selections);
   const selectedPincode = selections.BUILD_TYPE;
   const totalPrice = priceData.total_price;
   const unitPrice = priceData.unit_price;

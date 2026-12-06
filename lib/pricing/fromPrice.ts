@@ -2,6 +2,14 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { calculateTypePrice } from "./typePricing";
+import { evaluateVariantPricing } from "./variantPricingEngine";
+import type {
+  PrivateBulkRule,
+  PrivatePricingProfile,
+  PrivatePricingTier,
+  PrivateVariantPricing,
+  VariantAvailability,
+} from "@/lib/variants/types";
 
 interface RawProductData {
   id: string;
@@ -101,52 +109,79 @@ function roundUpToClean99(val: number): number {
  */
 async function computeAllFromPricesInternal(): Promise<Record<string, number | null>> {
   try {
-    // 1. Fetch products. Archived products are included so the admin product
-    // list can still show their price; public pages only render active rows.
-    const { data: products, error: pErr } = await supabaseServer
-      .from("products")
-      .select("id, product_type, allowed_top_categories");
+    // 1. Fetch all required pricing datasets in parallel (no N+1 waterfalls).
+    const [
+      productsRes,
+      rulesRes,
+      materialsRes,
+      globalRowsRes,
+      optionPriceRowsRes,
+      publishedVariantsRes,
+      profilesRes,
+      bulkRulesRes,
+      tiersRes,
+    ] = await Promise.all([
+      supabaseServer
+        .from("products")
+        .select("id, product_type, allowed_top_categories"),
+      supabaseServer
+        .from("product_pricing_rules")
+        .select(
+          "product_id, base_pipe_weight_18g_kg, top_area_sqft, consumables_cost, labor_cost, overhead_pct, retail_margin_pct, direct_price, granite_top_price, wood_top_price"
+        ),
+      supabaseServer
+        .from("material_rates")
+        .select("material_code, category, cost_per_unit"),
+      supabaseServer
+        .from("pricing_globals")
+        .select("key, numeric_value"),
+      supabaseServer
+        .from("option_pricing")
+        .select("option_code, metal_cost_multiplier, flat_addon"),
+      supabaseServer
+        .from("product_variants")
+        .select("id, product_id, variant_code, availability, lead_time_days, size_code")
+        .eq("is_active", true)
+        .eq("status", "PUBLISHED"),
+      supabaseServer
+        .from("pricing_profiles")
+        .select(
+          "id, code, name, channel, margin_type, default_margin_pct, min_margin_pct, rounding_rule, gst_rate, gst_mode, is_active"
+        )
+        .eq("is_active", true),
+      supabaseServer
+        .from("bulk_rules")
+        .select(
+          "id, product_type, min_qty, below_min_action, below_min_value, special_quote_qty, special_quote_action, scope, is_active"
+        )
+        .eq("is_active", true),
+      supabaseServer
+        .from("pricing_tier_rules")
+        .select("id, scope, product_type, product_id, variant_id, min_qty, max_qty, model, value, priority, is_active")
+        .eq("is_active", true),
+    ]);
 
-    if (pErr || !products || products.length === 0) {
+    const products = productsRes.data;
+    const rules = rulesRes.data;
+    const materials = materialsRes.data;
+
+    if (productsRes.error || !products || products.length === 0) {
       return {};
     }
-
-    // 2. Fetch pricing rules
-    const { data: rules, error: rErr } = await supabaseServer
-      .from("product_pricing_rules")
-      .select("*");
-
-    if (rErr || !rules) {
+    if (rulesRes.error || !rules || materialsRes.error || !materials) {
       return {};
     }
-
-    // 3. Fetch material rates
-    const { data: materials, error: mErr } = await supabaseServer
-      .from("material_rates")
-      .select("material_code, category, cost_per_unit");
-
-    if (mErr || !materials) {
-      return {};
-    }
-
-    const globalRows = await supabaseServer
-      .from("pricing_globals")
-      .select("key, numeric_value");
 
     const globals = new Map<string, number>();
-    for (const row of globalRows.data ?? []) {
+    for (const row of globalRowsRes.data ?? []) {
       globals.set(row.key, Number(row.numeric_value));
     }
-
-    const optionPriceRows = await supabaseServer
-      .from("option_pricing")
-      .select("option_code, metal_cost_multiplier, flat_addon");
 
     const optionPriceMap = new Map<
       string,
       { multiplier: number; flat: number }
     >();
-    for (const row of optionPriceRows.data ?? []) {
+    for (const row of optionPriceRowsRes.data ?? []) {
       optionPriceMap.set(row.option_code, {
         multiplier: Number(row.metal_cost_multiplier),
         flat: Number(row.flat_addon),
@@ -188,7 +223,126 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
 
     const results: Record<string, number | null> = {};
 
+    // Prefer migrated published product_variants when present (non-LEGACY_OVERRIDE),
+    // evaluated in memory from batch-fetched pricing data.
+    const publishedVariants = publishedVariantsRes.data ?? [];
+    const migratedProductIds = new Set<string>();
+    if (publishedVariants.length > 0) {
+      const variantIds = publishedVariants.map((v) => v.id as string);
+      const { data: vpRows } = await supabaseServer
+        .from("variant_pricing_private")
+        .select(
+          "variant_id, manufacturing_cost, cost_source, cost_effective_from, pricing_profile_id, price_override_ex_gst, price_override_inc_gst, min_selling_price, internal_notes, updated_by, updated_at"
+        )
+        .in("variant_id", variantIds);
+
+      const productById = new Map((products as RawProductData[]).map((p) => [p.id, p]));
+      const profileMap = new Map<string, PrivatePricingProfile>(
+        (profilesRes.data ?? []).map((p) => [
+          p.id as string,
+          {
+            id: p.id as string,
+            code: p.code as string,
+            name: p.name as string,
+            channel: p.channel,
+            margin_type: p.margin_type,
+            default_margin_pct: p.default_margin_pct != null ? Number(p.default_margin_pct) : null,
+            min_margin_pct: p.min_margin_pct != null ? Number(p.min_margin_pct) : null,
+            rounding_rule: p.rounding_rule,
+            gst_rate: Number(p.gst_rate),
+            gst_mode: p.gst_mode,
+            is_active: Boolean(p.is_active),
+          },
+        ])
+      );
+      const bulkByType = new Map<string, PrivateBulkRule>(
+        (bulkRulesRes.data ?? []).map((b) => [
+          b.product_type as string,
+          {
+            id: b.id as string,
+            product_type: b.product_type as string,
+            min_qty: Number(b.min_qty),
+            below_min_action: b.below_min_action,
+            below_min_value: b.below_min_value != null ? Number(b.below_min_value) : null,
+            special_quote_qty: b.special_quote_qty != null ? Number(b.special_quote_qty) : null,
+            special_quote_action: b.special_quote_action,
+            scope: b.scope,
+            is_active: Boolean(b.is_active),
+          },
+        ])
+      );
+      const allTiers: PrivatePricingTier[] = (tiersRes.data ?? []).map((row) => ({
+        id: row.id as string,
+        scope: row.scope,
+        product_type: row.product_type ?? null,
+        product_id: row.product_id ?? null,
+        variant_id: row.variant_id ?? null,
+        min_qty: Number(row.min_qty),
+        max_qty: row.max_qty != null ? Number(row.max_qty) : null,
+        model: row.model,
+        value: row.value != null ? Number(row.value) : null,
+        priority: Number(row.priority ?? 100),
+        is_active: Boolean(row.is_active),
+      }));
+      const vpByVariantId = new Map<string, PrivateVariantPricing>();
+      for (const r of vpRows ?? []) {
+        vpByVariantId.set(r.variant_id as string, {
+          variant_id: r.variant_id as string,
+          manufacturing_cost: r.manufacturing_cost != null ? Number(r.manufacturing_cost) : null,
+          cost_source: r.cost_source,
+          cost_effective_from: r.cost_effective_from ?? null,
+          pricing_profile_id: r.pricing_profile_id ?? null,
+          price_override_ex_gst: r.price_override_ex_gst != null ? Number(r.price_override_ex_gst) : null,
+          price_override_inc_gst: r.price_override_inc_gst != null ? Number(r.price_override_inc_gst) : null,
+          min_selling_price: r.min_selling_price != null ? Number(r.min_selling_price) : null,
+          internal_notes: r.internal_notes ?? null,
+          updated_by: r.updated_by ?? null,
+          updated_at: r.updated_at as string,
+        });
+      }
+
+      for (const v of publishedVariants) {
+        const vid = v.id as string;
+        const vp = vpByVariantId.get(vid);
+        if (!vp || vp.cost_source === "LEGACY_OVERRIDE") continue;
+
+        const pid = v.product_id as string;
+        migratedProductIds.add(pid);
+        const prod = productById.get(pid);
+        const profile = vp.pricing_profile_id ? profileMap.get(vp.pricing_profile_id) ?? null : null;
+        const bulkRule = prod?.product_type ? bulkByType.get(prod.product_type) ?? null : null;
+        const tiers = allTiers.filter(
+          (t) =>
+            t.variant_id === vid ||
+            t.product_id === pid ||
+            (prod?.product_type && t.product_type === prod.product_type)
+        );
+
+        const res = evaluateVariantPricing({
+          variantId: vid,
+          variantCode: v.variant_code as string,
+          availability: v.availability as VariantAvailability,
+          leadTimeDays: v.lead_time_days != null ? Number(v.lead_time_days) : null,
+          sizeCode: v.size_code as string,
+          quantity: 1,
+          pricing: vp,
+          profile,
+          bulkRule,
+          tiers,
+        });
+        if (!res.requires_quote && res.unit_price != null) {
+          const prev = results[pid];
+          results[pid] = prev == null ? res.unit_price : Math.min(prev, res.unit_price);
+        } else if (!(pid in results)) {
+          results[pid] = null;
+        }
+      }
+    }
+
     for (const p of products as RawProductData[]) {
+      if (migratedProductIds.has(p.id)) {
+        continue;
+      }
       const rule = rulesMap.get(p.id);
       if (!rule) {
         results[p.id] = null;

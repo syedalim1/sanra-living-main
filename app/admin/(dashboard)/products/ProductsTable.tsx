@@ -1,12 +1,16 @@
 "use client";
 
+import { adminImageUrl } from "@/lib/media/paths";
+
 import { useState, useActionState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Archive, PackageOpen } from "lucide-react";
+import { Loader2, Pencil, Archive, Trash2, PackageOpen, ExternalLink } from "lucide-react";
+import { productPath } from "@/lib/site";
 import AdminToast, { type ToastKind } from "@/components/admin/Toast";
 import {
   archiveProductAction,
+  deleteProductAction,
   toggleProductActiveAction,
 } from "@/app/admin/(dashboard)/products/actions";
 import { formatINR } from "@/lib/format";
@@ -27,12 +31,13 @@ function ActiveToggle({ product }: { product: AdminProduct }) {
     initialState
   );
 
-  const active = state.isActive ?? product.is_active;
+  const active = product.is_active;
 
   return (
     <div>
       <form action={formAction}>
         <input type="hidden" name="id" value={product.id} />
+        <input type="hidden" name="is_active" value={String(active)} />
         <button
           type="submit"
           disabled={pending}
@@ -43,7 +48,7 @@ function ActiveToggle({ product }: { product: AdminProduct }) {
           }`}
         >
           {pending && <Loader2 className="w-3 h-3 animate-spin" />}
-          {active ? "Active" : "Archived"}
+          {active ? "Published" : "Draft"}
         </button>
       </form>
       {state.error && <p className="text-[10px] text-red-600 mt-1">{state.error}</p>}
@@ -96,8 +101,77 @@ function ArchiveButton({
   );
 }
 
-export default function ProductsTable({ products }: { products: AdminProduct[] }) {
+function DeleteButton({
+  product,
+  onResult,
+}: {
+  product: AdminProduct;
+  onResult: (kind: ToastKind, message: string) => void;
+}) {
+  const router = useRouter();
+  const [state, formAction, pending] = useActionState(
+    async (previous: AdminActionResult, formData: FormData) => {
+      const result = await deleteProductAction(previous, formData);
+      if (result.ok) {
+        onResult("success", `${product.sku} deleted.`);
+        router.refresh();
+      } else {
+        onResult("error", result.error ?? "Unable to delete product.");
+      }
+      return result;
+    },
+    initialState
+  );
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (
+          !window.confirm(
+            `Permanently delete ${product.sku} (${product.name})? This cannot be undone.`
+          )
+        ) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="id" value={product.id} />
+      <button
+        type="submit"
+        disabled={pending}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-red-200 bg-red-50 text-[10px] font-bold uppercase tracking-wider text-red-700 hover:bg-red-100 disabled:opacity-40"
+      >
+        {pending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+        Delete
+      </button>
+      {state.error && <p className="text-[10px] text-red-600 mt-1">{state.error}</p>}
+    </form>
+  );
+}
+
+export default function ProductsTable({
+  products,
+  query = "",
+  currentPage = 1,
+  totalPages = 1,
+  totalCount,
+}: {
+  products: AdminProduct[];
+  query?: string;
+  currentPage?: number;
+  totalPages?: number;
+  totalCount?: number;
+}) {
   const [toast, setToast] = useState<{ kind: ToastKind; message: string } | null>(null);
+
+  const pageHref = (page: number) => {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (page > 1) params.set("page", String(page));
+    const qs = params.toString();
+    return qs ? `/admin/products?${qs}` : "/admin/products";
+  };
 
   if (products.length === 0) {
     return (
@@ -132,7 +206,7 @@ export default function ProductsTable({ products }: { products: AdminProduct[] }
                 <td className="px-4 py-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={product.main_image_url}
+                    src={adminImageUrl(product.main_image_url) ?? undefined}
                     alt=""
                     className="w-12 h-12 rounded-md object-cover border border-neutral-200 bg-neutral-100"
                   />
@@ -160,6 +234,15 @@ export default function ProductsTable({ products }: { products: AdminProduct[] }
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-2">
                     <Link
+                      href={product.is_active ? productPath(product.sku) : `/admin/products/${product.id}/preview`}
+                      target={product.is_active ? "_blank" : undefined}
+                      rel={product.is_active ? "noreferrer" : undefined}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-neutral-300 bg-white text-[10px] font-bold uppercase tracking-wider text-neutral-700 hover:bg-neutral-100"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      {product.is_active ? "View" : "Preview"}
+                    </Link>
+                    <Link
                       href={`/admin/products/${product.id}`}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#111111] text-white text-[10px] font-bold uppercase tracking-wider hover:bg-black"
                     >
@@ -170,6 +253,10 @@ export default function ProductsTable({ products }: { products: AdminProduct[] }
                       product={product}
                       onResult={(kind, message) => setToast({ kind, message })}
                     />
+                    <DeleteButton
+                      product={product}
+                      onResult={(kind, message) => setToast({ kind, message })}
+                    />
                   </div>
                 </td>
               </tr>
@@ -177,6 +264,41 @@ export default function ProductsTable({ products }: { products: AdminProduct[] }
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-neutral-100 bg-neutral-50 text-xs text-neutral-600">
+          <span>
+            Page {currentPage} of {totalPages}
+            {typeof totalCount === "number" ? ` · ${totalCount} products` : ""}
+          </span>
+          <div className="flex items-center gap-2">
+            {currentPage > 1 ? (
+              <Link
+                href={pageHref(currentPage - 1)}
+                className="px-3 py-1.5 rounded-md border border-neutral-300 bg-white font-semibold text-neutral-800 hover:bg-neutral-100"
+              >
+                Previous
+              </Link>
+            ) : (
+              <span className="px-3 py-1.5 rounded-md border border-neutral-200 bg-neutral-100 text-neutral-400">
+                Previous
+              </span>
+            )}
+            {currentPage < totalPages ? (
+              <Link
+                href={pageHref(currentPage + 1)}
+                className="px-3 py-1.5 rounded-md border border-neutral-300 bg-white font-semibold text-neutral-800 hover:bg-neutral-100"
+              >
+                Next
+              </Link>
+            ) : (
+              <span className="px-3 py-1.5 rounded-md border border-neutral-200 bg-neutral-100 text-neutral-400">
+                Next
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {toast && (
         <AdminToast

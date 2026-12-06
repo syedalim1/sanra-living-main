@@ -8,7 +8,6 @@ import {
   isAdminApiPath,
   isAdminPagePath,
 } from "@/lib/admin/guard";
-import { updateSession } from "@/utils/supabase/middleware";
 
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "DENY",
@@ -55,14 +54,23 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname === ADMIN_LOGIN_PATH) {
-    return secure(await updateSession(request));
+    return secure(NextResponse.next({ request }));
   }
 
   if (!isAdminPagePath(pathname) && !isAdminApiPath(pathname)) {
-    return updateSession(request);
+    return NextResponse.next({ request });
   }
 
   const unauthorized = isAdminApiPath(pathname);
+
+  // Fast-path reject when no Supabase auth cookie is present — avoids an unnecessary
+  // network round-trip to Supabase Auth for unauthenticated /admin requests.
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token"));
+  if (!hasAuthCookie) {
+    return reject(request, unauthorized);
+  }
 
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

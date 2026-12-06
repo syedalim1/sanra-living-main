@@ -16,16 +16,7 @@ import {
 import { buildBookingMessage } from "@/lib/whatsapp";
 import { selectionParam } from "@/lib/productTypeConfig";
 import { checkSharedRateLimit } from "@/lib/rateLimit";
-import { productPath } from "@/lib/site";
-
-function getOrigin(req: NextRequest): string {
-  const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || req.headers.get("host");
-  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const protocol = forwardedProto || req.nextUrl.protocol.replace(":", "");
-
-  return host ? `${protocol}://${host}` : req.nextUrl.origin;
-}
+import { SITE_URL, productPath } from "@/lib/site";
 
 function tableConfigUrl(
   origin: string,
@@ -98,7 +89,7 @@ export async function POST(req: NextRequest) {
 
     const productType = await getProductTypeForSku(envelope.data.sku);
     const reference = generateQuoteRef();
-    const origin = getOrigin(req);
+    const origin = SITE_URL;
 
     if (productType === "TABLE") {
       const parsed = WhatsAppLinkInputSchema.safeParse(body);
