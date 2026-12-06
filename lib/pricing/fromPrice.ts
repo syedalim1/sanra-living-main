@@ -156,7 +156,7 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
         )
         .eq("is_active", true),
       supabaseServer
-        .from("pricing_tier_rules")
+        .from("pricing_tiers")
         .select("id, scope, product_type, product_id, variant_id, min_qty, max_qty, model, value, priority, is_active")
         .eq("is_active", true),
     ]);

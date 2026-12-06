@@ -8,7 +8,8 @@ export interface PublicProductSpec {
  * Private pipe specifications are never exposed to public product pages.
  */
 export async function getPublicProductSpec(
-  _productId: string
+  productId?: string
 ): Promise<PublicProductSpec> {
+  void productId;
   return { pipe_spec: null };
 }

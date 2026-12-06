@@ -40,7 +40,6 @@ export const updateSession = (request: NextRequest) => {
   // issues with users being randomly logged out.
 
   // This refreshes the auth token
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   supabase.auth.getUser();
 
   return supabaseResponse;

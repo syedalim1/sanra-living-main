@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import type { ConfigOption } from "@/lib/configuratorOptions";
 import type { OptionGroupRow } from "@/lib/productTypeConfig";
 import type { PublicProductVariant } from "@/lib/variants/types";
+import type { PublicVariantPriceResult } from "@/lib/pricing/variantPricingEngine";
 import type { RelatedCatalogProduct, VariantConfiguratorProduct } from "@/components/VariantConfigurator";
 
 const VariantConfigurator = dynamic(() => import("@/components/VariantConfigurator"), {
@@ -45,6 +46,8 @@ interface ProductConfiguratorLoaderProps {
   topCategoryImages?: Record<string, string> | null;
   chairAddonPrice?: number | null;
   publishedVariants?: PublicProductVariant[];
+  initialPrices?: Record<string, PublicVariantPriceResult>;
+  catalogRevision?: string;
   moqQty?: number | null;
   specialQuoteQty?: number | null;
   whatsappNumber?: string;
@@ -64,6 +67,8 @@ export default function ProductConfiguratorLoader({
   topCategoryImages,
   chairAddonPrice,
   publishedVariants,
+  initialPrices,
+  catalogRevision,
   moqQty,
   specialQuoteQty,
   whatsappNumber,
@@ -87,6 +92,8 @@ export default function ProductConfiguratorLoader({
         }}
         initialMaterial={initialMaterial}
         variants={publishedVariants}
+        initialPrices={initialPrices}
+        catalogRevision={catalogRevision}
         moqQty={moqQty ?? null}
         specialQuoteQty={specialQuoteQty ?? null}
         whatsappNumber={whatsappNumber ?? ""}

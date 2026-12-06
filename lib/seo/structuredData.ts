@@ -1,5 +1,5 @@
 import { company, SOCIAL } from "@/lib/company";
-import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
+import { SITE_NAME, SITE_URL, absoluteUrl, productUrl } from "@/lib/site";
 
 export function buildOrganizationJsonLd() {
   const sameAs = Object.values(SOCIAL).filter(Boolean);
@@ -8,6 +8,7 @@ export function buildOrganizationJsonLd() {
     "@type": "Organization",
     "@id": `${SITE_URL}/#organization`,
     name: company.brand,
+    alternateName: [company.manufacturer, "Sanra Living Coimbatore"],
     legalName: company.manufacturer,
     url: SITE_URL,
     logo: absoluteUrl("/og-default.png"),
@@ -21,7 +22,73 @@ export function buildOrganizationJsonLd() {
       postalCode: "641021",
       addressCountry: "IN",
     },
+    areaServed: ["Coimbatore", "Tamil Nadu", "South India", "India"],
+    knowsAbout: [
+      "Stainless Steel Furniture",
+      "Mild Steel Furniture",
+      "Commercial Restaurant Chairs and Tables",
+      "Granite Dining Tables",
+      "Industrial Canteen and Hostel Dining Furniture",
+    ],
     ...(sameAs.length > 0 ? { sameAs } : {}),
+  };
+}
+
+export function buildWebSiteJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": `${SITE_URL}/#website`,
+    name: company.brand,
+    alternateName: [company.manufacturer, "Sanra Living Coimbatore"],
+    url: SITE_URL,
+    publisher: { "@id": `${SITE_URL}/#organization` },
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${SITE_URL}/products?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
+  };
+}
+
+export function buildItemListJsonLd(params: {
+  name: string;
+  url: string;
+  items: Array<{
+    sku: string;
+    name: string;
+    image?: string | null;
+    price?: number | null;
+  }>;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: params.name,
+    url: params.url,
+    numberOfItems: params.items.length,
+    itemListElement: params.items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      url: productUrl(item.sku),
+      item: {
+        "@type": "Product",
+        name: item.name,
+        sku: item.sku,
+        url: productUrl(item.sku),
+        ...(item.image ? { image: absoluteUrl(item.image) } : {}),
+        ...(item.price != null && item.price > 0
+          ? {
+              offers: {
+                "@type": "Offer",
+                priceCurrency: "INR",
+                price: item.price,
+                availability: "https://schema.org/MadeToOrder",
+              },
+            }
+          : {}),
+      },
+    })),
   };
 }
 

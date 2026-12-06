@@ -1,45 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import Link from "next/link";
 import { productPath } from "@/lib/site";
-import { formatDimensionsSummary, type DimensionUnitsMap } from "@/lib/dimensions";
+import { formatDimensionsSummary } from "@/lib/dimensions";
 import { resolveMaterialMainImage } from "@/lib/media/materialImages";
+import type { CatalogProduct } from "@/lib/catalog/filterCatalog";
 import WatermarkedImage from "./WatermarkedImage";
 
-export interface CatalogProduct {
-  id: string;
-  sku: string;
-  name: string;
-  category: string;
-  product_type: string;
-  base_length_ft: number | null;
-  base_width_ft: number | null;
-  base_height_ft?: number | null;
-  dimension_units?: Partial<DimensionUnitsMap> | null;
-  main_image_url: string | null;
-  ms_main_image_url?: string | null;
-  ss_main_image_url?: string | null;
-  ms_gallery_images?: string[] | null;
-  ss_gallery_images?: string[] | null;
-  image_review_required?: boolean;
-  default_frame_material?: "MS" | "SS" | null;
-  hover_blueprint_img?: string | null;
-  from_price: number | null;
-  use_cases?: string[];
-  material_tags?: string[];
-  available_materials?: Array<"SS" | "MS">;
-  available_builds?: string[];
-  surface_codes?: string[];
-  moq_qty?: number | null;
-}
+export type { CatalogProduct };
 
-export default function ProductCard({
+const ProductCard = memo(function ProductCard({
   product,
   priority = false,
+  preferredMaterial,
 }: {
   product: CatalogProduct;
   priority?: boolean;
+  preferredMaterial?: "MS" | "SS";
 }) {
   const materials: Array<"MS" | "SS"> = product.available_materials?.length
     ? product.available_materials
@@ -48,11 +26,21 @@ export default function ProductCard({
     : ["MS"];
 
   const initialMaterial: "MS" | "SS" =
-    product.default_frame_material && materials.includes(product.default_frame_material)
+    preferredMaterial && materials.includes(preferredMaterial)
+      ? preferredMaterial
+      : product.default_frame_material && materials.includes(product.default_frame_material)
       ? product.default_frame_material
       : materials[0];
 
-  const [selectedMaterial, setSelectedMaterial] = useState<"MS" | "SS">(initialMaterial);
+  const [override, setOverride] = useState<{
+    preferred?: "MS" | "SS";
+    material: "MS" | "SS";
+  } | null>(null);
+
+  const selectedMaterial =
+    override && override.preferred === preferredMaterial
+      ? override.material
+      : initialMaterial;
 
   const image = resolveMaterialMainImage({
     material: selectedMaterial,
@@ -80,7 +68,6 @@ export default function ProductCard({
       <div className="sanra-product-card-photo">
         <Link href={href} className="block" aria-label={product.name}>
           <WatermarkedImage
-            key={`${product.id}-${selectedMaterial}-${image}`}
             sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 34vw"
             src={image}
             alt={`${product.name} (${selectedMaterial === "SS" ? "Stainless Steel" : "Mild Steel"})`}
@@ -113,7 +100,9 @@ export default function ProductCard({
                     key={mat}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setSelectedMaterial(mat)}
+                    onClick={() =>
+                      setOverride({ preferred: preferredMaterial, material: mat })
+                    }
                     className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
                       active
                         ? "bg-neutral-900 text-white"
@@ -173,4 +162,6 @@ export default function ProductCard({
       </div>
     </article>
   );
-}
+});
+
+export default ProductCard;

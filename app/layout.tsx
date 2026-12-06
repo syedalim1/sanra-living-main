@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
-import { buildOrganizationJsonLd } from "@/lib/seo/structuredData";
+import { buildOrganizationJsonLd, buildWebSiteJsonLd } from "@/lib/seo/structuredData";
 import AnalyticsTracker from "@/components/public/AnalyticsTracker";
 
 const inter = Inter({
@@ -12,14 +12,17 @@ const inter = Inter({
 });
 
 const HOME_TITLE =
-  "SANRA LIVING | Factory-Direct MS & SS Steel Furniture in SIDCO Coimbatore";
+  "SANRA LIVING | Indian Make Steel Industries | Steel Furniture Manufacturer, Coimbatore";
 const HOME_DESCRIPTION =
-  "Buy heavy-duty MS and Stainless Steel chairs, granite & wood top tables, and dining sets direct from Indian Make Steel Industries, SIDCO Coimbatore. GST invoice, 3-Yr warranty & Pan-India delivery.";
+  "Factory-direct Stainless Steel and Mild Steel chairs, granite & wood top dining tables, and commercial furniture manufactured by Indian Make Steel Industries at K-6 SIDCO Industrial Estate, Coimbatore.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: HOME_TITLE,
   description: HOME_DESCRIPTION,
+  ...(process.env.VERCEL_ENV === "preview"
+    ? { robots: { index: false, follow: false } }
+    : {}),
   keywords: [
     "MS steel furniture Coimbatore",
     "SS steel furniture Tamil Nadu",
@@ -71,6 +74,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const orgJsonLd = buildOrganizationJsonLd();
+  const webSiteJsonLd = buildWebSiteJsonLd();
   const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim() || undefined;
 
   return (
@@ -80,6 +84,12 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(orgJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(webSiteJsonLd).replace(/</g, "\\u003c"),
           }}
         />
         <AnalyticsTracker gaId={gaId} />

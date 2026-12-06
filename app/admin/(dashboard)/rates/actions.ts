@@ -2,7 +2,8 @@
 
 import "server-only";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
+import { invalidatePricingCaches } from "@/lib/pricing/costImport";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
@@ -216,9 +217,13 @@ export async function saveRatesAction(input: unknown): Promise<ActionResult> {
       updated += 1;
     }
 
-    revalidateTag("sanra-from-prices", { expire: 0 });
+    invalidatePricingCaches();
     revalidatePath("/products");
     revalidatePath("/products/[sku]", "page");
+    revalidatePath("/collections/[slug]", "page");
+    revalidatePath("/industries/[slug]", "page");
+    revalidatePath("/b2b");
+    revalidatePath("/");
     revalidatePath("/admin/rates");
     revalidatePath("/admin/audit");
 

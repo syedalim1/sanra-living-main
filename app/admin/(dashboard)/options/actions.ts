@@ -3,6 +3,7 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePricingCaches } from "@/lib/pricing/costImport";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/auth";
 import type { AdminActionResult } from "@/lib/admin/product-types";
@@ -99,8 +100,12 @@ async function uniqueOptionCode(
 }
 
 function refreshOptions() {
+  invalidatePricingCaches();
   revalidatePath("/admin/options");
   revalidatePath("/products");
+  revalidatePath("/products/[sku]", "page");
+  revalidatePath("/b2b");
+  revalidatePath("/sets/[sku]", "page");
 }
 
 export async function saveGroupAction(formData: FormData): Promise<void> {
@@ -647,6 +652,7 @@ async function saveAvailability(formData: FormData, actorEmail: string): Promise
   });
   if (error) return { ok: false, error: "Unable to save product options." };
 
+  invalidatePricingCaches();
   revalidatePath(`/admin/products/${productId}`);
   revalidatePath("/products");
   revalidatePath("/products/[sku]", "page");

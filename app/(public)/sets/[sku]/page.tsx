@@ -6,6 +6,10 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import { supabaseServer } from "@/lib/supabase/server";
 import { calculateSetPrice } from "@/lib/pricing/setPrice";
+import {
+  getCachedConfiguratorOptions,
+  getCachedTypeOptionGroups,
+} from "@/lib/catalog/publicCatalogService";
 import SetConfigurator, {
   type SetConfigGroup,
   type SetConfigItem,
@@ -65,21 +69,14 @@ export default async function SetPage({ params }: SetPageProps) {
   if (!set) notFound();
 
   const setRow = set as SetRow;
-  const [{ data: items }, { data: groups }, { data: options }] = await Promise.all([
+  const [{ data: items }, groups, options] = await Promise.all([
     supabaseServer
       .from("product_set_items")
       .select("id, product_id, quantity, default_selection, allow_customize, sort_order")
       .eq("set_id", setRow.id)
       .order("sort_order"),
-    supabaseServer
-      .from("product_type_option_groups")
-      .select("*")
-      .order("sort_order"),
-    supabaseServer
-      .from("configurator_options")
-      .select("*")
-      .eq("is_active", true)
-      .order("sort_order"),
+    getCachedTypeOptionGroups(),
+    getCachedConfiguratorOptions(),
   ]);
 
   const productIds = [...new Set((items ?? []).map((item) => item.product_id))];

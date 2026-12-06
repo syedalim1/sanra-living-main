@@ -6,6 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   type DimensionUnitsMap,
 } from "@/lib/dimensions";
+import {
+  fetchConfigPriceCached,
+  getCachedConfigPrice,
+} from "@/lib/client/catalogCache";
 import { resolveMaterialMainImage } from "@/lib/media/materialImages";
 import WatermarkedImage from "@/components/WatermarkedImage";
 import {
@@ -209,7 +213,7 @@ export default function TableConfigurator({
   const [selectedGauge, setSelectedGauge] = useState<string>(initialGauge);
   const [selectedFrameColor, setSelectedFrameColor] = useState<string>(initialFrameColor);
   const [selectedBuildType, setSelectedBuildType] = useState<string>(initialBuildType);
-  const [selectedSize, setSelectedSize] = useState<string>(initialSize);
+  const [selectedSize] = useState<string>(initialSize);
   const [selectedAddons, setSelectedAddons] = useState<string[]>(initialAddons);
   const [quantity, setQuantity] = useState<number>(initialQuantity);
 
@@ -221,11 +225,11 @@ export default function TableConfigurator({
   const gauges = selectedFrameMaterial === "MS" ? msGauges : [];
   const isSS = selectedFrameMaterial === "SS";
 
-  const [customLength, setCustomLength] = useState<string>(() => {
+  const [customLength] = useState<string>(() => {
     const parsed = parseCustomDimension(searchParams.get("custom_length_ft"));
     return parsed != null ? String(parsed) : "";
   });
-  const [customWidth, setCustomWidth] = useState<string>(() => {
+  const [customWidth] = useState<string>(() => {
     const parsed = parseCustomDimension(searchParams.get("custom_width_ft"));
     return parsed != null ? String(parsed) : "";
   });
@@ -253,20 +257,52 @@ export default function TableConfigurator({
 
   // Live pricing state. Seed from the server-computed direct/from price so a
   // configured direct_price is visible immediately instead of "Calculating…".
-  const [priceData, setPriceData] = useState<{
+  type TablePriceState = {
     unit_price?: number;
     total_price?: number;
     bumper_included?: boolean;
     requires_quote?: boolean;
     discount_pct?: number;
-  }>(() => ({
+  };
+  const [fetchedPriceData, setFetchedPriceData] = useState<TablePriceState>(() => ({
     unit_price: fromPrice ?? undefined,
     total_price: fromPrice != null ? Math.round(fromPrice * initialQuantity) : undefined,
     bumper_included: false,
     requires_quote: false,
   }));
 
-  const [isCalculating, setIsCalculating] = useState<boolean>(fromPrice == null);
+  const [calculatingState, setCalculatingState] = useState<boolean>(fromPrice == null);
+
+  const tablePayload = React.useMemo(
+    () => ({
+      sku: product.sku,
+      frame_material: selectedFrameMaterial,
+      top_tab: selectedTopTab,
+      top_material: selectedTopTab === "FRAME_ONLY" ? null : selectedTopMaterial,
+      gauge: selectedGauge,
+      frame_color: selectedFrameColor,
+      build_type: selectedBuildType,
+      size: selectedSize,
+      addons: [...selectedAddons].sort(),
+      quantity,
+    }),
+    [
+      product.sku,
+      selectedFrameMaterial,
+      selectedTopTab,
+      selectedTopMaterial,
+      selectedGauge,
+      selectedFrameColor,
+      selectedBuildType,
+      selectedSize,
+      selectedAddons,
+      quantity,
+    ]
+  );
+
+  const cachedConfigPrice = getCachedConfigPrice<TablePriceState>("table", tablePayload);
+  const priceData = cachedConfigPrice ?? fetchedPriceData;
+  const isCalculating = !cachedConfigPrice && calculatingState;
 
   // Sync state to URL search params
   const updateUrlState = useCallback(
@@ -289,6 +325,7 @@ export default function TableConfigurator({
   // Fetch live price debounced. If the request fails or times out, fall back to
   // the server-provided direct/from price instead of staying on "Calculating…".
   useEffect(() => {
+    if (cachedConfigPrice) return;
     let isCancelled = false;
     let controller: AbortController | null = null;
     let requestTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -305,46 +342,33 @@ export default function TableConfigurator({
 
     const timer = setTimeout(async () => {
       if (isCancelled) return;
-      setIsCalculating(true);
+      setCalculatingState(true);
 
       controller = new AbortController();
       requestTimeout = setTimeout(() => controller?.abort(), 8000);
 
       try {
-        const res = await fetch("/api/price", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            sku: product.sku,
-            frame_material: selectedFrameMaterial,
-            top_tab: selectedTopTab,
-            top_material: selectedTopTab === "FRAME_ONLY" ? null : selectedTopMaterial,
-            gauge: selectedGauge,
-            frame_color: selectedFrameColor,
-            build_type: selectedBuildType,
-            size: selectedSize,
-            addons: selectedAddons,
-            quantity,
-          }),
-        });
+        const json = await fetchConfigPriceCached<TablePriceState>(
+          "table",
+          tablePayload,
+          controller.signal
+        );
 
-        if (res.ok) {
-          const json = await res.json();
+        if (json) {
           if (!isCancelled) {
-            setPriceData(json);
+            setFetchedPriceData(json);
           }
         } else if (!isCancelled && fallbackPrice) {
-          setPriceData(fallbackPrice);
+          setFetchedPriceData(fallbackPrice);
         }
       } catch {
         if (!isCancelled && fallbackPrice) {
-          setPriceData(fallbackPrice);
+          setFetchedPriceData(fallbackPrice);
         }
       } finally {
         if (requestTimeout) clearTimeout(requestTimeout);
         if (!isCancelled) {
-          setIsCalculating(false);
+          setCalculatingState(false);
         }
       }
     }, 250);
@@ -355,19 +379,7 @@ export default function TableConfigurator({
       if (requestTimeout) clearTimeout(requestTimeout);
       controller?.abort();
     };
-  }, [
-    product.sku,
-    selectedFrameMaterial,
-    selectedTopTab,
-    selectedTopMaterial,
-    selectedGauge,
-    selectedFrameColor,
-    selectedBuildType,
-    selectedSize,
-    selectedAddons,
-    quantity,
-    fromPrice,
-  ]);
+  }, [tablePayload, cachedConfigPrice, fromPrice, quantity]);
 
   // Tab switch handler: auto-select first material in that tab
   const handleTopTabChange = (tabCode: string) => {
@@ -416,11 +428,6 @@ export default function TableConfigurator({
     updateUrlState({ build_type: bCode });
   };
 
-  const handleSizeChange = (sCode: string) => {
-    setSelectedSize(sCode);
-    updateUrlState({ size: sCode });
-  };
-
   const handleAddonToggle = (addonCode: string) => {
     const next = selectedAddons.includes(addonCode)
       ? selectedAddons.filter((a) => a !== addonCode)
@@ -440,24 +447,6 @@ export default function TableConfigurator({
   const customDimsValid = customLengthValue != null && customWidthValue != null;
   const urlPin = searchParams.get("pin") ?? "";
   const validPin = /^\d{6}$/.test(urlPin) ? urlPin : null;
-
-  const handleCustomLengthChange = (value: string) => {
-    setCustomLength(value.replace(/[^\d.]/g, "").slice(0, 4));
-  };
-
-  const handleCustomWidthChange = (value: string) => {
-    setCustomWidth(value.replace(/[^\d.]/g, "").slice(0, 4));
-  };
-
-  const commitCustomLength = () => {
-    const parsed = parseCustomDimension(customLength);
-    updateUrlState({ custom_length_ft: parsed != null ? String(parsed) : null });
-  };
-
-  const commitCustomWidth = () => {
-    const parsed = parseCustomDimension(customWidth);
-    updateUrlState({ custom_width_ft: parsed != null ? String(parsed) : null });
-  };
 
   const buildConfigPayload = (): Record<string, unknown> => {
     const payload: Record<string, unknown> = {
@@ -708,7 +697,6 @@ export default function TableConfigurator({
   const currentFrameOption = frameColors.find(
     (c) => c.option_code === selectedFrameColor
   );
-  const currentSizeOption = sizes.find((s) => s.option_code === selectedSize);
   const currentTopLabel =
     topTabs.find((tab) => tab.option_code === selectedTopTab)?.label_en ??
     selectedTopTab;

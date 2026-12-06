@@ -19,6 +19,11 @@ export function refreshCatalogProduct(id: string) {
   revalidatePath("/admin/audit");
   revalidatePath("/products");
   revalidatePath("/products/[sku]", "page");
+  revalidatePath("/collections/[slug]", "page");
+  revalidatePath("/industries/[slug]", "page");
+  revalidatePath("/b2b");
+  revalidatePath("/sitemap.xml");
+  revalidatePath("/");
 }
 
 export async function setCatalogPublication(id: string, active: boolean, actor: string) {

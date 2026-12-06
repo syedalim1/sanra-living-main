@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { MessageSquare, FileDown, ChevronDown } from "lucide-react";
 import WatermarkedImage from "@/components/WatermarkedImage";
+import {
+  fetchConfigPriceCached,
+  getCachedConfigPrice,
+} from "@/lib/client/catalogCache";
 
 export interface SetConfigOption {
   code: string;
@@ -52,40 +56,53 @@ export default function SetConfigurator({
 
   const [selections, setSelections] = useState(initialSelections);
   const [quantity, setQuantity] = useState(1);
-  const [price, setPrice] = useState<{ unit_price?: number; total_price?: number; requires_quote?: boolean }>({});
-  const [calculating, setCalculating] = useState(true);
+  const [fetchedPrice, setFetchedPrice] = useState<{ unit_price?: number; total_price?: number; requires_quote?: boolean }>({});
+  const [calculatingState, setCalculatingState] = useState(true);
   const [pin, setPin] = useState("");
   const [status, setStatus] = useState<"idle" | "whatsapp" | "pdf" | "error">("idle");
   const [gallery, setGallery] = useState(0);
 
+  const setPayload = useMemo(
+    () => ({ sku, quantity, item_selections: selections }),
+    [sku, quantity, selections]
+  );
+  const cachedSetPrice = getCachedConfigPrice<{
+    unit_price?: number;
+    total_price?: number;
+    requires_quote?: boolean;
+  }>("set", setPayload);
+  const price = cachedSetPrice ?? fetchedPrice;
+  const calculating = !cachedSetPrice && calculatingState;
+
   useEffect(() => {
+    if (cachedSetPrice) {
+      return;
+    }
+
     let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setCalculating(true);
+      setCalculatingState(true);
       try {
-        const res = await fetch("/api/set-price", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sku,
-            quantity,
-            item_selections: selections,
-          }),
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (!cancelled) setPrice(json);
+        const json = await fetchConfigPriceCached<{
+          unit_price?: number;
+          total_price?: number;
+          requires_quote?: boolean;
+        }>("set", setPayload, controller.signal, "/api/set-price");
+        if (json && !cancelled) {
+          setFetchedPrice(json);
         }
       } finally {
-        if (!cancelled) setCalculating(false);
+        if (!cancelled) setCalculatingState(false);
       }
-    }, 250);
+    }, 150);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
-  }, [sku, quantity, selections]);
+  }, [setPayload, cachedSetPrice]);
 
   function updateSelection(itemId: string, group: string, code: string) {
     setSelections((current) => ({

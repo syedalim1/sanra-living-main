@@ -10,9 +10,9 @@ import { company, whatsappHref, SOCIAL } from "@/lib/company";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const HOME_TITLE =
-  "SANRA LIVING | Factory-Direct MS & SS Steel Furniture in SIDCO Coimbatore";
+  "SANRA LIVING | Indian Make Steel Industries | Steel Furniture Manufacturer, Coimbatore";
 const HOME_DESCRIPTION =
-  "Buy heavy-duty MS and Stainless Steel chairs, granite & wood top tables, and dining sets direct from Indian Make Steel Industries, SIDCO Coimbatore. GST invoice, 3-Yr warranty & Pan-India delivery.";
+  "Factory-direct Stainless Steel and Mild Steel chairs, granite & wood top dining tables, and commercial furniture manufactured by Indian Make Steel Industries at K-6 SIDCO Industrial Estate, Coimbatore.";
 
 export const metadata: Metadata = {
   title: HOME_TITLE,

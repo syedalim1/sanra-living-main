@@ -345,6 +345,10 @@ export function invalidatePricingCaches(): void {
   try {
     revalidateTag("sanra-from-prices", { expire: 0 });
     revalidateTag("sanra-public-catalog", { expire: 0 });
+    revalidateTag("sanra-variant-prices", { expire: 0 });
+    revalidateTag("sanra-public-sets", { expire: 0 });
+    revalidateTag("sanra-public-projects", { expire: 0 });
+    revalidateTag("sanra-sitemap", { expire: 0 });
   } catch {
     // Ignore outside Next.js request context
   }

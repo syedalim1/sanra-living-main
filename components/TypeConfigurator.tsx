@@ -20,6 +20,10 @@ import {
 } from "lucide-react";
 import PincodeEstimator from "@/components/PincodeEstimator";
 import { resolveMaterialMainImage } from "@/lib/media/materialImages";
+import {
+  fetchConfigPriceCached,
+  getCachedConfigPrice,
+} from "@/lib/client/catalogCache";
 import type { ConfigOption } from "@/lib/configuratorOptions";
 import {
   buildSelectionKey,
@@ -282,13 +286,25 @@ export default function TypeConfigurator({
       : 1
   );
 
-  const [priceData, setPriceData] = useState<PriceState>({
+  const [fetchedPriceData, setFetchedPriceData] = useState<PriceState>({
     unit_price: fromPrice ?? undefined,
     total_price: fromPrice ?? undefined,
     bumper_included: false,
     requires_quote: false,
   });
-  const [isCalculating, setIsCalculating] = useState(false);
+  const [calculatingState, setCalculatingState] = useState(false);
+
+  const typePayload = React.useMemo(
+    () => ({
+      sku: product.sku,
+      quantity,
+      selections,
+    }),
+    [product.sku, quantity, selections]
+  );
+  const cachedTypePrice = getCachedConfigPrice<PriceState>("type", typePayload);
+  const priceData = cachedTypePrice ?? fetchedPriceData;
+  const isCalculating = !cachedTypePrice && calculatingState;
   const [activeThumbnailIndex, setActiveThumbnailIndex] = useState(0);
   const [whatsappStatus, setWhatsappStatus] = useState<"idle" | "loading" | "error">("idle");
   const [pdfStatus, setPdfStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -348,6 +364,7 @@ export default function TypeConfigurator({
   };
 
   useEffect(() => {
+    if (cachedTypePrice) return;
     let cancelled = false;
     let controller: AbortController | null = null;
     let requestTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -364,37 +381,31 @@ export default function TypeConfigurator({
 
     const timer = setTimeout(async () => {
       if (cancelled) return;
-      setIsCalculating(true);
+      setCalculatingState(true);
 
       controller = new AbortController();
       requestTimeout = setTimeout(() => controller?.abort(), 8000);
 
       try {
-        const res = await fetch("/api/price", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            sku: product.sku,
-            quantity,
-            selections,
-          }),
-        });
+        const json = await fetchConfigPriceCached<PriceState>(
+          "type",
+          typePayload,
+          controller.signal
+        );
 
-        if (res.ok) {
-          const json = (await res.json()) as PriceState;
-          if (!cancelled) setPriceData(json);
+        if (json) {
+          if (!cancelled) setFetchedPriceData(json);
         } else if (!cancelled && fallbackPrice) {
-          setPriceData(fallbackPrice);
+          setFetchedPriceData(fallbackPrice);
         }
       } catch {
         // Fall back to the server-provided price on a network glitch/timeout.
         if (!cancelled && fallbackPrice) {
-          setPriceData(fallbackPrice);
+          setFetchedPriceData(fallbackPrice);
         }
       } finally {
         if (requestTimeout) clearTimeout(requestTimeout);
-        if (!cancelled) setIsCalculating(false);
+        if (!cancelled) setCalculatingState(false);
       }
     }, 250);
 
@@ -404,7 +415,7 @@ export default function TypeConfigurator({
       if (requestTimeout) clearTimeout(requestTimeout);
       controller?.abort();
     };
-  }, [product.sku, quantity, selections, fromPrice]);
+  }, [typePayload, cachedTypePrice, quantity, fromPrice]);
 
   const pinParam = searchParams.get("pin") ?? "";
   const validPin = /^\d{6}$/.test(pinParam) ? pinParam : null;

@@ -1,17 +1,14 @@
 import "server-only";
 
 import React from "react";
-import { unstable_cache } from "next/cache";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { normalizeDimensionUnits, type DimensionUnitsMap } from "@/lib/dimensions";
 import { publicImageUrl } from "@/lib/media/paths";
 import Link from "next/link";
 import ProductConfiguratorLoader from "@/components/ProductConfiguratorLoader";
-import { supabaseServer } from "@/lib/supabase/server";
 import {
   FALLBACK_OPTIONS,
-  mergeConfigOptions,
   type ConfigOption,
 } from "@/lib/configuratorOptions";
 import {
@@ -24,7 +21,16 @@ import {
   sanitizePublicConfigOptions,
   sanitizePublicOptionGroups,
 } from "@/lib/buildCategory";
-import { getPublicVariantsForProduct } from "@/lib/variants/publicCatalog";
+import {
+  getCachedConfiguratorOptions,
+  getCachedDefaultVariantPrices,
+  getCachedProductPageExtras,
+  getCachedProductRecordBySku,
+  getCachedPublicVariantsForProduct,
+  getCachedTypeOptionGroups,
+  getPublicCatalogSnapshot,
+} from "@/lib/catalog/publicCatalogService";
+import type { PublicVariantPriceResult } from "@/lib/pricing/variantPricingEngine";
 import { company } from "@/lib/company";
 import {
   buildBreadcrumbJsonLd,
@@ -276,24 +282,15 @@ export async function generateMetadata({ params }: SkuPageProps): Promise<Metada
 
   if (HAS_SUPABASE) {
     try {
-      const { data } = await supabaseServer
-        .from("products")
-        .select("id, name, category, main_image_url, use_cases, short_description")
-        .eq("sku", upperSku)
-        .eq("is_active", true)
-        .maybeSingle();
+      const cachedRecord = await getCachedProductRecordBySku(upperSku);
+      const data = cachedRecord?.prodData;
+      const seoRow = cachedRecord?.seoRow;
 
       if (data) {
         name = data.name;
         category = data.category;
         image = publicImageUrl(data.main_image_url) ?? "/og-default.png";
         useCases = Array.isArray(data.use_cases) ? data.use_cases : [];
-
-        const { data: seoRow } = await supabaseServer
-          .from("product_seo")
-          .select("seo_title, meta_description, image_alt_text, og_image_url")
-          .eq("product_id", data.id)
-          .maybeSingle();
 
         if (seoRow) {
           seoTitle = seoRow.seo_title ?? null;
@@ -356,41 +353,6 @@ function safeOverlayNote(note: string | null | undefined): string | null {
   return note;
 }
 
-const getCachedConfiguratorOptions = unstable_cache(
-  async (): Promise<ConfigOption[]> => {
-    const { data: oData } = await supabaseServer
-      .from("configurator_options")
-      .select("id, option_group, option_code, parent_code, label_en, price_delta, swatch_texture_img, sort_order, is_active")
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true });
-
-    if (oData && oData.length > 0) {
-      return mergeConfigOptions(
-        FALLBACK_OPTIONS,
-        (oData as ConfigOption[]).map((row) => ({
-          ...row,
-          swatch_texture_img: publicImageUrl(row.swatch_texture_img),
-        }))
-      );
-    }
-    return FALLBACK_OPTIONS;
-  },
-  ["sanra-public-configurator-options"],
-  { revalidate: 300, tags: ["sanra-public-catalog"] }
-);
-
-const getCachedTypeOptionGroups = unstable_cache(
-  async (): Promise<Partial<OptionGroupRow>[]> => {
-    const { data } = await supabaseServer
-      .from("product_type_option_groups")
-      .select("product_type, option_group, group_title, sort_order, is_required, default_code, display_style, allow_multiple, is_active")
-      .order("sort_order");
-    return (data as Partial<OptionGroupRow>[]) ?? [];
-  },
-  ["sanra-public-type-option-groups"],
-  { revalidate: 300, tags: ["sanra-public-catalog"] }
-);
-
 export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   const [{ sku }, resolvedSearch] = await Promise.all([params, searchParams]);
   const upperSku = sku.toUpperCase();
@@ -403,7 +365,9 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   let typeGroups: OptionGroupRow[] = [];
 
   let relatedSets: Array<{ sku: string; name: string }> = [];
-  let publishedVariants: Awaited<ReturnType<typeof getPublicVariantsForProduct>> = [];
+  let publishedVariants: Awaited<ReturnType<typeof getCachedPublicVariantsForProduct>> = [];
+  let initialVariantPrices: Record<string, PublicVariantPriceResult> = {};
+  let catalogRevision: string | undefined;
   let moqQty: number | null = null;
   let specialQuoteQty: number | null = null;
   let seoH1: string | null = null;
@@ -417,20 +381,20 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   }> = [];
 
   try {
-    const [prodRes, cachedConfigOpts] = await Promise.all([
-      supabaseServer
-        .from("products")
-        .select(
-          "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, allowed_top_categories, frame_material, available_frame_materials, short_description, is_knockdown_available, warranty_text, main_image_url, ms_main_image_url, ss_main_image_url, image_review_required, hover_blueprint_img, is_active, use_cases, material_tags, sort_order, top_overlay_note, top_category_images, gallery_images, ms_gallery_images, ss_gallery_images"
-        )
-        .eq("sku", upperSku)
-        .eq("is_active", true)
-        .maybeSingle(),
+    const [cachedRecord, cachedConfigOpts, catalogSnapshot] = await Promise.all([
+      getCachedProductRecordBySku(upperSku),
       getCachedConfiguratorOptions(),
+      getPublicCatalogSnapshot(),
     ]);
 
+    catalogRevision = catalogSnapshot.revision;
     configuratorOptions = cachedConfigOpts;
-    const prodData = prodRes.data;
+    const prodData = cachedRecord?.prodData;
+    const cachedSeoRow = cachedRecord?.seoRow;
+    if (cachedSeoRow) {
+      seoH1 = cachedSeoRow.product_h1 ?? null;
+      imageAltText = cachedSeoRow.image_alt_text ?? null;
+    }
 
     if (prodData) {
       const availMats = Array.isArray(prodData.available_frame_materials)
@@ -505,55 +469,24 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   if (product.id && !String(product.id).startsWith("fb-")) {
     try {
       const [
-        vRes,
+        extras,
         allGroupRows,
-        availRes,
         pv,
-        bulkRes,
-        seoRes,
-        relRes,
         priceMap,
-        setLinksRes,
       ] = await Promise.all([
-        supabaseServer
-          .from("product_visual_variants")
-          .select("top_material_code, frame_color, preview_image_url, size_option, selection_key")
-          .eq("product_id", product.id),
+        getCachedProductPageExtras(
+          product.id,
+          product.category,
+          engineProductType,
+          product.product_type
+        ),
         engineProductType !== "TABLE" ? getCachedTypeOptionGroups() : Promise.resolve([]),
-        supabaseServer
-          .from("product_option_availability")
-          .select("option_code, is_enabled")
-          .eq("product_id", product.id),
-        getPublicVariantsForProduct(product.id),
-        supabaseServer
-          .from("bulk_rules")
-          .select("min_qty, special_quote_qty")
-          .eq("product_type", engineProductType)
-          .eq("is_active", true)
-          .maybeSingle(),
-        supabaseServer
-          .from("product_seo")
-          .select("product_h1, image_alt_text")
-          .eq("product_id", product.id)
-          .maybeSingle(),
-        supabaseServer
-          .from("products")
-          .select("id, sku, name, category")
-          .eq("category", product.category)
-          .eq("is_active", true)
-          .neq("id", product.id)
-          .limit(3),
+        getCachedPublicVariantsForProduct(product.id),
         getCachedFromPrices(),
-        product.product_type === "TABLE"
-          ? supabaseServer
-              .from("product_set_items")
-              .select("set_id")
-              .eq("product_id", product.id)
-          : Promise.resolve({ data: null }),
       ]);
 
-      if (vRes.data) {
-        visualVariants = vRes.data.map((row) => ({
+      if (extras?.visualVariants) {
+        visualVariants = extras.visualVariants.map((row) => ({
           ...row,
           preview_image_url: publicImageUrl(row.preview_image_url) ?? "",
         }));
@@ -566,33 +499,28 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
         }
       }
 
-      availabilityRows = (availRes.data ?? []) as Array<{ option_code: string; is_enabled: boolean }>;
+      availabilityRows = extras?.availabilityRows ?? [];
       publishedVariants = pv;
-      moqQty = bulkRes.data?.min_qty != null ? Number(bulkRes.data.min_qty) : null;
-      specialQuoteQty =
-        bulkRes.data?.special_quote_qty != null
-          ? Number(bulkRes.data.special_quote_qty)
-          : null;
-      seoH1 = seoRes.data?.product_h1 ?? null;
-      imageAltText = seoRes.data?.image_alt_text ?? null;
+      moqQty = extras?.bulkRule?.min_qty ?? null;
+      specialQuoteQty = extras?.bulkRule?.special_quote_qty ?? null;
       fromPrice = priceMap[product.id] ?? null;
-      relatedProducts = (relRes.data ?? []).map((r) => ({
+
+      if (publishedVariants.length > 0) {
+        const defaultQty = moqQty && moqQty > 1 ? moqQty : 1;
+        initialVariantPrices = await getCachedDefaultVariantPrices(
+          product.id,
+          publishedVariants.map((v) => v.id),
+          defaultQty,
+          engineProductType
+        );
+      }
+      relatedProducts = (extras?.relatedProducts ?? []).map((r) => ({
         sku: r.sku as string,
         name: r.name as string,
         category: r.category as string,
         from_price: priceMap[r.id as string] ?? null,
       }));
-
-      const setIds = [...new Set((setLinksRes.data ?? []).map((link) => link.set_id))];
-      if (setIds.length > 0) {
-        const { data: setRows } = await supabaseServer
-          .from("product_sets")
-          .select("sku, name")
-          .in("id", setIds)
-          .eq("is_active", true)
-          .order("sort_order");
-        relatedSets = setRows ?? [];
-      }
+      relatedSets = extras?.relatedSets ?? [];
     } catch {
       // Keep defaults
     }
@@ -622,16 +550,19 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
     canonicalUrl,
     mainImageUrl: product.main_image_url,
     fromPrice,
-    variants: publishedVariants.map((v) => ({
-      variant_code: v.variant_code,
-      frame_material: v.frame_material,
-      build_category_label: v.build_category_label,
-      surface_label: v.surface_label,
-      size_label: v.size_label,
-      availability: v.availability,
-      unit_price: fromPrice,
-      image_url: v.variant_image_url,
-    })),
+    variants: publishedVariants.map((v) => {
+      const vp = initialVariantPrices[v.id];
+      return {
+        variant_code: v.variant_code,
+        frame_material: v.frame_material,
+        build_category_label: v.build_category_label,
+        surface_label: v.surface_label,
+        size_label: v.size_label,
+        availability: vp?.availability ?? v.availability,
+        unit_price: vp && !vp.requires_quote ? vp.unit_price : null,
+        image_url: v.variant_image_url,
+      };
+    }),
   });
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: "Home", url: SITE_URL },
@@ -679,6 +610,8 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
             (product.top_category_images as Record<string, string> | undefined) ?? null
           }
           publishedVariants={publishedVariants}
+          initialPrices={initialVariantPrices}
+          catalogRevision={catalogRevision}
           moqQty={moqQty}
           specialQuoteQty={specialQuoteQty}
           whatsappNumber={company.whatsappNumber}

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SlidersHorizontal, X, RotateCcw } from "lucide-react";
 import { PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
+import type { CatalogFilterState } from "@/lib/catalog/filterCatalog";
 
 interface FilterOption {
   value: string;
@@ -57,24 +58,43 @@ const SORT_OPTIONS: FilterOption[] = [
   { value: "price-desc", label: "Price: High to Low" },
 ];
 
-export default function ProductFilters() {
+interface ProductFiltersProps {
+  filters?: CatalogFilterState;
+  onFilterChange?: (key: keyof CatalogFilterState, val: string | null) => void;
+  onResetAll?: () => void;
+}
+
+export default function ProductFilters({
+  filters,
+  onFilterChange,
+  onResetAll,
+}: ProductFiltersProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  // Current filter state from URL
-  const currentQuery = searchParams.get("q") || "";
-  const currentCategory = searchParams.get("category") || "";
-  const currentMaterial = searchParams.get("material") || "";
-  const currentTop = searchParams.get("top") || "";
-  const currentSurface = searchParams.get("surface") || "";
-  const currentUse = searchParams.get("use") || "";
-  const currentBudget = searchParams.get("budget") || "";
-  const currentSort = searchParams.get("sort") || "recommended";
-  const [searchInput, setSearchInput] = useState(currentQuery);
+  // Current filter state from controlled props (instant client filtering) or URL fallback
+  const currentQuery = filters ? (filters.q || "") : (searchParams.get("q") || "");
+  const currentCategory = filters ? (filters.category || "") : (searchParams.get("category") || "");
+  const currentMaterial = filters ? (filters.material || "") : (searchParams.get("material") || "");
+  const currentTop = filters ? (filters.top || "") : (searchParams.get("top") || "");
+  const currentSurface = filters ? (filters.surface || "") : (searchParams.get("surface") || "");
+  const currentUse = filters ? (filters.use || "") : (searchParams.get("use") || "");
+  const currentBudget = filters ? (filters.budget || "") : (searchParams.get("budget") || "");
+  const currentSort = filters ? (filters.sort || "recommended") : (searchParams.get("sort") || "recommended");
+  const [searchDraft, setSearchDraft] = useState<{ base: string; value: string }>({
+    base: currentQuery,
+    value: currentQuery,
+  });
+  const searchInput =
+    searchDraft.base === currentQuery ? searchDraft.value : currentQuery;
 
-  // Helper to push updated search params
-  const updateFilter = (key: string, val: string | null) => {
+  // Helper to update filter (client-side when controlled, router.push fallback otherwise)
+  const updateFilter = (key: keyof CatalogFilterState, val: string | null) => {
+    if (onFilterChange) {
+      onFilterChange(key, val);
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     if (val && val !== "") {
       params.set(key, val);
@@ -85,7 +105,11 @@ export default function ProductFilters() {
   };
 
   const clearAllFilters = () => {
-    router.push("/products");
+    if (onResetAll) {
+      onResetAll();
+    } else {
+      router.push("/products");
+    }
     setMobileDrawerOpen(false);
   };
 
@@ -116,7 +140,9 @@ export default function ProductFilters() {
           <input
             type="search"
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={(e) =>
+              setSearchDraft({ base: currentQuery, value: e.target.value })
+            }
             placeholder="e.g. IMS-CF-42 or Cafe"
             className="w-full text-xs px-2.5 py-2 bg-white border border-neutral-300 rounded-md text-neutral-800 focus:outline-hidden focus:border-black"
           />

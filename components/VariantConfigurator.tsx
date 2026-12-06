@@ -19,6 +19,11 @@ import { formatDimensionsSummary, type DimensionUnitsMap } from "@/lib/dimension
 import { resolveMaterialGallery, resolveVariantImage } from "@/lib/media/materialImages";
 import type { PublicProductVariant } from "@/lib/variants/types";
 import type { PublicBuildCategory } from "@/lib/buildCategory";
+import {
+  fetchBatchVariantPricesCached,
+  getCachedVariantPrices,
+  seedVariantPriceCache,
+} from "@/lib/client/catalogCache";
 
 export interface VariantConfiguratorProduct {
   id: string;
@@ -89,6 +94,8 @@ const SURFACE_SWATCHES: Record<string, string> = {
 export default function VariantConfigurator({
   product,
   variants,
+  initialPrices,
+  catalogRevision,
   moqQty,
   specialQuoteQty,
   whatsappNumber,
@@ -97,6 +104,8 @@ export default function VariantConfigurator({
 }: {
   product: VariantConfiguratorProduct;
   variants: PublicProductVariant[];
+  initialPrices?: Record<string, VariantPriceResponse>;
+  catalogRevision?: string;
   moqQty: number | null;
   specialQuoteQty: number | null;
   whatsappNumber: string;
@@ -193,12 +202,27 @@ export default function VariantConfigurator({
     product.category
   );
 
-  const [quantity, setQuantity] = useState<number>(moqQty && moqQty > 1 ? moqQty : 1);
+  const defaultQty = moqQty && moqQty > 1 ? moqQty : 1;
+  const [quantity, setQuantity] = useState<number>(defaultQty);
   const [buildPrices, setBuildPrices] = useState<
     Record<string, VariantPriceResponse>
-  >({});
+  >(() => {
+    const initial: Record<string, VariantPriceResponse> = {};
+    if (initialPrices) {
+      for (const [vid, val] of Object.entries(initialPrices)) {
+        if (val) initial[`${vid}:${val.quantity || defaultQty}`] = val;
+      }
+    }
+    return initial;
+  });
   const [loadingPrices, setLoadingPrices] = useState(false);
   const [addedToList, setAddedToList] = useState(false);
+
+  useEffect(() => {
+    if (initialPrices && Object.keys(initialPrices).length > 0) {
+      seedVariantPriceCache(initialPrices, defaultQty, catalogRevision);
+    }
+  }, [initialPrices, defaultQty, catalogRevision]);
 
   const activeSurfacePhoto = useMemo(() => {
     const topImgs = product.top_category_images;
@@ -261,45 +285,75 @@ export default function VariantConfigurator({
     [product]
   );
 
-  // Fetch authoritative server-side prices for Economy, Standard, Heavy Duty simultaneously
+  const buildVariantIds = useMemo(
+    () => buildOptions.map(({ variant }) => variant.id),
+    [buildOptions]
+  );
+
+  // Bounded sibling material prefetch (e.g. MS -> SS or SS -> MS at same size)
+  const siblingMaterialVariantIds = useMemo(() => {
+    const siblingMat = selectedMaterial === "SS" ? "MS" : "SS";
+    return variants
+      .filter(
+        (v) =>
+          v.frame_material === siblingMat &&
+          v.size_code === effectiveSize &&
+          ((v.surface_label ?? "Standard") === effectiveSurface ||
+            variants.every((x) => x.frame_material !== siblingMat || (x.surface_label ?? "Standard") !== effectiveSurface))
+      )
+      .slice(0, 6)
+      .map((v) => v.id);
+  }, [variants, selectedMaterial, effectiveSize, effectiveSurface]);
+
+  // Reuse server-precomputed & cached prices immediately; batch-fetch missing
+  // variant+quantity combinations or silently revalidate stale cached prices.
   useEffect(() => {
-    if (buildOptions.length === 0) return;
+    if (buildVariantIds.length === 0) return;
+    const { missing, stale } = getCachedVariantPrices(buildVariantIds, quantity);
+    if (missing.length === 0 && stale.length === 0) return;
+
     let cancelled = false;
+    const isBackgroundRevalidation = missing.length === 0 && stale.length > 0;
     const timer = setTimeout(async () => {
-      setLoadingPrices(true);
+      if (!isBackgroundRevalidation) setLoadingPrices(true);
       try {
-        const responses = await Promise.all(
-          buildOptions.map(async ({ variant }) => {
-            const res = await fetch("/api/price", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                variant_id: variant.id,
-                quantity,
-              }),
-            });
-            if (!res.ok) return null;
-            return (await res.json()) as VariantPriceResponse;
-          })
+        const fetched = await fetchBatchVariantPricesCached(
+          isBackgroundRevalidation ? stale : buildVariantIds,
+          quantity,
+          isBackgroundRevalidation ? [] : siblingMaterialVariantIds,
+          { forceRefresh: isBackgroundRevalidation }
         );
-        if (cancelled) return;
-        const nextMap: Record<string, VariantPriceResponse> = {};
-        for (const item of responses) {
-          if (item?.variant_id) nextMap[item.variant_id] = item;
-        }
-        setBuildPrices(nextMap);
+        if (cancelled || Object.keys(fetched).length === 0) return;
+        setBuildPrices((prev) => {
+          const next = { ...prev };
+          for (const [vid, val] of Object.entries(fetched)) {
+            if (val) next[`${vid}:${val.quantity || quantity}`] = val;
+          }
+          return next;
+        });
       } finally {
-        if (!cancelled) setLoadingPrices(false);
+        if (!cancelled && !isBackgroundRevalidation) setLoadingPrices(false);
       }
-    }, 180);
+    }, isBackgroundRevalidation ? 250 : 120);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [buildOptions, quantity]);
+  }, [buildVariantIds, siblingMaterialVariantIds, quantity]);
 
-  const activePrice = activeVariant ? buildPrices[activeVariant.id] : undefined;
+  const { cached: cachedPricesForSelection } = getCachedVariantPrices(
+    buildVariantIds,
+    quantity
+  );
+  const priceForVariant = (variantId: string): VariantPriceResponse | undefined => {
+    const fromState = buildPrices[`${variantId}:${quantity}`];
+    if (fromState && fromState.quantity === quantity) return fromState;
+    const fromCache = cachedPricesForSelection[variantId];
+    if (fromCache && fromCache.quantity === quantity) return fromCache;
+    return undefined;
+  };
+  const activePrice = activeVariant ? priceForVariant(activeVariant.id) : undefined;
   const isSpecialBulk =
     specialQuoteQty != null && quantity >= specialQuoteQty;
 
@@ -354,7 +408,6 @@ export default function VariantConfigurator({
         <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
           <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-[#F5F5F7] aspect-square">
             <WatermarkedImage
-              key={`${selectedMaterial}-${activeImage}`}
               src={activeImage}
               alt={`${product.image_alt_text || product.name} (${selectedMaterial === "SS" ? "Stainless Steel" : "Mild Steel"})`}
               aspectRatio="square"
@@ -412,7 +465,7 @@ export default function VariantConfigurator({
 
           {/* Live Price & Status Summary Box */}
           <div className="p-4 rounded-xl border border-neutral-200 bg-white space-y-2">
-            {loadingPrices ? (
+            {loadingPrices && !activePrice ? (
               <p className="text-sm font-semibold text-neutral-500">
                 Updating factory price...
               </p>
@@ -503,7 +556,7 @@ export default function VariantConfigurator({
             </label>
             <div className="space-y-2">
               {buildOptions.map(({ label, variant }) => {
-                const bp = buildPrices[variant.id];
+                const bp = priceForVariant(variant.id);
                 const isSelected = activeVariant?.id === variant.id;
                 return (
                   <button
@@ -527,7 +580,9 @@ export default function VariantConfigurator({
                     <span className="text-xs font-extrabold text-[#111111] shrink-0">
                       {bp && !bp.requires_quote && bp.unit_price != null
                         ? `₹${bp.unit_price.toLocaleString("en-IN")}`
-                        : "Request Quote"}
+                        : loadingPrices && !bp
+                          ? "Updating..."
+                          : "Request Quote"}
                     </span>
                   </button>
                 );

@@ -85,6 +85,7 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    formats: ["image/avif", "image/webp"],
     localPatterns: [
       { pathname: "/images/**" },
       { pathname: "/og-default.png" },
@@ -110,6 +111,13 @@ const nextConfig: NextConfig = {
       { source: "/terms", headers: publicPageCacheHeaders },
       { source: "/products", headers: catalogCacheHeaders },
       { source: "/products/:path*", headers: catalogCacheHeaders },
+      { source: "/collections/:path*", headers: catalogCacheHeaders },
+      { source: "/industries/:path*", headers: catalogCacheHeaders },
+      { source: "/sets", headers: catalogCacheHeaders },
+      { source: "/sets/:path*", headers: catalogCacheHeaders },
+      { source: "/b2b", headers: catalogCacheHeaders },
+      { source: "/projects", headers: catalogCacheHeaders },
+      { source: "/llms.txt", headers: publicPageCacheHeaders },
       {
         source: "/images/:path*",
         headers: [

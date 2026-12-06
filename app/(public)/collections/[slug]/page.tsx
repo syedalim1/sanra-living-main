@@ -3,11 +3,12 @@ import "server-only";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { supabaseServer } from "@/lib/supabase/server";
-import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
-import { publicImageUrl } from "@/lib/media/paths";
+import { getPublicCatalogProducts } from "@/lib/catalog/publicCatalogService";
 import { getCategoryBySlug, SEO_CATEGORIES } from "@/lib/seo/categories";
-import { buildBreadcrumbJsonLd } from "@/lib/seo/structuredData";
+import {
+  buildBreadcrumbJsonLd,
+  buildItemListJsonLd,
+} from "@/lib/seo/structuredData";
 import ProductCard, { type CatalogProduct } from "@/components/ProductCard";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { company } from "@/lib/company";
@@ -18,68 +19,27 @@ async function getMatchingProducts(slug: string): Promise<CatalogProduct[]> {
   const def = getCategoryBySlug(slug);
   if (!def) return [];
 
-  const [prodRes, priceMap, pvRes] = await Promise.all([
-    supabaseServer
-      .from("products")
-      .select(
-        "id, sku, name, category, product_type, base_length_ft, base_width_ft, main_image_url, hover_blueprint_img, use_cases, material_tags, allowed_top_categories, sort_order"
-      )
-      .eq("is_active", true)
-      .order("sort_order"),
-    getCachedFromPrices(),
-    supabaseServer
-      .from("product_variants")
-      .select("product_id, frame_material")
-      .eq("is_active", true)
-      .eq("status", "PUBLISHED"),
-  ]);
+  const allProducts = await getPublicCatalogProducts();
 
-  const matsByProduct = new Map<string, Set<"SS" | "MS">>();
-  for (const v of pvRes.data ?? []) {
-    const pid = v.product_id as string;
-    if (!matsByProduct.has(pid)) matsByProduct.set(pid, new Set());
-    matsByProduct.get(pid)!.add(v.frame_material as "SS" | "MS");
-  }
+  return allProducts.filter((p) => {
+    if (!def.productTypes.includes(p.product_type)) return false;
+    const tags = (p.material_tags ?? []).map((t) => t.toUpperCase());
+    const mats = p.available_materials ?? [];
 
-  return (prodRes.data ?? [])
-    .filter((p) => {
-      if (!def.productTypes.includes(p.product_type as string)) return false;
-      const tags = Array.isArray(p.material_tags)
-        ? (p.material_tags as string[]).map((t) => t.toUpperCase())
-        : [];
-      const mats = matsByProduct.get(p.id as string);
+    if (def.requiredMaterial) {
+      const hasMat =
+        mats.includes(def.requiredMaterial) || tags.includes(def.requiredMaterial);
+      if (!hasMat) return false;
+    }
 
-      if (def.requiredMaterial) {
-        const hasMat =
-          mats?.has(def.requiredMaterial) || tags.includes(def.requiredMaterial);
-        if (!hasMat) return false;
-      }
+    if (def.requiredKeyword) {
+      const kw = def.requiredKeyword.toLowerCase();
+      const hay = `${p.name} ${p.category} ${tags.join(" ")}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
 
-      if (def.requiredKeyword) {
-        const kw = def.requiredKeyword.toLowerCase();
-        const hay = `${p.name} ${p.category} ${tags.join(" ")}`.toLowerCase();
-        if (!hay.includes(kw)) return false;
-      }
-
-      return true;
-    })
-    .map((p) => ({
-      id: p.id as string,
-      sku: p.sku as string,
-      name: p.name as string,
-      category: p.category as string,
-      product_type: p.product_type as string,
-      base_length_ft: Number(p.base_length_ft),
-      base_width_ft: Number(p.base_width_ft),
-      main_image_url: publicImageUrl(p.main_image_url),
-      hover_blueprint_img: publicImageUrl(p.hover_blueprint_img),
-      from_price: priceMap[p.id as string] ?? null,
-      use_cases: (p.use_cases as string[]) ?? [],
-      material_tags: (p.material_tags as string[]) ?? [],
-      available_materials: matsByProduct.has(p.id as string)
-        ? [...matsByProduct.get(p.id as string)!]
-        : [],
-    }));
+    return true;
+  });
 }
 
 export async function generateMetadata({
@@ -132,6 +92,19 @@ export default async function CategoryCollectionPage({
     { name: "Collections", url: `${SITE_URL}/products` },
     { name: def.name, url: `${SITE_URL}/collections/${def.slug}` },
   ]);
+  const itemListJsonLd =
+    products.length > 0
+      ? buildItemListJsonLd({
+          name: def.h1,
+          url: `${SITE_URL}/collections/${def.slug}`,
+          items: products.slice(0, 24).map((p) => ({
+            sku: p.sku,
+            name: p.name,
+            image: p.main_image_url,
+            price: p.from_price,
+          })),
+        })
+      : null;
 
   return (
     <div className="sanra-subpage min-h-[70vh] py-10 md:py-14">
@@ -141,6 +114,14 @@ export default async function CategoryCollectionPage({
           __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, "\\u003c"),
         }}
       />
+      {itemListJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(itemListJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+      )}
       <div className="sanra-container space-y-8">
         <nav className="flex items-center gap-2 text-xs text-neutral-500 font-semibold uppercase tracking-wider">
           <Link href="/" className="hover:text-black">

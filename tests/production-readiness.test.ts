@@ -43,9 +43,9 @@ describe("IST warranty date calculations", () => {
 });
 
 describe("canonical customer links", () => {
-  it("uses https://sanraliving.com for customer-facing links", () => {
-    expect(SITE_URL).toBe("https://sanraliving.com");
-    expect(productUrl("IMS-CF-42")).toBe("https://sanraliving.com/products/ims-cf-42");
+  it("uses https://www.sanraliving.com for customer-facing links", () => {
+    expect(SITE_URL).toBe("https://www.sanraliving.com");
+    expect(productUrl("IMS-CF-42")).toBe("https://www.sanraliving.com/products/ims-cf-42");
   });
 });
 

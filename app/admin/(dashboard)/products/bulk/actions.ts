@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePricingCaches } from "@/lib/pricing/costImport";
 import { requireAdmin } from "@/lib/admin/auth";
 import { writeAudit } from "@/lib/admin/audit";
 import { createServerClient } from "@/lib/supabase/server";
@@ -80,6 +81,7 @@ export async function applyCatalogBulkAction(
       summary: `Bulk imported ${result.importedProducts} draft product(s) and ${result.generatedVariants} draft variant(s)`,
     });
 
+    invalidatePricingCaches();
     revalidatePath("/admin/products");
     revalidatePath("/admin/audit");
 

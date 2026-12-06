@@ -529,3 +529,220 @@ export async function calculateVariantPrice(
     tiers,
   });
 }
+
+function unavailableResult(
+  variantId: string,
+  quantity: number
+): PublicVariantPriceResult {
+  return {
+    variant_id: variantId,
+    variant_code: "",
+    quantity,
+    unit_price: null,
+    total_price: null,
+    price_basis: null,
+    gst_rate: null,
+    gst_amount: null,
+    availability: "UNAVAILABLE",
+    lead_time_days: null,
+    requires_quote: true,
+    quote_reason: "VARIANT_NOT_PUBLISHED",
+  };
+}
+
+/**
+ * Authoritative server-side batch variant pricing entry point.
+ * Evaluates up to 30 variants in 2 parallel database rounds instead of N+1 loops.
+ */
+export async function calculateBatchVariantPrices(input: {
+  variantIds: string[];
+  quantity: number;
+  productType?: string;
+}): Promise<Record<string, PublicVariantPriceResult>> {
+  const uniqueIds = [...new Set(input.variantIds.filter(Boolean))].slice(0, 30);
+  const quantity = Math.max(1, Math.min(10_000, Math.trunc(input.quantity || 1)));
+  if (uniqueIds.length === 0) return {};
+
+  const { data: variants, error: vErr } = await supabaseServer
+    .from("product_variants")
+    .select(
+      "id, product_id, variant_code, size_code, availability, lead_time_days, status, is_active, products!inner(product_type, is_active)"
+    )
+    .in("id", uniqueIds)
+    .eq("products.is_active", true)
+    .overrideTypes<
+      Array<{
+        id: string;
+        product_id: string;
+        variant_code: string;
+        size_code: string;
+        availability: string;
+        lead_time_days: number | null;
+        status: string;
+        is_active: boolean;
+        products: { product_type: string; is_active: boolean };
+      }>
+    >();
+
+  const results: Record<string, PublicVariantPriceResult> = {};
+  if (vErr || !variants || variants.length === 0) {
+    for (const id of uniqueIds) {
+      results[id] = unavailableResult(id, quantity);
+    }
+    return results;
+  }
+
+  const published = variants.filter(
+    (v) => v.is_active && v.status === "PUBLISHED" && v.products?.is_active !== false
+  );
+  const publishedMap = new Map(published.map((v) => [v.id, v]));
+
+  for (const id of uniqueIds) {
+    if (!publishedMap.has(id)) {
+      results[id] = unavailableResult(id, quantity);
+    }
+  }
+
+  if (published.length === 0) return results;
+
+  const publishedIds = published.map((v) => v.id);
+  const productTypes = [
+    ...new Set(
+      published.map((v) => input.productType ?? v.products?.product_type ?? "TABLE")
+    ),
+  ];
+
+  const [pricingRes, bulkRes, tiersRes, profilesRes] = await Promise.all([
+    supabaseServer
+      .from("variant_pricing_private")
+      .select(
+        "variant_id, manufacturing_cost, cost_source, cost_effective_from, pricing_profile_id, price_override_ex_gst, price_override_inc_gst, min_selling_price, internal_notes, updated_by, updated_at"
+      )
+      .in("variant_id", publishedIds),
+    supabaseServer
+      .from("bulk_rules")
+      .select(
+        "id, product_type, min_qty, below_min_action, below_min_value, special_quote_qty, special_quote_action, scope, is_active"
+      )
+      .in("product_type", productTypes)
+      .eq("is_active", true),
+    supabaseServer
+      .from("pricing_tiers")
+      .select(
+        "id, scope, product_type, product_id, variant_id, min_qty, max_qty, model, value, priority, is_active"
+      )
+      .eq("is_active", true),
+    supabaseServer
+      .from("pricing_profiles")
+      .select(
+        "id, code, name, channel, margin_type, default_margin_pct, min_margin_pct, rounding_rule, gst_rate, gst_mode, is_active"
+      )
+      .eq("is_active", true),
+  ]);
+
+  const pricingByVariant = new Map<string, PrivateVariantPricing>();
+  for (const row of pricingRes.data ?? []) {
+    pricingByVariant.set(row.variant_id as string, {
+      variant_id: row.variant_id as string,
+      manufacturing_cost:
+        row.manufacturing_cost != null ? Number(row.manufacturing_cost) : null,
+      cost_source: row.cost_source,
+      cost_effective_from: row.cost_effective_from ?? null,
+      pricing_profile_id: row.pricing_profile_id ?? null,
+      price_override_ex_gst:
+        row.price_override_ex_gst != null
+          ? Number(row.price_override_ex_gst)
+          : null,
+      price_override_inc_gst:
+        row.price_override_inc_gst != null
+          ? Number(row.price_override_inc_gst)
+          : null,
+      min_selling_price:
+        row.min_selling_price != null ? Number(row.min_selling_price) : null,
+      internal_notes: row.internal_notes ?? null,
+      updated_by: row.updated_by ?? null,
+      updated_at: row.updated_at as string,
+    });
+  }
+
+  const profileById = new Map<string, PrivatePricingProfile>();
+  for (const pData of profilesRes.data ?? []) {
+    profileById.set(pData.id as string, {
+      id: pData.id as string,
+      code: pData.code as string,
+      name: pData.name as string,
+      channel: pData.channel,
+      margin_type: pData.margin_type,
+      default_margin_pct:
+        pData.default_margin_pct != null ? Number(pData.default_margin_pct) : null,
+      min_margin_pct:
+        pData.min_margin_pct != null ? Number(pData.min_margin_pct) : null,
+      rounding_rule: pData.rounding_rule,
+      gst_rate: Number(pData.gst_rate),
+      gst_mode: pData.gst_mode,
+      is_active: Boolean(pData.is_active),
+    });
+  }
+
+  const bulkByType = new Map<string, PrivateBulkRule>();
+  for (const b of bulkRes.data ?? []) {
+    bulkByType.set(b.product_type as string, {
+      id: b.id as string,
+      product_type: b.product_type as string,
+      min_qty: Number(b.min_qty),
+      below_min_action: b.below_min_action,
+      below_min_value: b.below_min_value != null ? Number(b.below_min_value) : null,
+      special_quote_qty:
+        b.special_quote_qty != null ? Number(b.special_quote_qty) : null,
+      special_quote_action: b.special_quote_action,
+      scope: b.scope,
+      is_active: Boolean(b.is_active),
+    });
+  }
+
+  const allTiers: PrivatePricingTier[] = (tiersRes.data ?? []).map((row) => ({
+    id: row.id as string,
+    scope: row.scope,
+    product_type: row.product_type ?? null,
+    product_id: row.product_id ?? null,
+    variant_id: row.variant_id ?? null,
+    min_qty: Number(row.min_qty),
+    max_qty: row.max_qty != null ? Number(row.max_qty) : null,
+    model: row.model,
+    value: row.value != null ? Number(row.value) : null,
+    priority: Number(row.priority ?? 100),
+    is_active: Boolean(row.is_active),
+  }));
+
+  for (const variant of published) {
+    const productType =
+      input.productType ?? variant.products?.product_type ?? "TABLE";
+    const pricingRow = pricingByVariant.get(variant.id) ?? null;
+    const profileRow = pricingRow?.pricing_profile_id
+      ? profileById.get(pricingRow.pricing_profile_id) ?? null
+      : null;
+    const bulkRule = bulkByType.get(productType) ?? null;
+    const tiers = allTiers.filter(
+      (t) =>
+        t.variant_id === variant.id ||
+        t.product_id === variant.product_id ||
+        t.product_type === productType
+    );
+
+    results[variant.id] = evaluateVariantPricing({
+      variantId: variant.id,
+      variantCode: variant.variant_code,
+      availability: variant.availability as VariantAvailability,
+      leadTimeDays:
+        variant.lead_time_days != null ? Number(variant.lead_time_days) : null,
+      sizeCode: variant.size_code,
+      quantity,
+      pricing: pricingRow,
+      profile: profileRow,
+      bulkRule,
+      tiers,
+    });
+  }
+
+  return results;
+}

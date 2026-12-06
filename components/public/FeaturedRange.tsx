@@ -1,47 +1,37 @@
-﻿import "server-only";
+import "server-only";
 
 import Link from "next/link";
-import { connection } from "next/server";
 import { ArrowUpRight } from "lucide-react";
-import { supabaseServer } from "@/lib/supabase/server";
-import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
-import { calculateSetPrice } from "@/lib/pricing/setPrice";
+import {
+  getCachedPublicSets,
+  getPublicCatalogProducts,
+} from "@/lib/catalog/publicCatalogService";
 import { productPath } from "@/lib/site";
-import { PRODUCT_CATEGORIES } from "@/lib/catalogCategories";
 
 async function getFeaturedRange() {
-  const [{ data: products }, { data: sets }, prices] = await Promise.all([
-    supabaseServer.from("products").select("id, sku, name, category").eq("is_active", true).in("category", PRODUCT_CATEGORIES).order("sort_order").limit(3),
-    supabaseServer.from("product_sets").select("sku, name").eq("is_active", true).order("sort_order").limit(4),
-    getCachedFromPrices().catch(() => ({} as Record<string, number>)),
+  const [products, sets] = await Promise.all([
+    getPublicCatalogProducts(),
+    getCachedPublicSets(),
   ]);
 
-  const collectionItems = (products ?? []).map((product) => ({
+  const collectionItems = products.slice(0, 3).map((product) => ({
     href: productPath(product.sku),
     name: product.name,
     category: product.category,
-    price: prices[product.id] ?? null,
+    price: product.from_price,
   }));
 
-  const setItems = await Promise.all(
-    (sets ?? []).map(async (set) => {
-      const price = await calculateSetPrice({ sku: set.sku, quantity: 1 }).catch(() => null);
-      return {
-        href: `/sets/${encodeURIComponent(set.sku)}`,
-        name: set.name,
-        category: "Configurable set",
-        price: price && !price.requires_quote ? price.unit_price : null,
-      };
-    })
-  );
+  const setItems = sets.slice(0, 4).map((set) => ({
+    href: `/sets/${encodeURIComponent(set.sku)}`,
+    name: set.name,
+    category: "Configurable set",
+    price: set.from_price,
+  }));
 
   return [...collectionItems, ...setItems];
 }
 
 export default async function FeaturedRange() {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null;
-
-  await connection();
   const items = await getFeaturedRange().catch(() => []);
   if (!items.length) return null;
 

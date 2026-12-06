@@ -34,7 +34,7 @@ export async function calculateProductPrice(input: PricingInput): Promise<Pricin
   } = input;
 
   // 1. Fetch pricing rules for product
-  const { data: pricingRule, error: ruleErr } = await supabaseServer
+  const { data: pricingRule } = await supabaseServer
     .from("product_pricing_rules")
     .select("*")
     .eq("product_id", productId)
@@ -46,7 +46,7 @@ export async function calculateProductPrice(input: PricingInput): Promise<Pricin
     materialCodesToFetch.push(topMaterialCode);
   }
 
-  const { data: materials, error: matErr } = await supabaseServer
+  const { data: materials } = await supabaseServer
     .from("material_rates")
     .select("material_code, display_name, cost_per_unit, unit")
     .in("material_code", materialCodesToFetch);

@@ -32,6 +32,16 @@ export async function GET() {
     `- Steel Tables: ${SITE_URL}/collections/steel-tables`,
     `- Granite Dining Tables: ${SITE_URL}/collections/granite-dining-tables`,
     `- Dining Sets: ${SITE_URL}/collections/dining-sets`,
+    ``,
+    `## Industry Applications`,
+    `- Restaurant Furniture: ${SITE_URL}/industries/restaurants`,
+    `- Hotel Dining Furniture: ${SITE_URL}/industries/hotels`,
+    `- Cafe & Bakery Furniture: ${SITE_URL}/industries/cafes-and-bakeries`,
+    `- Industrial Canteen Tables: ${SITE_URL}/industries/industrial-canteens`,
+    `- School & College Furniture: ${SITE_URL}/industries/schools-and-colleges`,
+    `- Hostel Dining Furniture: ${SITE_URL}/industries/hostels`,
+    `- Marriage & Banquet Hall Furniture: ${SITE_URL}/industries/marriage-and-banquet-halls`,
+    `- Commercial Office Furniture: ${SITE_URL}/industries/offices`,
   ].join("\n");
 
   return new NextResponse(content, {

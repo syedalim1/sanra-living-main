@@ -2,41 +2,11 @@ import "server-only";
 
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { supabaseServer } from "@/lib/supabase/server";
-import { publicImageUrl } from "@/lib/media/paths";
+import { getCachedPublishedProjectsPreview } from "@/lib/catalog/publicCatalogService";
 import WatermarkedImage from "@/components/WatermarkedImage";
 
 export default async function PublishedProjectsPreview() {
-  let projects: Array<{
-    id: string;
-    title: string;
-    product_type: string;
-    quantity: number | null;
-    location: string | null;
-    photo_urls: string[];
-  }> = [];
-
-  try {
-    const { data } = await supabaseServer
-      .from("supply_projects")
-      .select("id, title, product_type, quantity, location, photo_urls")
-      .eq("published", true)
-      .order("created_at", { ascending: false })
-      .limit(3);
-
-    projects = (data ?? []).map((row) => ({
-      id: row.id as string,
-      title: row.title as string,
-      product_type: row.product_type as string,
-      quantity: row.quantity != null ? Number(row.quantity) : null,
-      location: (row.location as string | null) ?? null,
-      photo_urls: Array.isArray(row.photo_urls)
-        ? (row.photo_urls as string[]).flatMap((u) => publicImageUrl(u) ?? [])
-        : [],
-    }));
-  } catch {
-    projects = [];
-  }
+  const projects = await getCachedPublishedProjectsPreview(3).catch(() => []);
 
   if (projects.length === 0) return null;
 

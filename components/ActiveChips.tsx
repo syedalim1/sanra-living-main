@@ -4,23 +4,38 @@ import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import { labelForUseCase } from "@/lib/useCases";
+import type { CatalogFilterState } from "@/lib/catalog/filterCatalog";
 
 interface ActiveChipsProps {
   totalCount: number;
+  filters?: CatalogFilterState;
+  onRemoveFilter?: (key: string) => void;
+  onResetAll?: () => void;
 }
 
-export default function ActiveChips({ totalCount }: ActiveChipsProps) {
+export default function ActiveChips({
+  totalCount,
+  filters,
+  onRemoveFilter,
+  onResetAll,
+}: ActiveChipsProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const category = searchParams.get("category");
-  const use = searchParams.get("use");
-  const material = searchParams.get("material");
-  const top = searchParams.get("top");
-  const budget = searchParams.get("budget");
-  const sort = searchParams.get("sort");
+  const q = filters ? filters.q : searchParams.get("q");
+  const category = filters ? filters.category : searchParams.get("category");
+  const use = filters ? filters.use : searchParams.get("use");
+  const material = filters ? filters.material : searchParams.get("material");
+  const top = filters ? filters.top : searchParams.get("top");
+  const surface = filters ? filters.surface : searchParams.get("surface");
+  const budget = filters ? filters.budget : searchParams.get("budget");
+  const sort = filters ? filters.sort : searchParams.get("sort");
 
   const removeParam = (key: string) => {
+    if (onRemoveFilter) {
+      onRemoveFilter(key);
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.delete(key);
     router.push(`/products?${params.toString()}`);
@@ -28,6 +43,7 @@ export default function ActiveChips({ totalCount }: ActiveChipsProps) {
 
   const chips: { key: string; label: string }[] = [];
 
+  if (q) chips.push({ key: "q", label: `Search: ${q}` });
   if (category) chips.push({ key: "category", label: `Category: ${category}` });
   if (use) chips.push({ key: "use", label: `Use: ${labelForUseCase(use)}` });
   if (material) {
@@ -39,6 +55,7 @@ export default function ActiveChips({ totalCount }: ActiveChipsProps) {
         : material;
     chips.push({ key: "material", label: `Frame: ${matLabel}` });
   }
+  if (surface) chips.push({ key: "surface", label: `Surface: ${surface}` });
   if (top === "GRANITE" || top === "STONE") {
     chips.push({ key: "top", label: "Top: Granite Top" });
   } else if (top === "WOOD") {
@@ -88,7 +105,7 @@ export default function ActiveChips({ totalCount }: ActiveChipsProps) {
       {chips.length > 0 && (
         <button
           type="button"
-          onClick={() => router.push("/products")}
+          onClick={() => (onResetAll ? onResetAll() : router.push("/products"))}
           className="text-xs font-bold uppercase tracking-wider text-neutral-500 hover:text-black underline transition-colors"
         >
           Reset All

@@ -1,8 +1,9 @@
-﻿"use server";
+"use server";
 
 import "server-only";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePricingCaches } from "@/lib/pricing/costImport";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { writeAudit } from "@/lib/admin/audit";
@@ -30,9 +31,11 @@ function numberValue(formData: FormData, key: string, fallback: number): number 
 }
 
 function refreshSets() {
+  invalidatePricingCaches();
   revalidatePath("/admin/sets");
   revalidatePath("/sets", "layout");
   revalidatePath("/products");
+  revalidatePath("/sitemap.xml");
   revalidatePath("/");
 }
 

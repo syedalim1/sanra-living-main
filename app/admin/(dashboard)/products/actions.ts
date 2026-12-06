@@ -2,7 +2,8 @@
 
 import "server-only";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
+import { invalidatePricingCaches } from "@/lib/pricing/costImport";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -40,9 +41,13 @@ function isUniqueViolation(error: { code?: string } | null | undefined): boolean
 }
 
 function revalidateCatalog(sku?: string): void {
-  revalidateTag("sanra-from-prices", { expire: 0 });
-  revalidateTag("sanra-public-catalog", { expire: 0 });
+  invalidatePricingCaches();
   revalidatePath("/products");
+  revalidatePath("/collections/[slug]", "page");
+  revalidatePath("/industries/[slug]", "page");
+  revalidatePath("/b2b");
+  revalidatePath("/sitemap.xml");
+  revalidatePath("/");
   revalidatePath("/admin/products");
   revalidatePath("/admin/audit");
   if (sku) {

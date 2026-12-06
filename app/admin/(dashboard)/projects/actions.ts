@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/auth";
 import { writeAudit } from "@/lib/admin/audit";
@@ -50,7 +50,14 @@ async function cleanProjectPhotos(db: ReturnType<typeof createServerClient>, id:
 }
 
 function refreshProjects() {
+  try {
+    revalidateTag("sanra-public-projects", { expire: 0 });
+  } catch {
+    // Ignore outside request context
+  }
   revalidatePath("/projects");
+  revalidatePath("/");
+  revalidatePath("/industries/[slug]", "page");
   revalidatePath("/admin/projects");
 }
 

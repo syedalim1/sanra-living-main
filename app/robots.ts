@@ -5,6 +5,13 @@ const PRIVATE_DISALLOW = ["/admin", "/api/", "/track", "/enquiry"];
 const PUBLIC_ALLOW = ["/", "/api/media/"];
 
 export default function robots(): MetadataRoute.Robots {
+  // Never allow search engines to index Vercel preview deployments
+  if (process.env.VERCEL_ENV === "preview") {
+    return {
+      rules: [{ userAgent: "*", disallow: ["/"] }],
+    };
+  }
+
   return {
     rules: [
       {

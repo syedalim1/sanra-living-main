@@ -3,11 +3,15 @@ import "server-only";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { supabaseServer } from "@/lib/supabase/server";
-import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
-import { publicImageUrl } from "@/lib/media/paths";
+import {
+  getCachedPublishedProjectsPreview,
+  getPublicCatalogProducts,
+} from "@/lib/catalog/publicCatalogService";
 import { getIndustryBySlug } from "@/lib/seo/industries";
-import { buildBreadcrumbJsonLd } from "@/lib/seo/structuredData";
+import {
+  buildBreadcrumbJsonLd,
+  buildItemListJsonLd,
+} from "@/lib/seo/structuredData";
 import ProductCard, { type CatalogProduct } from "@/components/ProductCard";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { company } from "@/lib/company";
@@ -47,47 +51,33 @@ export default async function IndustryLandingPage({
   const ind = getIndustryBySlug(slug);
   if (!ind) notFound();
 
-  const [prodRes, priceMap, projRes] = await Promise.all([
-    supabaseServer
-      .from("products")
-      .select(
-        "id, sku, name, category, product_type, base_length_ft, base_width_ft, main_image_url, hover_blueprint_img, use_cases, material_tags, sort_order"
-      )
-      .eq("is_active", true)
-      .order("sort_order"),
-    getCachedFromPrices(),
-    supabaseServer
-      .from("supply_projects")
-      .select("id, title, product_type, quantity, location")
-      .eq("published", true)
-      .order("created_at", { ascending: false })
-      .limit(3),
+  const [allProducts, publishedProjects] = await Promise.all([
+    getPublicCatalogProducts(),
+    getCachedPublishedProjectsPreview(3),
   ]);
 
-  const products: CatalogProduct[] = (prodRes.data ?? [])
-    .filter((p) => {
-      const uses = Array.isArray(p.use_cases) ? (p.use_cases as string[]) : [];
-      return uses.includes(ind.useCaseCode);
-    })
-    .slice(0, 6)
-    .map((p) => ({
-      id: p.id as string,
-      sku: p.sku as string,
-      name: p.name as string,
-      category: p.category as string,
-      product_type: p.product_type as string,
-      base_length_ft: Number(p.base_length_ft),
-      base_width_ft: Number(p.base_width_ft),
-      main_image_url: publicImageUrl(p.main_image_url),
-      hover_blueprint_img: publicImageUrl(p.hover_blueprint_img),
-      from_price: priceMap[p.id as string] ?? null,
-    }));
+  const products: CatalogProduct[] = allProducts
+    .filter((p) => (p.use_cases ?? []).includes(ind.useCaseCode))
+    .slice(0, 6);
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: "Home", url: SITE_URL },
     { name: "Industries", url: `${SITE_URL}/b2b` },
     { name: ind.name, url: `${SITE_URL}/industries/${ind.slug}` },
   ]);
+  const itemListJsonLd =
+    products.length > 0
+      ? buildItemListJsonLd({
+          name: ind.h1,
+          url: `${SITE_URL}/industries/${ind.slug}`,
+          items: products.map((p) => ({
+            sku: p.sku,
+            name: p.name,
+            image: p.main_image_url,
+            price: p.from_price,
+          })),
+        })
+      : null;
 
   return (
     <div className="sanra-subpage min-h-[70vh] py-10 md:py-14">
@@ -97,6 +87,14 @@ export default async function IndustryLandingPage({
           __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, "\\u003c"),
         }}
       />
+      {itemListJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(itemListJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+      )}
       <div className="sanra-container space-y-10">
         <nav className="flex items-center gap-2 text-xs text-neutral-500 font-semibold uppercase tracking-wider">
           <Link href="/" className="hover:text-black">
@@ -152,7 +150,7 @@ export default async function IndustryLandingPage({
           </section>
         )}
 
-        {(projRes.data ?? []).length > 0 && (
+        {publishedProjects.length > 0 && (
           <section className="space-y-3 pt-6 border-t border-neutral-200">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#111111]">
@@ -163,7 +161,7 @@ export default async function IndustryLandingPage({
               </Link>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {(projRes.data ?? []).map((pr) => (
+              {publishedProjects.map((pr) => (
                 <div
                   key={pr.id}
                   className="p-4 rounded-xl border border-neutral-200 bg-white text-xs space-y-1"

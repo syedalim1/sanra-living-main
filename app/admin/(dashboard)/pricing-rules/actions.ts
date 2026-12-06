@@ -421,6 +421,9 @@ export async function saveBuildCategoryWarrantyAction(
     summary: `Updated ${cat.code} warranty to ${d.warranty_years} year(s)`,
   });
 
+  invalidatePricingCaches();
   revalidatePath("/admin/pricing-rules");
+  revalidatePath("/products");
+  revalidatePath("/products/[sku]", "page");
   return { ok: true, message: `Saved warranty settings for ${cat.code}.` };
 }

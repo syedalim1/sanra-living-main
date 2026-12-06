@@ -2,7 +2,6 @@ import "server-only";
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,20 +17,8 @@ import SampleRequestForm from "@/components/b2b/SampleRequestForm";
 import B2BOrderToolsLoader from "@/components/b2b/B2BOrderToolsLoader";
 import B2BPriceGate from "@/components/b2b/B2BPriceGate";
 import CadDownloads from "@/components/b2b/CadDownloads";
-import { supabaseServer } from "@/lib/supabase/server";
+import { getCachedB2BCatalogData } from "@/lib/catalog/publicCatalogService";
 import { company, whatsappHref } from "@/lib/company";
-import { FALLBACK_OPTIONS, type ConfigOption } from "@/lib/configuratorOptions";
-import {
-  sanitizePublicConfigOptions,
-  sanitizePublicOptionGroups,
-} from "@/lib/buildCategory";
-import {
-  FALLBACK_GROUPS,
-  PRODUCT_TYPES,
-  isProductType,
-  type OptionGroupRow,
-} from "@/lib/productTypeConfig";
-import type { B2BCadFile, B2BProduct } from "@/lib/b2b/types";
 
 export const instant = false;
 
@@ -53,19 +40,6 @@ export const metadata: Metadata = {
     images: ["/og-default.png"],
   },
 };
-
-const FALLBACK_PRODUCTS: B2BProduct[] = [
-  { id: "fb-cafe", sku: "IMS-CF-42", name: "Commercial Heavy-Gauge Cafe Table (4x2 ft)", product_type: "TABLE", allowed_top_categories: ["FRAME_ONLY", "WOOD", "STONE"] },
-  { id: "fb-ws", sku: "IMS-WS-425", name: "Zero-Shake Modular Office Workstation (4x2.5 ft)", product_type: "TABLE", allowed_top_categories: ["FRAME_ONLY", "WOOD", "METAL"] },
-  { id: "fb-dining", sku: "IMS-DN-63", name: "Industrial Grade 6-Seater Dining Table (6x3 ft)", product_type: "TABLE", allowed_top_categories: ["FRAME_ONLY", "WOOD", "STONE"] },
-  { id: "fb-chair", sku: "IMS-CH-01", name: "Cafe Chair", product_type: "CHAIR", allowed_top_categories: [] },
-  { id: "fb-bar", sku: "IMS-CH-BS", name: "Bar Stool", product_type: "CHAIR", allowed_top_categories: [] },
-  { id: "fb-stand", sku: "IMS-ST-12", name: "12-inch Stool", product_type: "STAND", allowed_top_categories: [] },
-  { id: "fb-inverter", sku: "IMS-ST-INV", name: "Inverter Stand", product_type: "STAND", allowed_top_categories: [] },
-  { id: "fb-kadai", sku: "IMS-ST-KD", name: "Kadai Stand", product_type: "STAND", allowed_top_categories: [] },
-  { id: "fb-rack", sku: "IMS-RK-01", name: "Boutique Garment Rack", product_type: "RACK", allowed_top_categories: [] },
-  { id: "fb-ss", sku: "IMS-SS-CT", name: "SS Canteen Table", product_type: "SS_UNIT", allowed_top_categories: [] },
-];
 
 const WHY_CARDS = [
   {
@@ -91,85 +65,8 @@ const WHY_CARDS = [
 ];
 
 export default async function B2BPage() {
-  await connection();
-
-  const [productResult, groupResult, optionResult, cadResult, pricingResult] = await Promise.all([
-    supabaseServer
-      .from("products")
-      .select("id, sku, name, product_type, allowed_top_categories")
-      .eq("is_active", true)
-      .order("sort_order"),
-    supabaseServer
-      .from("product_type_option_groups")
-      .select("*")
-      .order("sort_order"),
-    supabaseServer
-      .from("configurator_options")
-      .select(
-        "option_group, option_code, parent_code, label_en, swatch_color_hex, warranty_text, badge_text, sort_order"
-      )
-      .eq("is_active", true)
-      .order("sort_order"),
-    supabaseServer
-      .from("cad_files")
-      .select("id, title, description, file_type, product_sku")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false }),
-    supabaseServer.from("product_pricing_rules").select("product_id"),
-  ]);
-
-  const products: B2BProduct[] =
-    productResult.data && productResult.data.length > 0
-      ? productResult.data
-          .filter((row) => isProductType(row.product_type))
-          .map((row) => ({
-            id: row.id,
-            sku: row.sku,
-            name: row.name,
-            product_type: row.product_type,
-            allowed_top_categories: Array.isArray(row.allowed_top_categories)
-              ? row.allowed_top_categories
-              : [],
-          }))
-      : FALLBACK_PRODUCTS;
-
-  const pricedProductIds = new Set(
-    (pricingResult.data ?? []).map((row) => row.product_id as string)
-  );
-  const bulkProducts =
-    !pricingResult.error && productResult.data && productResult.data.length > 0
-      ? products.filter((product) => pricedProductIds.has(product.id))
-      : products;
-
-  const groups: OptionGroupRow[] = sanitizePublicOptionGroups(
-    groupResult.data && groupResult.data.length > 0
-      ? (groupResult.data as OptionGroupRow[])
-      : PRODUCT_TYPES.flatMap((type) => FALLBACK_GROUPS[type])
-  );
-
-  const options: ConfigOption[] = sanitizePublicConfigOptions(
-    optionResult.data && optionResult.data.length > 0
-      ? (optionResult.data as ConfigOption[])
-      : FALLBACK_OPTIONS
-  );
-
-  const productNames = new Map(
-    products.map((product) => [product.sku, product.name])
-  );
-
-  const cadFiles: B2BCadFile[] =
-    cadResult.data && cadResult.data.length > 0
-      ? cadResult.data.map((file) => ({
-          id: file.id,
-          title: file.title,
-          description: file.description ?? null,
-          file_type: file.file_type as "SKP" | "DWG",
-          product_sku: file.product_sku ?? null,
-          product_name: file.product_sku
-            ? productNames.get(file.product_sku) ?? file.product_sku
-            : null,
-        }))
-      : [];
+  const { products, bulkProducts, groups, options, cadFiles } =
+    await getCachedB2BCatalogData();
 
   const projectWhatsApp = whatsappHref(
     "Hi SANRA LIVING, I'd like to talk to your project team about a bulk furniture requirement."
