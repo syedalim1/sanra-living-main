@@ -168,8 +168,18 @@ export default async function SetPage({ params }: SetPageProps) {
   });
 
   let fromPrice: number | null = null;
+  let initialPrice:
+    | {
+        unit_price: number;
+        total_price: number;
+        requires_quote: boolean;
+        min_qty?: number | null;
+        special_quote_qty?: number | null;
+      }
+    | undefined;
   try {
     const price = await calculateSetPrice({ sku: upperSku, quantity: 1 });
+    initialPrice = price;
     fromPrice = price.requires_quote ? null : price.unit_price;
   } catch {
     fromPrice = null;
@@ -223,6 +233,7 @@ export default async function SetPage({ params }: SetPageProps) {
           mainImage={mainImage}
           hoverImage={publicImageUrl(setRow.hover_image_url)}
           items={configItems}
+          initialPrice={initialPrice}
         />
       </div>
     </div>

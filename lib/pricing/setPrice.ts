@@ -20,6 +20,8 @@ export interface SetPriceOutput {
   unit_price: number;
   total_price: number;
   requires_quote: boolean;
+  min_qty?: number | null;
+  special_quote_qty?: number | null;
 }
 
 function roundUpTo99(value: number): number {
@@ -266,19 +268,33 @@ export async function calculateSetPrice(rawInput: unknown): Promise<SetPriceOutp
 
   if (setBulkRule) {
     const qty = parsed.data.quantity;
-    if (
+    const minQty = setBulkRule.min_qty != null ? Number(setBulkRule.min_qty) : null;
+    const specialQuoteQty =
       setBulkRule.special_quote_qty != null &&
-      qty >= Number(setBulkRule.special_quote_qty) &&
       setBulkRule.special_quote_action === "QUOTE_REQUIRED"
-    ) {
-      return { unit_price: 0, total_price: 0, requires_quote: true };
+        ? Number(setBulkRule.special_quote_qty)
+        : null;
+    if (specialQuoteQty != null && qty >= specialQuoteQty) {
+      return {
+        unit_price: 0,
+        total_price: 0,
+        requires_quote: true,
+        min_qty: minQty,
+        special_quote_qty: specialQuoteQty,
+      };
     }
-    if (qty < Number(setBulkRule.min_qty)) {
+    if (minQty != null && qty < minQty) {
       if (
         setBulkRule.below_min_action === "QUOTE_REQUIRED" ||
         setBulkRule.below_min_action === "BLOCK"
       ) {
-        return { unit_price: 0, total_price: 0, requires_quote: true };
+        return {
+          unit_price: 0,
+          total_price: 0,
+          requires_quote: true,
+          min_qty: minQty,
+          special_quote_qty: specialQuoteQty,
+        };
       }
       if (
         setBulkRule.below_min_action === "SURCHARGE_PCT" &&
@@ -293,5 +309,15 @@ export async function calculateSetPrice(rawInput: unknown): Promise<SetPriceOutp
   const unitPrice = roundUpTo99(adjusted);
   const totalPrice = unitPrice * parsed.data.quantity;
 
-  return { unit_price: unitPrice, total_price: totalPrice, requires_quote: false };
+  return {
+    unit_price: unitPrice,
+    total_price: totalPrice,
+    requires_quote: false,
+    min_qty: setBulkRule?.min_qty != null ? Number(setBulkRule.min_qty) : null,
+    special_quote_qty:
+      setBulkRule?.special_quote_qty != null &&
+      setBulkRule.special_quote_action === "QUOTE_REQUIRED"
+        ? Number(setBulkRule.special_quote_qty)
+        : null,
+  };
 }

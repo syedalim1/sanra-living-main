@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+vi.mock("server-only", () => ({}));
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -7,16 +8,34 @@ import {
 } from "@/lib/catalog/filterCatalog";
 import {
   CACHE_CONFIG,
+  evaluateCachedVariantPrice,
   fetchBatchVariantPricesCached,
   fetchConfigPriceCached,
   getCachedConfigPrice,
   getCachedVariantPrices,
+  getCachedVariantSchedules,
+  seedConfigPriceCache,
   seedVariantPriceCache,
+  seedVariantScheduleCache,
   setCatalogCacheRevision,
   stableStringify,
   variantPriceCacheKey,
   type CachedVariantPrice,
 } from "@/lib/client/catalogCache";
+import {
+  evaluatePublicScheduleAtQuantity,
+  type PublicVariantPriceSchedule,
+} from "@/lib/pricing/publicSchedule";
+import {
+  buildVariantPriceSchedule,
+  evaluateVariantPricing,
+} from "@/lib/pricing/variantPricingEngine";
+import type {
+  PrivateBulkRule,
+  PrivatePricingProfile,
+  PrivatePricingTier,
+  PrivateVariantPricing,
+} from "@/lib/variants/types";
 import robots from "@/app/robots";
 import {
   buildItemListJsonLd,
@@ -397,9 +416,13 @@ describe("SEO, robots, structured data & public leak protections", () => {
     const publicFiles = [
       "app/api/catalog/route.ts",
       "lib/catalog/filterCatalog.ts",
+      "lib/pricing/publicSchedule.ts",
       "lib/client/catalogCache.ts",
       "components/CatalogExplorer.tsx",
       "components/VariantConfigurator.tsx",
+      "components/TableConfigurator.tsx",
+      "components/TypeConfigurator.tsx",
+      "components/SetConfigurator.tsx",
     ];
     for (const rel of publicFiles) {
       const src = readFileSync(path.join(process.cwd(), rel), "utf8");
@@ -413,5 +436,219 @@ describe("SEO, robots, structured data & public leak protections", () => {
         expect(src, `${rel} must not reference ${secret}`).not.toContain(secret);
       }
     }
+  });
+});
+
+describe("Phase 2 instant quantity pricing schedules & bracket cache", () => {
+  const basePricing: PrivateVariantPricing = {
+    variant_id: "77777777-7777-4777-8777-777777777777",
+    manufacturing_cost: 620,
+    cost_source: "MANUAL",
+    cost_effective_from: null,
+    pricing_profile_id: "prof-1",
+    price_override_ex_gst: 1020,
+    price_override_inc_gst: null,
+    min_selling_price: 900,
+    internal_notes: "confidential",
+    updated_by: null,
+    updated_at: "2026-12-06T00:00:00.000Z",
+  };
+
+  const exclProfile: PrivatePricingProfile = {
+    id: "prof-1",
+    code: "STD_EXCL",
+    name: "Standard GST Excl",
+    channel: "RETAIL",
+    margin_type: "MARKUP",
+    default_margin_pct: 40,
+    min_margin_pct: 20,
+    rounding_rule: "NONE",
+    gst_rate: 18,
+    gst_mode: "EXCLUSIVE",
+    is_active: true,
+  };
+
+  const inclProfile: PrivatePricingProfile = {
+    ...exclProfile,
+    id: "prof-2",
+    code: "STD_INCL",
+    gst_mode: "INCLUSIVE",
+  };
+
+  const tiers: PrivatePricingTier[] = [
+    {
+      id: "t1",
+      scope: "VARIANT",
+      product_type: "CHAIR",
+      product_id: null,
+      variant_id: basePricing.variant_id,
+      min_qty: 10,
+      max_qty: 24,
+      model: "DISCOUNT_PCT",
+      value: 5,
+      priority: 10,
+      is_active: true,
+    },
+    {
+      id: "t2",
+      scope: "VARIANT",
+      product_type: "CHAIR",
+      product_id: null,
+      variant_id: basePricing.variant_id,
+      min_qty: 25,
+      max_qty: null,
+      model: "DISCOUNT_PCT",
+      value: 10,
+      priority: 10,
+      is_active: true,
+    },
+  ];
+
+  const bulkRule: PrivateBulkRule = {
+    id: "b1",
+    product_type: "CHAIR",
+    min_qty: 4,
+    below_min_action: "QUOTE_REQUIRED",
+    below_min_value: null,
+    special_quote_qty: 100,
+    special_quote_action: "QUOTE_REQUIRED",
+    scope: "LINE",
+    is_active: true,
+  };
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setCatalogCacheRevision("rev-phase2-tests");
+  });
+
+  it("matches evaluateVariantPricing across MOQ, bulk tiers, quote thresholds, and GST modes", () => {
+    for (const profile of [exclProfile, inclProfile]) {
+      const schedule = buildVariantPriceSchedule({
+        variantId: basePricing.variant_id,
+        variantCode: "CHR-STD-BLK",
+        availability: "IN_STOCK",
+        leadTimeDays: 3,
+        sizeCode: "STD",
+        pricing: basePricing,
+        profile,
+        bulkRule,
+        tiers,
+        revision: "rev-phase2-tests",
+        nowMs: 1_000_000,
+      });
+
+      // Verify zero private costing fields leaked onto the schedule
+      const serialized = JSON.stringify(schedule);
+      for (const secret of [
+        "manufacturing_cost",
+        "min_selling_price",
+        "default_margin_pct",
+        "confidential",
+        "620",
+      ]) {
+        expect(serialized).not.toContain(secret);
+      }
+
+      for (const qty of [1, 3, 4, 9, 10, 24, 25, 99, 100, 250]) {
+        const expected = evaluateVariantPricing({
+          variantId: basePricing.variant_id,
+          variantCode: "CHR-STD-BLK",
+          availability: "IN_STOCK",
+          leadTimeDays: 3,
+          sizeCode: "STD",
+          quantity: qty,
+          pricing: basePricing,
+          profile,
+          bulkRule,
+          tiers,
+        });
+        const actual = evaluatePublicScheduleAtQuantity(schedule, qty, 1_000_500);
+        expect(actual).not.toBeNull();
+        expect(actual?.requires_quote).toBe(expected.requires_quote);
+        expect(actual?.quote_reason).toBe(expected.quote_reason);
+        expect(actual?.unit_price).toBe(expected.unit_price);
+        expect(actual?.total_price).toBe(expected.total_price);
+        expect(actual?.price_basis).toBe(expected.price_basis);
+        expect(actual?.gst_rate).toBe(expected.gst_rate);
+      }
+    }
+  });
+
+  it("serves 100 rapid increments/decrements and manual jumps with 0 fetch calls, then invalidates when expired", () => {
+    const vid = "88888888-8888-4888-8888-888888888888";
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(2_000_000);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    const schedule: PublicVariantPriceSchedule = {
+      variant_id: vid,
+      variant_code: "V-RAPID",
+      availability: "IN_STOCK",
+      lead_time_days: 5,
+      price_basis: "GST_EXCLUSIVE",
+      gst_rate: 18,
+      moq_qty: 1,
+      below_moq_requires_quote: false,
+      special_quote_qty: 1000,
+      brackets: [
+        { min_qty: 1, max_qty: 9, unit_price: 1020, unit_gst_amount: 183.6 },
+        { min_qty: 10, max_qty: 24, unit_price: 969, unit_gst_amount: 174.42 },
+        { min_qty: 25, max_qty: 999, unit_price: 918, unit_gst_amount: 165.24 },
+      ],
+      revision: "rev-phase2-tests",
+      expires_at: 2_300_000,
+    };
+
+    seedVariantScheduleCache({ [vid]: schedule }, "rev-phase2-tests");
+
+    // 100 rapid sequential updates (1 -> 50 -> 1) + manual jumps
+    for (let q = 1; q <= 50; q++) {
+      const evaluated = evaluateCachedVariantPrice(vid, q, 2_001_000);
+      expect(evaluated?.requires_quote).toBe(false);
+    }
+    for (let q = 50; q >= 1; q--) {
+      const evaluated = evaluateCachedVariantPrice(vid, q, 2_001_500);
+      expect(evaluated?.requires_quote).toBe(false);
+    }
+    for (const jump of [1, 10, 25, 50, 100, 500]) {
+      const res = evaluateCachedVariantPrice(vid, jump, 2_002_000);
+      expect(res?.total_price).toBe((res?.unit_price ?? 0) * jump);
+    }
+    expect(evaluateCachedVariantPrice(vid, 1, 2_002_000)?.total_price).toBe(1020);
+    expect(evaluateCachedVariantPrice(vid, 2, 2_002_000)?.total_price).toBe(2040);
+    expect(evaluateCachedVariantPrice(vid, 3, 2_002_000)?.total_price).toBe(3060);
+    expect(evaluateCachedVariantPrice(vid, 10, 2_002_000)?.total_price).toBe(9690);
+    expect(fetchSpy).toHaveBeenCalledTimes(0);
+
+    // After schedule expires, fallback cleanly marks variant as missing
+    nowSpy.mockReturnValue(2_350_000);
+    expect(evaluateCachedVariantPrice(vid, 10)).toBeNull();
+    expect(getCachedVariantSchedules([vid]).missing).toEqual([vid]);
+  });
+
+  it("scales Set and Table bracket caches locally on quantity changes without extra requests", () => {
+    seedConfigPriceCache(
+      "set",
+      { sku: "SET-CAFE-4", quantity: 1, item_selections: {} },
+      {
+        unit_price: 15999,
+        total_price: 15999,
+        requires_quote: false,
+        min_qty: 1,
+        special_quote_qty: 20,
+      }
+    );
+
+    const qty4 = getCachedConfigPrice<{ total_price?: number; requires_quote?: boolean }>(
+      "set",
+      { sku: "SET-CAFE-4", quantity: 4, item_selections: {} }
+    );
+    expect(qty4?.total_price).toBe(15999 * 4);
+    expect(qty4?.requires_quote).toBe(false);
+
+    const qty20 = getCachedConfigPrice<{ requires_quote?: boolean }>(
+      "set",
+      { sku: "SET-CAFE-4", quantity: 20, item_selections: {} }
+    );
+    expect(qty20?.requires_quote).toBe(true);
   });
 });

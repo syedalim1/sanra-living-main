@@ -15,13 +15,15 @@ import { PRODUCT_CATEGORIES } from "@/lib/catalogCategories";
 import { whatsappHref } from "@/lib/company";
 import {
   getClientCatalogCache,
+  readCatalogNavigationState,
   refreshClientCatalog,
-  seedClientCatalogCache,
+  saveCatalogNavigationState,
   setCatalogCacheRevision,
 } from "@/lib/client/catalogCache";
 
 interface CatalogExplorerProps {
   initialProducts: CatalogProduct[];
+  totalMatchingCount?: number;
   initialRevision?: string;
   initialFilters: CatalogFilterState;
   initialLimit: number;
@@ -69,31 +71,54 @@ function buildProductsUrl(filters: CatalogFilterState, limit: number): string {
 
 export default function CatalogExplorer({
   initialProducts,
+  totalMatchingCount,
   initialRevision,
   initialFilters,
   initialLimit,
 }: CatalogExplorerProps) {
-  const [products, setProducts] = useState<CatalogProduct[]>(initialProducts);
+  const [fullCatalog, setFullCatalog] = useState<CatalogProduct[] | null>(null);
   const [filters, setFilters] = useState<CatalogFilterState>(initialFilters);
   const [pageLimit, setPageLimit] = useState<number>(initialLimit);
 
-  // Sync revision and seed shared client cache; if initialProducts is empty or cache
-  // became stale while kept mounted, refresh silently without blocking UI.
+  // Sync revision, restore scroll position if returning from a product page,
+  // and hydrate the full client catalog in the background without blocking SSR.
   useEffect(() => {
+    let cancelled = false;
     if (initialRevision) {
       setCatalogCacheRevision(initialRevision);
     }
-    if (initialProducts.length > 0) {
-      seedClientCatalogCache(initialProducts, initialRevision);
-      return;
-    }
-    const { isStale } = getClientCatalogCache();
-    if (isStale) {
-      void refreshClientCatalog().then((fresh) => {
-        if (fresh && fresh.length > 0) setProducts(fresh);
+
+    const savedNav = readCatalogNavigationState();
+    const currentUrl = window.location.pathname + window.location.search;
+    if (savedNav && savedNav.url === currentUrl && savedNav.scrollY > 0) {
+      requestAnimationFrame(() => {
+        if (!cancelled) window.scrollTo(0, savedNav.scrollY);
       });
     }
-  }, [initialProducts, initialRevision]);
+
+    const { products: cachedProducts, isStale } = getClientCatalogCache();
+    if (cachedProducts && cachedProducts.length > 0 && !isStale) {
+      void Promise.resolve(cachedProducts).then((items) => {
+        if (!cancelled) setFullCatalog(items);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = setTimeout(() => {
+      void refreshClientCatalog().then((fresh) => {
+        if (!cancelled && fresh && fresh.length > 0) {
+          setFullCatalog(fresh);
+        }
+      });
+    }, 150);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [initialRevision]);
 
   // Sync browser back/forward navigation with client filter state
   useEffect(() => {
@@ -106,8 +131,18 @@ export default function CatalogExplorer({
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  const ensureFullCatalog = useCallback(() => {
+    if (fullCatalog) return;
+    void refreshClientCatalog().then((fresh) => {
+      if (fresh && fresh.length > 0) {
+        setFullCatalog(fresh);
+      }
+    });
+  }, [fullCatalog]);
+
   const commitNavigation = useCallback(
     (nextFilters: CatalogFilterState, nextLimit: number) => {
+      ensureFullCatalog();
       setFilters(nextFilters);
       setPageLimit(nextLimit);
       const nextUrl = buildProductsUrl(nextFilters, nextLimit);
@@ -115,7 +150,7 @@ export default function CatalogExplorer({
         window.history.pushState(null, "", nextUrl);
       }
     },
-    []
+    [ensureFullCatalog]
   );
 
   const handleFilterChange = useCallback(
@@ -136,9 +171,16 @@ export default function CatalogExplorer({
   }, [commitNavigation]);
 
   const filteredCatalog = useMemo(
-    () => filterAndSortCatalog(products, filters),
-    [products, filters]
+    () =>
+      fullCatalog
+        ? filterAndSortCatalog(fullCatalog, filters)
+        : filterAndSortCatalog(initialProducts, filters),
+    [fullCatalog, initialProducts, filters]
   );
+
+  const totalMatching = fullCatalog
+    ? filteredCatalog.length
+    : Math.max(totalMatchingCount ?? initialProducts.length, filteredCatalog.length);
 
   const preferredMaterial: "MS" | "SS" | undefined =
     filters.material === "SS" || filters.material === "MS"
@@ -195,7 +237,7 @@ export default function CatalogExplorer({
         <div className="flex-1 min-w-0">
           {/* Active Chips & Total Count */}
           <ActiveChips
-            totalCount={filteredCatalog.length}
+            totalCount={totalMatching}
             filters={filters}
             onRemoveFilter={(key) =>
               handleFilterChange(key as keyof CatalogFilterState, null)
@@ -208,7 +250,17 @@ export default function CatalogExplorer({
           {/* Product Cards Grid or Empty State */}
           {filteredCatalog.length > 0 ? (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 md:gap-8">
+              <div
+                className="grid grid-cols-1 sm:grid-cols-2 gap-6 md:gap-8"
+                onClick={() => {
+                  if (typeof window !== "undefined") {
+                    saveCatalogNavigationState(
+                      window.location.pathname + window.location.search,
+                      window.scrollY
+                    );
+                  }
+                }}
+              >
                 {visibleProducts.map((product, index) => (
                   <ProductCard
                     key={product.id}
@@ -218,7 +270,7 @@ export default function CatalogExplorer({
                   />
                 ))}
               </div>
-              {filteredCatalog.length > pageLimit && (
+              {totalMatching > visibleProducts.length && (
                 <div className="mt-8 flex justify-center">
                   <button
                     type="button"
@@ -227,7 +279,7 @@ export default function CatalogExplorer({
                     }
                     className="px-5 py-2.5 rounded-lg border border-neutral-300 bg-white text-xs font-bold text-neutral-800 hover:bg-neutral-50 cursor-pointer"
                   >
-                    Load more ({filteredCatalog.length - pageLimit} remaining)
+                    Load more ({totalMatching - visibleProducts.length} remaining)
                   </button>
                 </div>
               )}

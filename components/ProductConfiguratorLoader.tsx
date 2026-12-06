@@ -5,6 +5,7 @@ import type { ConfigOption } from "@/lib/configuratorOptions";
 import type { OptionGroupRow } from "@/lib/productTypeConfig";
 import type { PublicProductVariant } from "@/lib/variants/types";
 import type { PublicVariantPriceResult } from "@/lib/pricing/variantPricingEngine";
+import type { PublicVariantPriceSchedule } from "@/lib/pricing/publicSchedule";
 import type { RelatedCatalogProduct, VariantConfiguratorProduct } from "@/components/VariantConfigurator";
 
 const VariantConfigurator = dynamic(() => import("@/components/VariantConfigurator"), {
@@ -47,6 +48,7 @@ interface ProductConfiguratorLoaderProps {
   chairAddonPrice?: number | null;
   publishedVariants?: PublicProductVariant[];
   initialPrices?: Record<string, PublicVariantPriceResult>;
+  initialSchedules?: Record<string, PublicVariantPriceSchedule>;
   catalogRevision?: string;
   moqQty?: number | null;
   specialQuoteQty?: number | null;
@@ -68,6 +70,7 @@ export default function ProductConfiguratorLoader({
   chairAddonPrice,
   publishedVariants,
   initialPrices,
+  initialSchedules,
   catalogRevision,
   moqQty,
   specialQuoteQty,
@@ -93,6 +96,7 @@ export default function ProductConfiguratorLoader({
         initialMaterial={initialMaterial}
         variants={publishedVariants}
         initialPrices={initialPrices}
+        initialSchedules={initialSchedules}
         catalogRevision={catalogRevision}
         moqQty={moqQty ?? null}
         specialQuoteQty={specialQuoteQty ?? null}

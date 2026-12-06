@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { calculateConfigPrice } from "@/lib/pricing/configPrice";
 import { calculateVariantPrice } from "@/lib/pricing/variantPricingEngine";
-import { getCachedBatchVariantPrices } from "@/lib/catalog/publicCatalogService";
+import {
+  getCachedBatchVariantSchedules,
+  getPublicCatalogSnapshot,
+} from "@/lib/catalog/publicCatalogService";
+import { evaluatePublicScheduleAtQuantity } from "@/lib/pricing/publicSchedule";
 import { checkSharedRateLimit } from "@/lib/rateLimit";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -28,6 +32,55 @@ export async function POST(req: NextRequest) {
       req.headers.get("x-real-ip") ||
       "127.0.0.1";
 
+    const body = await req.json();
+
+    if (body && typeof body === "object" && "variant_ids" in body) {
+      const parsed = BatchVariantPriceRequestSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: "Invalid batch variant pricing request." },
+          { status: 400, headers: NO_STORE }
+        );
+      }
+
+      // Run rate limit check in parallel with cached schedule lookup;
+      // strictly discard pricing and return 429 if rate-limited.
+      const [allowed, snapshot] = await Promise.all([
+        checkSharedRateLimit({
+          scope: "price",
+          ip,
+          limit: 30,
+          windowMs: 60_000,
+        }),
+        getPublicCatalogSnapshot(),
+      ]);
+
+      if (!allowed) {
+        return NextResponse.json(
+          { error: "Too many requests. Please wait a moment." },
+          { status: 429, headers: NO_STORE }
+        );
+      }
+
+      const schedules = await getCachedBatchVariantSchedules(
+        parsed.data.variant_ids,
+        snapshot.revision
+      );
+      const prices: Record<string, ReturnType<typeof evaluatePublicScheduleAtQuantity>> = {};
+      for (const [vid, sched] of Object.entries(schedules)) {
+        const evaluated = evaluatePublicScheduleAtQuantity(
+          sched,
+          parsed.data.quantity
+        );
+        if (evaluated) prices[vid] = evaluated;
+      }
+
+      return NextResponse.json(
+        { prices, schedules, revision: snapshot.revision },
+        { status: 200, headers: NO_STORE }
+      );
+    }
+
     if (
       !(await checkSharedRateLimit({
         scope: "price",
@@ -40,25 +93,6 @@ export async function POST(req: NextRequest) {
         { error: "Too many requests. Please wait a moment." },
         { status: 429, headers: NO_STORE }
       );
-    }
-
-    const body = await req.json();
-
-    if (body && typeof body === "object" && "variant_ids" in body) {
-      const parsed = BatchVariantPriceRequestSchema.safeParse(body);
-      if (!parsed.success) {
-        return NextResponse.json(
-          { error: "Invalid batch variant pricing request." },
-          { status: 400, headers: NO_STORE }
-        );
-      }
-
-      const prices = await getCachedBatchVariantPrices(
-        parsed.data.variant_ids,
-        parsed.data.quantity
-      );
-
-      return NextResponse.json({ prices }, { status: 200, headers: NO_STORE });
     }
 
     if (body && typeof body === "object" && "variant_id" in body) {

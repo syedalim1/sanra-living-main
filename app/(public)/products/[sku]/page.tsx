@@ -23,7 +23,7 @@ import {
 } from "@/lib/buildCategory";
 import {
   getCachedConfiguratorOptions,
-  getCachedDefaultVariantPrices,
+  getCachedDefaultVariantSchedules,
   getCachedProductPageExtras,
   getCachedProductRecordBySku,
   getCachedPublicVariantsForProduct,
@@ -31,6 +31,10 @@ import {
   getPublicCatalogSnapshot,
 } from "@/lib/catalog/publicCatalogService";
 import type { PublicVariantPriceResult } from "@/lib/pricing/variantPricingEngine";
+import {
+  evaluatePublicScheduleAtQuantity,
+  type PublicVariantPriceSchedule,
+} from "@/lib/pricing/publicSchedule";
 import { company } from "@/lib/company";
 import {
   buildBreadcrumbJsonLd,
@@ -366,7 +370,8 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
 
   let relatedSets: Array<{ sku: string; name: string }> = [];
   let publishedVariants: Awaited<ReturnType<typeof getCachedPublicVariantsForProduct>> = [];
-  let initialVariantPrices: Record<string, PublicVariantPriceResult> = {};
+  const initialVariantPrices: Record<string, PublicVariantPriceResult> = {};
+  let initialVariantSchedules: Record<string, PublicVariantPriceSchedule> = {};
   let catalogRevision: string | undefined;
   let moqQty: number | null = null;
   let specialQuoteQty: number | null = null;
@@ -507,12 +512,16 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
 
       if (publishedVariants.length > 0) {
         const defaultQty = moqQty && moqQty > 1 ? moqQty : 1;
-        initialVariantPrices = await getCachedDefaultVariantPrices(
+        initialVariantSchedules = await getCachedDefaultVariantSchedules(
           product.id,
           publishedVariants.map((v) => v.id),
-          defaultQty,
-          engineProductType
+          engineProductType,
+          catalogRevision
         );
+        for (const [vid, sched] of Object.entries(initialVariantSchedules)) {
+          const evaluated = evaluatePublicScheduleAtQuantity(sched, defaultQty);
+          if (evaluated) initialVariantPrices[vid] = evaluated;
+        }
       }
       relatedProducts = (extras?.relatedProducts ?? []).map((r) => ({
         sku: r.sku as string,
@@ -611,6 +620,7 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
           }
           publishedVariants={publishedVariants}
           initialPrices={initialVariantPrices}
+          initialSchedules={initialVariantSchedules}
           catalogRevision={catalogRevision}
           moqQty={moqQty}
           specialQuoteQty={specialQuoteQty}

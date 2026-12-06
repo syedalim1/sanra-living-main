@@ -407,7 +407,7 @@ export default function TypeConfigurator({
         if (requestTimeout) clearTimeout(requestTimeout);
         if (!cancelled) setCalculatingState(false);
       }
-    }, 250);
+    }, 350);
 
     return () => {
       cancelled = true;

@@ -6,6 +6,7 @@ import WatermarkedImage from "@/components/WatermarkedImage";
 import {
   fetchConfigPriceCached,
   getCachedConfigPrice,
+  seedConfigPriceCache,
 } from "@/lib/client/catalogCache";
 
 export interface SetConfigOption {
@@ -31,6 +32,14 @@ export interface SetConfigItem {
   defaultSelection: Record<string, string>;
 }
 
+interface SetPriceState {
+  unit_price?: number;
+  total_price?: number;
+  requires_quote?: boolean;
+  min_qty?: number | null;
+  special_quote_qty?: number | null;
+}
+
 interface SetConfiguratorProps {
   sku: string;
   name: string;
@@ -38,6 +47,7 @@ interface SetConfiguratorProps {
   mainImage: string | null;
   hoverImage: string | null;
   items: SetConfigItem[];
+  initialPrice?: SetPriceState;
 }
 
 export default function SetConfigurator({
@@ -47,6 +57,7 @@ export default function SetConfigurator({
   mainImage,
   hoverImage,
   items,
+  initialPrice,
 }: SetConfiguratorProps) {
   const initialSelections = useMemo(() => {
     const map: Record<string, Record<string, string>> = {};
@@ -56,21 +67,29 @@ export default function SetConfigurator({
 
   const [selections, setSelections] = useState(initialSelections);
   const [quantity, setQuantity] = useState(1);
-  const [fetchedPrice, setFetchedPrice] = useState<{ unit_price?: number; total_price?: number; requires_quote?: boolean }>({});
-  const [calculatingState, setCalculatingState] = useState(true);
+  const [fetchedPrice, setFetchedPrice] = useState<SetPriceState>(
+    () => initialPrice ?? {}
+  );
+  const [calculatingState, setCalculatingState] = useState(!initialPrice);
   const [pin, setPin] = useState("");
   const [status, setStatus] = useState<"idle" | "whatsapp" | "pdf" | "error">("idle");
   const [gallery, setGallery] = useState(0);
+
+  useEffect(() => {
+    if (initialPrice) {
+      seedConfigPriceCache(
+        "set",
+        { sku, quantity: 1, item_selections: initialSelections },
+        initialPrice
+      );
+    }
+  }, [initialPrice, initialSelections, sku]);
 
   const setPayload = useMemo(
     () => ({ sku, quantity, item_selections: selections }),
     [sku, quantity, selections]
   );
-  const cachedSetPrice = getCachedConfigPrice<{
-    unit_price?: number;
-    total_price?: number;
-    requires_quote?: boolean;
-  }>("set", setPayload);
+  const cachedSetPrice = getCachedConfigPrice<SetPriceState>("set", setPayload);
   const price = cachedSetPrice ?? fetchedPrice;
   const calculating = !cachedSetPrice && calculatingState;
 
@@ -84,18 +103,19 @@ export default function SetConfigurator({
     const timer = setTimeout(async () => {
       setCalculatingState(true);
       try {
-        const json = await fetchConfigPriceCached<{
-          unit_price?: number;
-          total_price?: number;
-          requires_quote?: boolean;
-        }>("set", setPayload, controller.signal, "/api/set-price");
+        const json = await fetchConfigPriceCached<SetPriceState>(
+          "set",
+          setPayload,
+          controller.signal,
+          "/api/set-price"
+        );
         if (json && !cancelled) {
           setFetchedPrice(json);
         }
       } finally {
         if (!cancelled) setCalculatingState(false);
       }
-    }, 150);
+    }, 350);
 
     return () => {
       cancelled = true;

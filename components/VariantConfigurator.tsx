@@ -20,9 +20,15 @@ import { resolveMaterialGallery, resolveVariantImage } from "@/lib/media/materia
 import type { PublicProductVariant } from "@/lib/variants/types";
 import type { PublicBuildCategory } from "@/lib/buildCategory";
 import {
+  evaluatePublicScheduleAtQuantity,
+  type PublicVariantPriceSchedule,
+} from "@/lib/pricing/publicSchedule";
+import {
   fetchBatchVariantPricesCached,
   getCachedVariantPrices,
+  getCachedVariantSchedules,
   seedVariantPriceCache,
+  seedVariantScheduleCache,
 } from "@/lib/client/catalogCache";
 
 export interface VariantConfiguratorProduct {
@@ -95,6 +101,7 @@ export default function VariantConfigurator({
   product,
   variants,
   initialPrices,
+  initialSchedules,
   catalogRevision,
   moqQty,
   specialQuoteQty,
@@ -105,6 +112,7 @@ export default function VariantConfigurator({
   product: VariantConfiguratorProduct;
   variants: PublicProductVariant[];
   initialPrices?: Record<string, VariantPriceResponse>;
+  initialSchedules?: Record<string, PublicVariantPriceSchedule>;
   catalogRevision?: string;
   moqQty: number | null;
   specialQuoteQty: number | null;
@@ -204,6 +212,9 @@ export default function VariantConfigurator({
 
   const defaultQty = moqQty && moqQty > 1 ? moqQty : 1;
   const [quantity, setQuantity] = useState<number>(defaultQty);
+  const [schedulesState, setSchedulesState] = useState<
+    Record<string, PublicVariantPriceSchedule>
+  >(() => ({ ...(initialSchedules ?? {}) }));
   const [buildPrices, setBuildPrices] = useState<
     Record<string, VariantPriceResponse>
   >(() => {
@@ -219,10 +230,13 @@ export default function VariantConfigurator({
   const [addedToList, setAddedToList] = useState(false);
 
   useEffect(() => {
+    if (initialSchedules && Object.keys(initialSchedules).length > 0) {
+      seedVariantScheduleCache(initialSchedules, catalogRevision);
+    }
     if (initialPrices && Object.keys(initialPrices).length > 0) {
       seedVariantPriceCache(initialPrices, defaultQty, catalogRevision);
     }
-  }, [initialPrices, defaultQty, catalogRevision]);
+  }, [initialPrices, initialSchedules, defaultQty, catalogRevision]);
 
   const activeSurfacePhoto = useMemo(() => {
     const topImgs = product.top_category_images;
@@ -305,48 +319,83 @@ export default function VariantConfigurator({
       .map((v) => v.id);
   }, [variants, selectedMaterial, effectiveSize, effectiveSurface]);
 
-  // Reuse server-precomputed & cached prices immediately; batch-fetch missing
-  // variant+quantity combinations or silently revalidate stale cached prices.
+  // Evaluate public quantity-tier schedules locally for instant 0-latency qty updates.
+  // Only fetch from /api/price when a variant lacks a valid schedule (or is stale/expired).
   useEffect(() => {
     if (buildVariantIds.length === 0) return;
-    const { missing, stale } = getCachedVariantPrices(buildVariantIds, quantity);
-    if (missing.length === 0 && stale.length === 0) return;
+    const { cached: schedCached, missing: schedMissing, stale: schedStale } =
+      getCachedVariantSchedules(buildVariantIds);
+    const { cached: exactCached } = getCachedVariantPrices(buildVariantIds, quantity);
+
+    const unresolvedMissing = schedMissing.filter(
+      (vid) => !schedCached[vid] && !exactCached[vid] && !buildPrices[`${vid}:${quantity}`]
+    );
+    if (unresolvedMissing.length === 0 && schedStale.length === 0) return;
 
     let cancelled = false;
-    const isBackgroundRevalidation = missing.length === 0 && stale.length > 0;
+    const isBackgroundRevalidation =
+      unresolvedMissing.length === 0 && schedStale.length > 0;
     const timer = setTimeout(async () => {
       if (!isBackgroundRevalidation) setLoadingPrices(true);
       try {
         const fetched = await fetchBatchVariantPricesCached(
-          isBackgroundRevalidation ? stale : buildVariantIds,
+          isBackgroundRevalidation ? schedStale : buildVariantIds,
           quantity,
           isBackgroundRevalidation ? [] : siblingMaterialVariantIds,
           { forceRefresh: isBackgroundRevalidation }
         );
-        if (cancelled || Object.keys(fetched).length === 0) return;
-        setBuildPrices((prev) => {
-          const next = { ...prev };
-          for (const [vid, val] of Object.entries(fetched)) {
-            if (val) next[`${vid}:${val.quantity || quantity}`] = val;
-          }
-          return next;
-        });
+        if (cancelled) return;
+        const { cached: refreshedSchedules } =
+          getCachedVariantSchedules(buildVariantIds);
+        if (Object.keys(refreshedSchedules).length > 0) {
+          setSchedulesState((prev) => ({ ...prev, ...refreshedSchedules }));
+        }
+        if (Object.keys(fetched).length > 0) {
+          setBuildPrices((prev) => {
+            const next = { ...prev };
+            for (const [vid, val] of Object.entries(fetched)) {
+              if (val) next[`${vid}:${val.quantity || quantity}`] = val;
+            }
+            return next;
+          });
+        }
       } finally {
         if (!cancelled && !isBackgroundRevalidation) setLoadingPrices(false);
       }
-    }, isBackgroundRevalidation ? 250 : 120);
+    }, isBackgroundRevalidation ? 250 : 350);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [buildVariantIds, siblingMaterialVariantIds, quantity]);
+  }, [buildVariantIds, siblingMaterialVariantIds, quantity, buildPrices]);
 
+  const { cached: cachedSchedulesForSelection } =
+    getCachedVariantSchedules(buildVariantIds);
   const { cached: cachedPricesForSelection } = getCachedVariantPrices(
     buildVariantIds,
     quantity
   );
   const priceForVariant = (variantId: string): VariantPriceResponse | undefined => {
+    const schedule =
+      cachedSchedulesForSelection[variantId] ?? schedulesState[variantId];
+    const evaluated = evaluatePublicScheduleAtQuantity(schedule, quantity);
+    if (evaluated) {
+      return {
+        variant_id: evaluated.variant_id,
+        variant_code: evaluated.variant_code,
+        quantity: evaluated.quantity,
+        unit_price: evaluated.unit_price,
+        total_price: evaluated.total_price,
+        price_basis: evaluated.price_basis,
+        gst_rate: evaluated.gst_rate,
+        gst_amount: evaluated.gst_amount,
+        availability: evaluated.availability,
+        lead_time_days: evaluated.lead_time_days,
+        requires_quote: evaluated.requires_quote,
+        quote_reason: evaluated.quote_reason,
+      };
+    }
     const fromState = buildPrices[`${variantId}:${quantity}`];
     if (fromState && fromState.quantity === quantity) return fromState;
     const fromCache = cachedPricesForSelection[variantId];
@@ -485,9 +534,18 @@ export default function VariantConfigurator({
                         : `Excl. ${activePrice.gst_rate ?? 18}% GST`}
                     </span>
                   </div>
-                  <span className="text-sm font-bold text-neutral-800">
-                    Est. Total: ₹{(activePrice.total_price ?? 0).toLocaleString("en-IN")}
-                  </span>
+                  <div className="text-right">
+                    <span className="text-sm font-bold text-neutral-800 block">
+                      Est. Total: ₹{(activePrice.total_price ?? 0).toLocaleString("en-IN")}
+                    </span>
+                    {activePrice.gst_amount != null && activePrice.gst_amount > 0 && (
+                      <span className="text-[11px] text-neutral-500">
+                        {activePrice.price_basis === "GST_INCLUSIVE"
+                          ? `Incl. ₹${activePrice.gst_amount.toLocaleString("en-IN")} GST`
+                          : `+ ₹${activePrice.gst_amount.toLocaleString("en-IN")} GST`}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-3 text-[11px] text-neutral-600 pt-1">
                   <span>Qty: {quantity}</span>
@@ -689,18 +747,38 @@ export default function VariantConfigurator({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3">
-              <input
-                id="variant-qty"
-                type="number"
-                min={1}
-                max={10000}
-                value={quantity}
-                onChange={(e) =>
-                  setQuantity(Math.max(1, Number(e.target.value) || 1))
-                }
-                className="w-28 px-3 py-2 rounded-lg border border-neutral-300 text-sm font-bold"
-              />
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="inline-flex items-center rounded-lg border border-neutral-300 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  className="px-3 py-2 text-sm font-bold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                  aria-label="Decrease quantity"
+                >
+                  −
+                </button>
+                <input
+                  id="variant-qty"
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={quantity}
+                  onChange={(e) =>
+                    setQuantity(
+                      Math.min(10000, Math.max(1, Number(e.target.value) || 1))
+                    )
+                  }
+                  className="w-20 px-2 py-2 text-center text-sm font-bold border-x border-neutral-200 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setQuantity((q) => Math.min(10000, q + 1))}
+                  className="px-3 py-2 text-sm font-bold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                  aria-label="Increase quantity"
+                >
+                  +
+                </button>
+              </div>
               {specialQuoteQty != null && (
                 <button
                   type="button"

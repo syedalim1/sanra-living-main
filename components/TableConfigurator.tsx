@@ -371,7 +371,7 @@ export default function TableConfigurator({
           setCalculatingState(false);
         }
       }
-    }, 250);
+    }, 350);
 
     return () => {
       isCancelled = true;

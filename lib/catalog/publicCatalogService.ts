@@ -6,8 +6,13 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
 import {
   calculateBatchVariantPrices,
+  calculateBatchVariantSchedules,
   type PublicVariantPriceResult,
 } from "@/lib/pricing/variantPricingEngine";
+import {
+  SCHEDULE_TTL_MS,
+  type PublicVariantPriceSchedule,
+} from "@/lib/pricing/publicSchedule";
 import { calculateSetPrice } from "@/lib/pricing/setPrice";
 import { PRODUCT_CATEGORIES } from "@/lib/catalogCategories";
 import { normalizeDimensionUnits, type DimensionUnitsMap } from "@/lib/dimensions";
@@ -257,6 +262,12 @@ export const getPublicCatalogSnapshot = cache(
           ? publicImageUrl(p.ss_gallery_images[0])
           : null;
 
+        const dimUnits = normalizeDimensionUnits(p.dimension_units);
+        const hasNonDefaultUnits =
+          dimUnits.length !== "ft" ||
+          dimUnits.width !== "ft" ||
+          dimUnits.height !== "ft";
+
         return {
           id: p.id,
           sku: p.sku,
@@ -265,21 +276,24 @@ export const getPublicCatalogSnapshot = cache(
           product_type: p.product_type,
           base_length_ft: p.base_length_ft != null ? Number(p.base_length_ft) : null,
           base_width_ft: p.base_width_ft != null ? Number(p.base_width_ft) : null,
-          base_height_ft: p.base_height_ft != null ? Number(p.base_height_ft) : null,
-          dimension_units: normalizeDimensionUnits(p.dimension_units),
+          ...(p.base_height_ft != null
+            ? { base_height_ft: Number(p.base_height_ft) }
+            : {}),
+          ...(hasNonDefaultUnits ? { dimension_units: dimUnits } : {}),
           default_frame_material: defaultMat,
           main_image_url: publicImageUrl(p.main_image_url),
           ms_main_image_url: publicImageUrl(p.ms_main_image_url) ?? msGalleryFirst,
           ss_main_image_url: publicImageUrl(p.ss_main_image_url) ?? ssGalleryFirst,
-          image_review_required: Boolean(p.image_review_required),
-          hover_blueprint_img: publicImageUrl(p.hover_blueprint_img),
+          ...(p.image_review_required ? { image_review_required: true } : {}),
           from_price: priceMap[p.id] ?? null,
           use_cases: p.use_cases || [],
           material_tags: p.material_tags || [],
           available_materials: combinedMats,
           available_builds: builds ? [...builds] : [],
           surface_codes: surfs ? [...surfs] : [],
-          moq_qty: bulkMoqByType.get(p.product_type) ?? null,
+          ...(bulkMoqByType.has(p.product_type)
+            ? { moq_qty: bulkMoqByType.get(p.product_type) ?? null }
+            : {}),
         };
       });
 
@@ -367,6 +381,71 @@ export async function getCachedBatchVariantPrices(
     }
   );
   return fn();
+}
+
+function refreshScheduleExpiry(
+  schedules: Record<string, PublicVariantPriceSchedule>
+): Record<string, PublicVariantPriceSchedule> {
+  const nextExpiry = Date.now() + SCHEDULE_TTL_MS;
+  const out: Record<string, PublicVariantPriceSchedule> = {};
+  for (const [id, s] of Object.entries(schedules)) {
+    out[id] = { ...s, expires_at: nextExpiry };
+  }
+  return out;
+}
+
+/**
+ * Cached quantity-tier pricing schedules for all published variants of a product.
+ * Enables instant zero-API quantity changes (1..10,000) in VariantConfigurator.
+ */
+export const getCachedDefaultVariantSchedules = cache(
+  async (
+    productId: string,
+    variantIds: string[],
+    productType: string,
+    revision = "v1"
+  ): Promise<Record<string, PublicVariantPriceSchedule>> => {
+    if (variantIds.length === 0) return {};
+    const sortedKey = [...variantIds].sort().join(",");
+    const fn = unstable_cache(
+      () =>
+        calculateBatchVariantSchedules({
+          variantIds,
+          productType,
+          revision,
+        }),
+      ["sanra-variant-default-schedules", productId, sortedKey, revision],
+      {
+        revalidate: 60,
+        tags: ["sanra-public-catalog", "sanra-from-prices", "sanra-variant-prices"],
+      }
+    );
+    return refreshScheduleExpiry(await fn());
+  }
+);
+
+/**
+ * Server-cached batch quantity-tier schedules used by POST /api/price.
+ */
+export async function getCachedBatchVariantSchedules(
+  variantIds: string[],
+  revision = "v1"
+): Promise<Record<string, PublicVariantPriceSchedule>> {
+  const uniqueSorted = [...new Set(variantIds.filter(Boolean))].sort().slice(0, 30);
+  if (uniqueSorted.length === 0) return {};
+  const fn = unstable_cache(
+    () =>
+      calculateBatchVariantSchedules({
+        variantIds: uniqueSorted,
+        revision,
+      }),
+    ["sanra-api-batch-variant-schedules", uniqueSorted.join(","), revision],
+    {
+      revalidate: 60,
+      tags: ["sanra-public-catalog", "sanra-from-prices", "sanra-variant-prices"],
+    }
+  );
+  return refreshScheduleExpiry(await fn());
 }
 
 /**

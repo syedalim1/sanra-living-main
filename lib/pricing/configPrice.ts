@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import {
   ConfigPriceInputSchema,
@@ -20,6 +21,72 @@ import { calculateConfigPriceRaw } from "./pricingCore";
 import { calculatePackPrice, calculateTypePrice } from "./typePricing";
 import { calculateVariantPrice } from "./variantPricingEngine";
 import { buildCategoryForCode } from "@/lib/buildCategory";
+
+interface PricingReferenceTables {
+  globals: Record<string, number>;
+  materialRates: Record<string, number>;
+  optionPriceRows: Array<{
+    option_code: string;
+    material_code: string | null;
+    metal_cost_multiplier: number | null;
+    flat_addon: number | null;
+    per_sqft_addon: number | null;
+    applies_to: string | null;
+  }>;
+}
+
+async function fetchPricingReferenceTablesUncached(): Promise<PricingReferenceTables> {
+  const globals: Record<string, number> = { ...FALLBACK_GLOBALS };
+  const materialRates: Record<string, number> = { ...FALLBACK_MATERIAL_RATES };
+  const optionPriceRows: PricingReferenceTables["optionPriceRows"] = [];
+
+  try {
+    const [{ data: gData }, { data: mData }, { data: oData }] = await Promise.all([
+      supabaseServer.from("pricing_globals").select("key, numeric_value"),
+      supabaseServer.from("material_rates").select("material_code, cost_per_unit"),
+      supabaseServer
+        .from("option_pricing")
+        .select(
+          "option_code, material_code, metal_cost_multiplier, flat_addon, per_sqft_addon, applies_to"
+        ),
+    ]);
+
+    for (const row of gData ?? []) {
+      const val = Number(row.numeric_value);
+      if (Number.isFinite(val)) globals[row.key] = val;
+    }
+    for (const row of mData ?? []) {
+      const rate = Number(row.cost_per_unit);
+      if (Number.isFinite(rate) && rate > 0) {
+        materialRates[row.material_code] = rate;
+      }
+    }
+    for (const row of oData ?? []) {
+      optionPriceRows.push(row);
+    }
+  } catch {
+    // Keep static fallbacks when database is temporarily unreachable.
+  }
+
+  return { globals, materialRates, optionPriceRows };
+}
+
+const getCachedPricingReferenceTables = unstable_cache(
+  fetchPricingReferenceTablesUncached,
+  ["sanra-pricing-ref-tables-v1"],
+  {
+    revalidate: 60,
+    tags: ["sanra-from-prices", "sanra-public-catalog"],
+  }
+);
+
+async function loadPricingReferenceTables(): Promise<PricingReferenceTables> {
+  try {
+    return await getCachedPricingReferenceTables();
+  } catch {
+    return await fetchPricingReferenceTablesUncached();
+  }
+}
 
 export { ConfigPriceInputSchema };
 export type { ConfigPriceInput };
@@ -538,64 +605,28 @@ async function loadNonTableData(input: NonTableConfigInput): Promise<NonTableDat
     optionMap.set(`${option.option_group}:${option.option_code}`, option);
   }
 
+  const refTables = await loadPricingReferenceTables();
+
   const optionPrices = new Map<string, FallbackOptionPrice>();
   for (const [code, price] of Object.entries(FALLBACK_OPTION_PRICING)) {
     optionPrices.set(code, price);
   }
-
-  try {
-    const { data } = await supabaseServer
-      .from("option_pricing")
-      .select(
-        "option_code, material_code, metal_cost_multiplier, flat_addon, per_sqft_addon, applies_to"
-      );
-
-    if (data) {
-      for (const row of data) {
-        optionPrices.set(row.option_code, {
-          material_code: row.material_code ?? null,
-          multiplier: Number(row.metal_cost_multiplier),
-          flat: Number(row.flat_addon),
-          perSqft: Number(row.per_sqft_addon ?? 0),
-          appliesTo: row.applies_to ?? "FLAT",
-        });
-      }
-    }
-  } catch {
-    // Keep static option prices.
+  for (const row of refTables.optionPriceRows) {
+    optionPrices.set(row.option_code, {
+      material_code: row.material_code ?? null,
+      multiplier: Number(row.metal_cost_multiplier),
+      flat: Number(row.flat_addon),
+      perSqft: Number(row.per_sqft_addon ?? 0),
+      appliesTo: (row.applies_to ?? "FLAT") as
+        | "FLAT"
+        | "METAL_WEIGHT"
+        | "TOP_AREA"
+        | "PER_UNIT",
+    });
   }
 
-  const materials: Record<string, number> = { ...FALLBACK_MATERIAL_RATES };
-
-  try {
-    const { data } = await supabaseServer
-      .from("material_rates")
-      .select("material_code, cost_per_unit");
-
-    if (data) {
-      for (const row of data) {
-        materials[row.material_code] = Number(row.cost_per_unit);
-      }
-    }
-  } catch {
-    // Keep static material rates.
-  }
-
-  const globals: Record<string, number> = { ...FALLBACK_GLOBALS };
-
-  try {
-    const { data } = await supabaseServer
-      .from("pricing_globals")
-      .select("key, numeric_value");
-
-    if (data) {
-      for (const row of data) {
-        globals[row.key] = Number(row.numeric_value);
-      }
-    }
-  } catch {
-    // Keep static globals.
-  }
+  const materials: Record<string, number> = { ...refTables.materialRates };
+  const globals: Record<string, number> = { ...refTables.globals };
 
   return { rule, groups, options: optionMap, optionPrices, materials, globals };
 }
@@ -1046,29 +1077,10 @@ async function calculateTableConfigPrice(rawInput: unknown): Promise<ConfigPrice
     }
   }
 
-  // 2. Fetch Material Rates and Globals
-  const globals = { ...FALLBACK_GLOBALS };
-  const materialRates: Record<string, number> = { ...FALLBACK_MATERIAL_RATES };
-
-  try {
-    const [{ data: gData }, { data: mData }] = await Promise.all([
-      supabaseServer.from("pricing_globals").select("key, numeric_value"),
-      supabaseServer.from("material_rates").select("material_code, cost_per_unit"),
-    ]);
-
-    for (const row of gData ?? []) {
-      globals[row.key] = Number(row.numeric_value);
-    }
-
-    for (const row of mData ?? []) {
-      const rate = Number(row.cost_per_unit);
-      if (Number.isFinite(rate) && rate > 0) {
-        materialRates[row.material_code] = rate;
-      }
-    }
-  } catch {
-    // Fail silently to fallbacks
-  }
+  // 2. Load cached Material Rates, Option Material Map, and Globals (invalidated by admin)
+  const refTables = await loadPricingReferenceTables();
+  const globals = { ...refTables.globals };
+  const materialRates: Record<string, number> = { ...refTables.materialRates };
 
   const isSS =
     input.frame_material === "SS" ||
@@ -1083,19 +1095,10 @@ async function calculateTableConfigPrice(rawInput: unknown): Promise<ConfigPrice
 
   let topRate = 0;
   if (input.top_tab !== "FRAME_ONLY" && input.top_material) {
-    let targetMatCode = "";
-    try {
-      const { data: optPriceData } = await supabaseServer
-        .from("option_pricing")
-        .select("material_code")
-        .eq("option_code", input.top_material)
-        .maybeSingle();
-      if (optPriceData?.material_code) {
-        targetMatCode = optPriceData.material_code;
-      }
-    } catch {
-      // ignore
-    }
+    const optRow = refTables.optionPriceRows.find(
+      (r) => r.option_code === input.top_material
+    );
+    let targetMatCode = optRow?.material_code ?? "";
 
     if (!targetMatCode) {
       if (input.top_material.startsWith("RUBBER_")) targetMatCode = "WOOD_RUBBER_18";
@@ -1106,20 +1109,10 @@ async function calculateTableConfigPrice(rawInput: unknown): Promise<ConfigPrice
     }
 
     if (targetMatCode) {
-      try {
-        const { data: matData } = await supabaseServer
-          .from("material_rates")
-          .select("cost_per_unit")
-          .eq("material_code", targetMatCode)
-          .maybeSingle();
-        if (matData?.cost_per_unit) {
-          topRate = Number(matData.cost_per_unit);
-        } else {
-          topRate = FALLBACK_MATERIAL_RATES[targetMatCode] || 165.0;
-        }
-      } catch {
-        topRate = FALLBACK_MATERIAL_RATES[targetMatCode] || 165.0;
-      }
+      topRate =
+        materialRates[targetMatCode] ??
+        FALLBACK_MATERIAL_RATES[targetMatCode] ??
+        165.0;
     }
   }
 
