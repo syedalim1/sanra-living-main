@@ -519,7 +519,11 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
           catalogRevision
         );
         for (const [vid, sched] of Object.entries(initialVariantSchedules)) {
-          const evaluated = evaluatePublicScheduleAtQuantity(sched, defaultQty);
+          const evaluated = evaluatePublicScheduleAtQuantity(
+            sched,
+            defaultQty,
+            sched.expires_at - 1
+          );
           if (evaluated) initialVariantPrices[vid] = evaluated;
         }
       }

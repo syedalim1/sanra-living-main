@@ -420,7 +420,7 @@ export const getCachedDefaultVariantSchedules = cache(
         tags: ["sanra-public-catalog", "sanra-from-prices", "sanra-variant-prices"],
       }
     );
-    return refreshScheduleExpiry(await fn());
+    return fn();
   }
 );
 
