@@ -1,6 +1,5 @@
 "use client";
 
-import { trackStorefrontEvent } from "@/lib/storefrontAnalytics";
 import React, { useState, useEffect, useTransition, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -509,7 +508,6 @@ export default function TableConfigurator({
         throw new Error("Invalid WhatsApp URL");
       }
 
-      trackStorefrontEvent("sanra_whatsapp_click");
       if (isMobile) {
         window.location.href = data.url;
       } else if (pendingWindow) {
@@ -554,7 +552,6 @@ export default function TableConfigurator({
       link.click();
       link.remove();
       URL.revokeObjectURL(objectUrl);
-      trackStorefrontEvent("sanra_quote_download");
 
       setPdfStatus("idle");
     } catch {

@@ -1,6 +1,5 @@
 "use client";
 
-import { trackStorefrontEvent } from "@/lib/storefrontAnalytics";
 import { useEffect, useMemo, useState } from "react";
 import { MessageSquare, FileDown, ChevronDown } from "lucide-react";
 import WatermarkedImage from "@/components/WatermarkedImage";
@@ -113,11 +112,9 @@ export default function SetConfigurator({
         link.download = `SANRA-${sku}.pdf`;
         link.click();
         URL.revokeObjectURL(url);
-        trackStorefrontEvent("sanra_quote_download");
       } else {
         const data = (await res.json()) as { url?: string };
         if (!data.url) throw new Error("Invalid link");
-        trackStorefrontEvent("sanra_whatsapp_click");
         window.location.href = data.url;
       }
       setStatus("idle");

@@ -87,11 +87,6 @@ export default function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-base font-bold text-[#111111] mb-2">Optional website analytics</h2>
-            <p>With your permission, we use Google Tag Manager and Google Analytics to understand visits and interactions on public storefront pages. Analytics may use cookies or similar identifiers. You can decline or change your preference below the website footer. We do not intend to send customer enquiry details, order tracking information or internal records to analytics.</p>
-          </section>
-
-          <section>
             <h2 className="text-base font-bold text-[#111111] mb-2">Contact</h2>
             {company.address && <p>{company.address}</p>}
             {company.phone && <p className="mt-1">Phone: {company.phone}</p>}

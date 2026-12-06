@@ -1,6 +1,5 @@
 "use client";
 
-import { trackStorefrontEvent } from "@/lib/storefrontAnalytics";
 import { useState } from "react";
 import { Loader2, MessageCircle, Send } from "lucide-react";
 import type { B2BProduct } from "@/lib/b2b/types";
@@ -82,7 +81,6 @@ export default function SampleRequestForm({
         return;
       }
 
-      trackStorefrontEvent("sanra_generate_lead");
       setSuccess(
         body?.message ||
           "Request received. Our team will contact you on WhatsApp shortly."
