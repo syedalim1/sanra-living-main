@@ -429,20 +429,20 @@ export default function ArchitectsInteriorDesignersPage() {
 
           <div className="sanra-grid-2">
             <ProjectCard
-              imageSrc="/images/sanra-pedestal-frame.webp"
-              imageAlt="Illustrative powder-coated mild steel pedestal base"
-              eyebrow="Illustrative Reference · Mild Steel"
-              title="Powder-Coated Commercial Table Substructure"
-              meta="Welded MS base study for hospitality & studio specifications"
+              imageSrc="/images/concepts/steel-glass-partition.webp"
+              imageAlt="Illustrative architectural steel and glass partition divider"
+              eyebrow="Illustrative Reference · Interior Metalwork"
+              title="Architectural Steel &amp; Glass Partition Framing"
+              meta="Drawing-based MS &amp; SS framing for studio and commercial interiors"
               href="#trade-enquiry"
               isIllustrative
             />
             <ProjectCard
-              imageSrc="/images/sanra-granite-dining-set.webp"
-              imageAlt="Illustrative stainless steel and granite top dining assembly"
-              eyebrow="Illustrative Reference · Stainless Steel"
-              title="SS Frame with Natural Granite & Hardwood Pairing"
-              meta="High-traffic dining and institutional canteen specification reference"
+              imageSrc="/images/concepts/staircase-metalwork.webp"
+              imageAlt="Illustrative architectural steel staircase metalwork"
+              eyebrow="Illustrative Reference · Staircase Metalwork"
+              title="Custom Steel Staircase &amp; Balustrade Framing"
+              meta="Evaluated from architectural elevations and site tolerances"
               href="#trade-enquiry"
               isIllustrative
             />

@@ -64,7 +64,7 @@ export const DEFAULT_CMS_SECTIONS: Array<
         "Custom steel fabrication, architectural metalwork and commercial furniture manufacturing for architects, interior designers and project contractors.",
       primaryCtaText: "Discuss Your Project",
       secondaryCtaText: "Explore Our Work",
-      heroImage: "/images/sanra-pedestal-frame.webp",
+      heroImage: "/images/concepts/arch-interior-hero.webp",
       heroVideoUrl: "",
     },
     published_json: {
@@ -74,7 +74,7 @@ export const DEFAULT_CMS_SECTIONS: Array<
         "Custom steel fabrication, architectural metalwork and commercial furniture manufacturing for architects, interior designers and project contractors.",
       primaryCtaText: "Discuss Your Project",
       secondaryCtaText: "Explore Our Work",
-      heroImage: "/images/sanra-pedestal-frame.webp",
+      heroImage: "/images/concepts/arch-interior-hero.webp",
       heroVideoUrl: "",
     },
     seo_title:

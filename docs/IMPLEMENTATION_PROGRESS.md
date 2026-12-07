@@ -303,7 +303,13 @@
 
 ---
 
-## Stage 6: Final Static Review & Documentation Handover (Completed)
+## Visual Identity Upgrade: Architectural & Fabrication WebP Acquisition + Homepage Redesign (Completed)
+- **Status:** Done
+- **Summary:**
+  - Removed repeated `sanra-pedestal-frame.webp` and `sanra-granite-dining-set.webp` usage from unrelated architectural hero, concept galleries, service pages, and manufacturing visuals while preserving them inside the furniture catalogue and table base contexts.
+  - Sourced 19 commercially licensed Wikimedia Commons (`CC0`, `CC BY`, `CC BY-SA`) architectural interior, partition, shelving, retail, hospitality, welding, polishing, brushed steel, drawing, and fabrication photographs, converted locally via `sharp` to compressed WebP under `public/images/concepts/`.
+  - Upgraded `ServiceCard.tsx` with large editorial imagery (`aspect-[16/10]` + `Illustrative` tag), filtered the single-chair Sulur record from homepage `PublishedProjectsPreview.tsx` without deleting its DB record, and redesigned `app/(public)/page.tsx` into the 14-section architectural visual hierarchy (`Hero → Credibility → Visual Services → Architectural Applications → Verified Projects / Design Concepts → Architects Partnership → Manufacturing → Materials & Finishes → 7-Step Process → Industries → Compact Catalogue Preview → FAQs → Quotation CTA → Footer`).
+- **Testing Status:** Not executed after visual asset integration and homepage redesign (per instruction: do not run build, lint, typecheck, tests, or deployment).
 - **Status:** Done (Ready for Separate Final Testing Phase)
 - **Summary:**
   - Performed static inspection across all modified/created files (`git status --short`, route links, `writeAudit` signatures).
@@ -538,7 +544,13 @@
 
 ---
 
-## Stage 6: Final Static Review & Documentation Handover (Completed)
+## Visual Identity Upgrade: Architectural & Fabrication WebP Acquisition + Homepage Redesign (Completed)
+- **Status:** Done
+- **Summary:**
+  - Removed repeated `sanra-pedestal-frame.webp` and `sanra-granite-dining-set.webp` usage from unrelated architectural hero, concept galleries, service pages, and manufacturing visuals while preserving them inside the furniture catalogue and table base contexts.
+  - Sourced 19 commercially licensed Wikimedia Commons (`CC0`, `CC BY`, `CC BY-SA`) architectural interior, partition, shelving, retail, hospitality, welding, polishing, brushed steel, drawing, and fabrication photographs, converted locally via `sharp` to compressed WebP under `public/images/concepts/`.
+  - Upgraded `ServiceCard.tsx` with large editorial imagery (`aspect-[16/10]` + `Illustrative` tag), filtered the single-chair Sulur record from homepage `PublishedProjectsPreview.tsx` without deleting its DB record, and redesigned `app/(public)/page.tsx` into the 14-section architectural visual hierarchy (`Hero → Credibility → Visual Services → Architectural Applications → Verified Projects / Design Concepts → Architects Partnership → Manufacturing → Materials & Finishes → 7-Step Process → Industries → Compact Catalogue Preview → FAQs → Quotation CTA → Footer`).
+- **Testing Status:** Not executed after visual asset integration and homepage redesign (per instruction: do not run build, lint, typecheck, tests, or deployment).
 - **Status:** Done (Ready for Separate Final Testing Phase)
 - **Summary:**
   - Performed static inspection across all modified/created files (`git status --short`, route links, `writeAudit` signatures).
@@ -685,7 +697,13 @@
 
 ---
 
-## Stage 6: Final Static Review & Documentation Handover (Completed)
+## Visual Identity Upgrade: Architectural & Fabrication WebP Acquisition + Homepage Redesign (Completed)
+- **Status:** Done
+- **Summary:**
+  - Removed repeated `sanra-pedestal-frame.webp` and `sanra-granite-dining-set.webp` usage from unrelated architectural hero, concept galleries, service pages, and manufacturing visuals while preserving them inside the furniture catalogue and table base contexts.
+  - Sourced 19 commercially licensed Wikimedia Commons (`CC0`, `CC BY`, `CC BY-SA`) architectural interior, partition, shelving, retail, hospitality, welding, polishing, brushed steel, drawing, and fabrication photographs, converted locally via `sharp` to compressed WebP under `public/images/concepts/`.
+  - Upgraded `ServiceCard.tsx` with large editorial imagery (`aspect-[16/10]` + `Illustrative` tag), filtered the single-chair Sulur record from homepage `PublishedProjectsPreview.tsx` without deleting its DB record, and redesigned `app/(public)/page.tsx` into the 14-section architectural visual hierarchy (`Hero → Credibility → Visual Services → Architectural Applications → Verified Projects / Design Concepts → Architects Partnership → Manufacturing → Materials & Finishes → 7-Step Process → Industries → Compact Catalogue Preview → FAQs → Quotation CTA → Footer`).
+- **Testing Status:** Not executed after visual asset integration and homepage redesign (per instruction: do not run build, lint, typecheck, tests, or deployment).
 - **Status:** Done (Ready for Separate Final Testing Phase)
 - **Summary:**
   - Performed static inspection across all modified/created files (`git status --short`, route links, `writeAudit` signatures).

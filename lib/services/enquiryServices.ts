@@ -19,8 +19,8 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Architects and interior designers frequently specify slim steel partition frames to zone dining rooms, hotel lobbies, and offices without blocking light. SANRA LIVING accepts drawing-based enquiries for Mild Steel and Stainless Steel partition frames.",
     feasibilityNote:
       "Decorative metal partitions are fabricated strictly as drawing-based enquiries subject to technical feasibility review. Complex laser-cut motifs or specialized site-fixing hardware are evaluated per drawing.",
-    heroImage: FRAME_IMG,
-    heroImageAlt: "Illustrative welded steel frame study for interior metal partitions",
+    heroImage: "/images/concepts/metal-room-divider.webp",
+    heroImageAlt: "Illustrative architectural metal screen and partition concept",
     heroIsIllustrative: true,
     applications: [
       "Restaurant and cafe dining zone dividers",
@@ -50,10 +50,10 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Frames are evaluated for flatness, weld distortion control, and transportability, then fabricated and finished at SIDCO Coimbatore for site installation by your contractor.",
     concepts: [
       {
-        title: "Framed Steel Grid Study",
+        title: "Framed Steel & Glass Partition Study",
         caption: "Illustrative fabrication study for clean welded interior metal framing.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative steel frame study",
+        imageSrc: "/images/concepts/steel-glass-partition.webp",
+        imageAlt: "Illustrative steel and glass partition study",
       },
     ],
     relatedSlugs: [
@@ -84,8 +84,8 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Open steel shelving systems combine slender visual profiles with dependable load support for cafe back-bars, office libraries, and showroom walls. We fabricate custom shelving frames to your dimensional and finish specifications.",
     feasibilityNote:
       "Custom shelving frames are quoted on a drawing-based enquiry basis, subject to span, shelf material, and mounting feasibility.",
-    heroImage: FRAME_IMG,
-    heroImageAlt: "Illustrative welded steel frame for custom shelving and display structures",
+    heroImage: "/images/concepts/retail-shelving-system.webp",
+    heroImageAlt: "Illustrative metal shelving assembly and display frame",
     heroIsIllustrative: true,
     applications: [
       "Cafe and bar back-wall bottle and glassware shelving frames",
@@ -116,8 +116,8 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       {
         title: "Open Steel Display Frame Study",
         caption: "Illustrative reference for welded steel shelving and display joinery.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative steel display frame",
+        imageSrc: "/images/concepts/metal-joinery-detail.webp",
+        imageAlt: "Illustrative steel display frame joinery",
       },
     ],
     relatedSlugs: [
@@ -148,8 +148,8 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Retail environments demand crisp welds, consistent finishes across every store, and durable coatings that resist hanger and foot-traffic wear. SANRA LIVING fabricates custom steel retail fixtures from store design drawings.",
     feasibilityNote:
       "Bespoke retail fixture packages are reviewed as drawing-based enquiries subject to technical feasibility and batch MOQ.",
-    heroImage: FRAME_IMG,
-    heroImageAlt: "Illustrative custom steel frame for retail display fixtures",
+    heroImage: "/images/concepts/retail-garment-racks.webp",
+    heroImageAlt: "Illustrative boutique retail garment display fixtures",
     heroIsIllustrative: true,
     applications: [
       "Apparel boutique garment racks and hanging rails",
@@ -177,10 +177,10 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "We review fixture drawings for weld visibility and flat-pack efficiency, produce an initial sample if required, and manufacture repeatable batches with GST billing.",
     concepts: [
       {
-        title: "Boutique Frame & Display Study",
+        title: "Retail Shelving & Display Study",
         caption: "Illustrative study for welded steel retail fixture frames.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative retail display frame",
+        imageSrc: "/images/concepts/retail-shelving-system.webp",
+        imageAlt: "Illustrative retail display shelving",
       },
     ],
     relatedSlugs: [
@@ -211,8 +211,8 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Heavy stone, wood, or solid-surface counters require rigid, level steel substructures that hide wiring and withstand commercial service. We fabricate custom console and counter frames to match your millwork drawings.",
     feasibilityNote:
       "Custom console and counter frames are quoted from client drawings subject to technical feasibility.",
-    heroImage: DINING_IMG,
-    heroImageAlt: "Illustrative steel and granite counter structure reference",
+    heroImage: "/images/concepts/console-counter-frame.webp",
+    heroImageAlt: "Illustrative hotel reception console and counter structure",
     heroIsIllustrative: true,
     applications: [
       "Cafe and restaurant POS / barista counter steel frames",
@@ -239,10 +239,10 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Counter frames are fabricated to tight squareness tolerances so stone fabricators and carpenters can clad and top the frame without site shimming.",
     concepts: [
       {
-        title: "Stone & Steel Counter Study",
-        caption: "Illustrative reference for granite-topped steel counter structures.",
-        imageSrc: DINING_IMG,
-        imageAlt: "Illustrative stone and steel counter frame",
+        title: "Hospitality Counter & Dining Study",
+        caption: "Illustrative reference for commercial hospitality counter structures.",
+        imageSrc: "/images/concepts/hospitality-interior.webp",
+        imageAlt: "Illustrative hospitality counter interior",
       },
     ],
     relatedSlugs: [
@@ -273,8 +273,8 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Furniture brands and contract suppliers need a manufacturing partner capable of holding consistent dimensions, weld quality, and finish across repeat production runs. Indian Make Steel Industries supports OEM and white-label steel furniture enquiries from our SIDCO Coimbatore facility.",
     feasibilityNote:
       "OEM production runs, MOQs, packaging specifications, and confidentiality terms are established through direct drawing-based enquiry and feasibility review.",
-    heroImage: FRAME_IMG,
-    heroImageAlt: "Illustrative OEM steel furniture frame manufactured at SIDCO Coimbatore",
+    heroImage: "/images/concepts/fabrication-jig-assembly.webp",
+    heroImageAlt: "Representative steel frame fabrication jig and batch assembly",
     heroIsIllustrative: true,
     applications: [
       "White-label steel chair and dining table production for furniture brands",
@@ -303,10 +303,10 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Following feasibility and sample approval, we fabricate using dedicated jigs to keep batch-to-batch fitment identical, with GST invoicing and factory-direct pricing.",
     concepts: [
       {
-        title: "Repeatable OEM Frame Study",
-        caption: "Illustrative reference for jig-welded white-label steel frames.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative OEM steel frame",
+        title: "Standardized Steel Section Stock",
+        caption: "Illustrative reference for repeatable tubular steel frame runs.",
+        imageSrc: "/images/concepts/steel-tube-sections.webp",
+        imageAlt: "Illustrative tubular steel sections",
       },
     ],
     relatedSlugs: [
@@ -337,8 +337,8 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Interior contractors and design firms often face delays sourcing one-off metal components—such as vanity frames, headboard trims, bench legs, or heavy-duty mounting brackets—across unorganized local workshops. We consolidate these drawing-based metal components under one SIDCO Coimbatore roof.",
     feasibilityNote:
       "All interior metal component packages are quoted as drawing-based enquiries subject to technical feasibility and minimum batch practicality.",
-    heroImage: FRAME_IMG,
-    heroImageAlt: "Illustrative custom steel component fabrication study",
+    heroImage: "/images/concepts/architectural-drawings.webp",
+    heroImageAlt: "Illustrative architectural drawings for custom metal components",
     heroIsIllustrative: true,
     applications: [
       "Vanity counter steel frames and mirror metal surrounds",
@@ -366,10 +366,10 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "We review the full component list for feasibility, batch-fabricate with consistent finishing, and label-pack items by room or schedule code for straightforward site handover.",
     concepts: [
       {
-        title: "Precision Interior Subframe Study",
-        caption: "Illustrative reference for welded interior metal components.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative interior metal component study",
+        title: "Precision Grinding & Finishing Study",
+        caption: "Illustrative reference for weld dressing on interior metal components.",
+        imageSrc: "/images/concepts/metal-grinding.webp",
+        imageAlt: "Illustrative metal grinding process",
       },
     ],
     relatedSlugs: [

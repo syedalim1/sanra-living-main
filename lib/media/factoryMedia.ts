@@ -50,21 +50,21 @@ export function getFactoryMediaSet() {
   return {
     workshop: resolveFactoryAsset(
       "/images/factory/workshop-overview.webp",
-      "/images/sanra-pedestal-frame.webp",
+      "/images/concepts/fabrication-jig-assembly.webp",
       "Indian Make Steel Industries fabrication workshop at SIDCO Coimbatore",
-      "Representative steel frame fabrication image — not an actual factory floor photograph"
+      "Representative metal fabrication workshop — not an actual SANRA factory photograph"
     ),
     welding: resolveFactoryAsset(
       "/images/factory/welding-jigs.webp",
-      "/images/sanra-pedestal-frame.webp",
+      "/images/concepts/tig-welding.webp",
       "Jig-aligned steel welding and frame assembly at SIDCO Coimbatore",
-      "Representative welded mild steel frame — not an actual welding bay photograph"
+      "Representative TIG welding process — not an actual SANRA workshop photograph"
     ),
     finishing: resolveFactoryAsset(
       "/images/factory/finishing-dispatch.webp",
-      "/images/sanra-granite-dining-set.webp",
-      "Finished stainless steel and granite assembly prepared for dispatch",
-      "Representative finished steel and stone assembly — not an actual dispatch bay photograph"
+      "/images/concepts/stainless-steel-polishing.webp",
+      "Finished stainless steel and metal assembly prepared for dispatch",
+      "Representative metal finishing and polishing — not an actual SANRA factory photograph"
     ),
   };
 }

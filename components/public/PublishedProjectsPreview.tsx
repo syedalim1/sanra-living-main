@@ -6,7 +6,17 @@ import { getCachedPublishedProjectsPreview } from "@/lib/catalog/publicCatalogSe
 import WatermarkedImage from "@/components/WatermarkedImage";
 
 export default async function PublishedProjectsPreview() {
-  const projects = await getCachedPublishedProjectsPreview(3).catch(() => []);
+  const rawProjects = await getCachedPublishedProjectsPreview(6).catch(() => []);
+
+  // Exclude single-chair Sulur sample record from homepage featured presentation
+  // while preserving the original database record on /projects.
+  const projects = rawProjects
+    .filter((proj) => {
+      const hay = `${proj.title} ${proj.location ?? ""}`.toLowerCase();
+      if (hay.includes("sulur")) return false;
+      return true;
+    })
+    .slice(0, 3);
 
   if (projects.length === 0) return null;
 
@@ -18,7 +28,7 @@ export default async function PublishedProjectsPreview() {
       <div className="sanra-container">
         <header className="sanra-section-intro">
           <div>
-            <p className="sanra-label">05 · Selected Verified Projects</p>
+            <p className="sanra-label">Verified Completed Projects</p>
             <h2 id="projects-preview-heading" className="sanra-h2 mt-2">
               Completed factory deliveries.
             </h2>
@@ -39,6 +49,9 @@ export default async function PublishedProjectsPreview() {
                     aspectRatio="video"
                     sizes="(max-width: 768px) 100vw, 33vw"
                   />
+                  <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
+                    Verified Project
+                  </span>
                 </Link>
               )}
               <div className="sanra-project-card-body">
@@ -51,7 +64,8 @@ export default async function PublishedProjectsPreview() {
                 </h3>
                 {proj.quantity != null && proj.quantity > 0 && (
                   <p className="sanra-project-card-meta">
-                    Quantity supplied: {proj.quantity.toLocaleString("en-IN")} units
+                    Quantity supplied: {proj.quantity.toLocaleString("en-IN")}{" "}
+                    {proj.quantity === 1 ? "piece" : "pieces"}
                   </p>
                 )}
               </div>

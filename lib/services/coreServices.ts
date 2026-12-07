@@ -19,9 +19,9 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "SANRA LIVING provides project-specific custom metal fabrication through our SIDCO Kurichi facility, Indian Make Steel Industries. We translate client sketches, CAD files, and dimensional schedules into repeatable steel assemblies for commercial interiors, hospitality spaces, and institutional builds.",
     feasibilityNote:
       "Complex non-standard geometries and specialized third-party surface treatments are evaluated as drawing-based enquiries subject to technical feasibility.",
-    heroImage: FRAME_IMG,
-    heroImageAlt: "Custom welded mild steel frame fabricated at SIDCO Coimbatore",
-    heroIsIllustrative: false,
+    heroImage: "/images/concepts/fabrication-jig-assembly.webp",
+    heroImageAlt: "Representative steel fabrication jig and welded assembly",
+    heroIsIllustrative: true,
     applications: [
       "Bespoke commercial table bases and counter substructures",
       "Interior metal frames, brackets, and architectural trims",
@@ -52,16 +52,16 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "Every custom enquiry undergoes a drawing feasibility check before quotation. Once approved, sections are cut, formed, MIG/TIG welded, finished, and dimensionally checked at our SIDCO Coimbatore workshop prior to dispatch.",
     concepts: [
       {
-        title: "Welded Tubular Frame Study",
+        title: "Welded Structural Frame Study",
         caption: "Illustrative reference for custom powder-coated MS structural frames.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative welded mild steel frame study",
+        imageSrc: "/images/concepts/metal-joinery-detail.webp",
+        imageAlt: "Illustrative welded steel joinery detail",
       },
       {
-        title: "Steel & Granite Pairing Study",
-        caption: "Illustrative reference combining fabricated steel frames with stone surfaces.",
-        imageSrc: DINING_IMG,
-        imageAlt: "Illustrative steel and granite surface pairing",
+        title: "Tubular Steel Section Stock",
+        caption: "Illustrative reference for raw mild steel and structural pipe profiles.",
+        imageSrc: "/images/concepts/steel-tube-sections.webp",
+        imageAlt: "Illustrative steel pipe sections",
       },
     ],
     relatedSlugs: [
@@ -96,9 +96,9 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "Tailored steel chairs, tables, and seating systems built around your floor plan, surface palette, and traffic load.",
     intro:
       "When off-the-shelf catalogue sizes do not fit a restaurant floor plan, hotel dining room, or office breakout zone, SANRA LIVING manufactures custom steel furniture built to your exact dimensions, material grade, and surface pairing.",
-    heroImage: DINING_IMG,
-    heroImageAlt: "Custom stainless steel and granite top dining furniture manufactured in Coimbatore",
-    heroIsIllustrative: false,
+    heroImage: "/images/concepts/steel-wood-furniture.webp",
+    heroImageAlt: "Illustrative custom steel-and-wood commercial dining furniture",
+    heroIsIllustrative: true,
     applications: [
       "Restaurant and cafe dining tables in custom 2-seater to 8-seater footprints",
       "Hotel breakfast rooms, lounges, and banquet seating",
@@ -129,16 +129,16 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "We adapt proven factory frame geometries or build from your specification sheet, ensuring consistent weld quality, surface alignment, and protective packaging for Pan-India dispatch.",
     concepts: [
       {
-        title: "Coordinated Dining Set Concept",
-        caption: "Illustrative reference of matching SS seating and granite-top dining tables.",
-        imageSrc: DINING_IMG,
-        imageAlt: "Illustrative stainless steel dining set concept",
+        title: "Hospitality Dining Interior Concept",
+        caption: "Illustrative reference of coordinated commercial seating and dining tables.",
+        imageSrc: "/images/concepts/hospitality-interior.webp",
+        imageAlt: "Illustrative hospitality dining interior concept",
       },
       {
-        title: "Pedestal Dining Base Concept",
-        caption: "Illustrative reference for space-saving commercial cafe table bases.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative pedestal steel table base",
+        title: "Architectural Steel Staircase & Frame Study",
+        caption: "Illustrative reference for custom architectural steelwork.",
+        imageSrc: "/images/concepts/staircase-metalwork.webp",
+        imageAlt: "Illustrative architectural steel staircase",
       },
     ],
     relatedSlugs: [
@@ -173,9 +173,9 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "Structural and aesthetic Mild Steel fabrication with durable powder-coated finishes for interiors, hospitality, and retail.",
     intro:
       "Mild Steel remains the preferred material for contemporary architectural interiors, cafes, offices, and retail spaces due to its clean weldability, crisp edge profiles, and matte powder-coated finish options. We fabricate MS frames, furniture, and interior elements in-house at SIDCO Coimbatore.",
-    heroImage: FRAME_IMG,
-    heroImageAlt: "Powder-coated mild steel pedestal base fabricated by SANRA LIVING",
-    heroIsIllustrative: false,
+    heroImage: "/images/concepts/mig-welding.webp",
+    heroImageAlt: "Representative steel arc and MIG welding fabrication process",
+    heroIsIllustrative: true,
     applications: [
       "Matte black and charcoal cafe, restaurant, and office table frames",
       "Interior metal partitions, shelving frames, and display structures",
@@ -204,16 +204,16 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "MS components are precision-cut, jig-aligned, MIG-welded, ground smooth at visible joints, and surface-prepared prior to powder coating for an even, commercial-grade finish.",
     concepts: [
       {
-        title: "Matte Black MS Pedestal Base",
-        caption: "Illustrative reference for powder-coated mild steel hospitality bases.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative matte black mild steel pedestal base",
+        title: "Mild Steel Structural Joinery",
+        caption: "Illustrative reference for welded mild steel frame connections.",
+        imageSrc: "/images/concepts/metal-joinery-detail.webp",
+        imageAlt: "Illustrative welded mild steel joinery",
       },
       {
-        title: "MS Frame & Timber Pairing",
-        caption: "Illustrative study for mild steel commercial furniture.",
-        imageSrc: DINING_IMG,
-        imageAlt: "Illustrative steel frame furniture concept",
+        title: "Steel Pipe Cutting & Preparation",
+        caption: "Illustrative reference for steel section cutting prior to welding.",
+        imageSrc: "/images/concepts/steel-pipe-cutting.webp",
+        imageAlt: "Illustrative steel pipe cutting sparks",
       },
     ],
     relatedSlugs: [
@@ -248,9 +248,9 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "Hygienic, corrosion-resistant Stainless Steel fabrication for canteens, hospitality, institutions, and architectural interiors.",
     intro:
       "For high-hygiene environments, wet-wash dining halls, institutional canteens, and crisp architectural details, Stainless Steel offers unmatched longevity without paint peeling. Indian Make Steel Industries fabricates custom and catalogue SS units at our Coimbatore works.",
-    heroImage: DINING_IMG,
-    heroImageAlt: "Stainless steel chairs and granite top dining table fabricated in Coimbatore",
-    heroIsIllustrative: false,
+    heroImage: "/images/concepts/brushed-stainless-steel.webp",
+    heroImageAlt: "Illustrative brushed stainless steel surface texture",
+    heroIsIllustrative: true,
     applications: [
       "Industrial canteens, hostel mess halls, and campus dining rooms",
       "Restaurant kitchens, bakeries, and food-court seating",
@@ -280,16 +280,16 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "SS sections are TIG-welded for clean, minimal-spatter joints, pickled/passivated where required, and buffed to a uniform brushed or mirror finish.",
     concepts: [
       {
-        title: "SS Chair & Granite Dining Study",
-        caption: "Illustrative reference for commercial and institutional SS dining sets.",
-        imageSrc: DINING_IMG,
-        imageAlt: "Illustrative stainless steel dining furniture",
+        title: "TIG Welding Stainless Steel",
+        caption: "Illustrative reference for clean TIG welding on stainless steel sections.",
+        imageSrc: "/images/concepts/tig-welding.webp",
+        imageAlt: "Illustrative TIG welding on stainless steel",
       },
       {
-        title: "SS Structural Base Study",
-        caption: "Illustrative reference for heavy-duty commercial table frames.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative steel frame study",
+        title: "Stainless Steel Finishing & Polishing",
+        caption: "Illustrative reference for workshop surface finishing.",
+        imageSrc: "/images/concepts/stainless-steel-polishing.webp",
+        imageAlt: "Illustrative stainless steel workshop finishing",
       },
     ],
     relatedSlugs: [
@@ -326,8 +326,8 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "Modern residential, hospitality, and commercial interiors rely on crisp metal detailing—partitions, staircase railings, bespoke console frames, and feature shelving. SANRA LIVING partners with architects and interior designers as a dedicated factory fabricator, translating your drawings into clean, consistent metalwork.",
     feasibilityNote:
       "All architectural interior metalwork packages are handled as drawing-based enquiries subject to technical feasibility review. We do not provide interior design services or certified structural engineering.",
-    heroImage: FRAME_IMG,
-    heroImageAlt: "Architectural steel frame fabrication study at SANRA LIVING",
+    heroImage: "/images/concepts/steel-glass-partition.webp",
+    heroImageAlt: "Illustrative architectural steel and glass partition framing",
     heroIsIllustrative: true,
     applications: [
       "Interior metal partitions and framed glass-and-steel dividers",
@@ -358,16 +358,16 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "We review architectural drawings for fabrication feasibility, confirm joint tolerances and finishing sequence, fabricate in our SIDCO Coimbatore workshop, and pack components for site delivery by your contractor.",
     concepts: [
       {
-        title: "Minimalist Interior Frame Concept",
-        caption: "Illustrative concept demonstrating clean welded architectural joinery.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Illustrative minimalist architectural metal frame",
+        title: "Architectural Staircase & Railing Study",
+        caption: "Illustrative concept demonstrating clean welded architectural metalwork.",
+        imageSrc: "/images/concepts/staircase-metalwork.webp",
+        imageAlt: "Illustrative architectural steel staircase",
       },
       {
-        title: "Hospitality Dining & Interior Metalwork",
-        caption: "Illustrative concept pairing custom steel seating with stone surfaces.",
-        imageSrc: DINING_IMG,
-        imageAlt: "Illustrative hospitality interior metal furniture",
+        title: "Decorative Metal Screen & Divider",
+        caption: "Illustrative concept for architectural metal screens and partitions.",
+        imageSrc: "/images/concepts/metal-room-divider.webp",
+        imageAlt: "Illustrative architectural metal screen",
       },
     ],
     relatedSlugs: [
@@ -438,10 +438,10 @@ export const CORE_SERVICES: ServiceDefinition[] = [
         imageAlt: "SANRA welded mild steel pedestal table base",
       },
       {
-        title: "Granite-Top Frame Support",
-        caption: "Illustrative reference for reinforced dining table frames.",
-        imageSrc: DINING_IMG,
-        imageAlt: "Illustrative granite top dining frame",
+        title: "Custom Steel-and-Wood Table Concept",
+        caption: "Illustrative reference for commercial steel table frames paired with timber.",
+        imageSrc: "/images/concepts/steel-wood-furniture.webp",
+        imageAlt: "Illustrative steel and wood dining table",
       },
     ],
     relatedSlugs: [
@@ -476,9 +476,9 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "High-volume chairs, dining tables, canteen setups, and coordinated commercial seating manufactured factory-direct.",
     intro:
       "Commercial venues require furniture that withstands continuous daily use without loosening, wobbling, or losing finish consistency. Indian Make Steel Industries manufactures commercial steel furniture at scale for hospitality, workplaces, and institutions across India.",
-    heroImage: DINING_IMG,
-    heroImageAlt: "Commercial steel dining furniture manufactured at SIDCO Coimbatore",
-    heroIsIllustrative: false,
+    heroImage: "/images/concepts/hospitality-interior.webp",
+    heroImageAlt: "Illustrative commercial hospitality dining room interior",
+    heroIsIllustrative: true,
     applications: [
       "Restaurants, quick-service cafes, bakeries, and food courts",
       "Hotels, resorts, and banquet / marriage halls",
@@ -514,10 +514,10 @@ export const CORE_SERVICES: ServiceDefinition[] = [
         imageAlt: "SANRA six-seater granite and stainless steel dining set",
       },
       {
-        title: "Cafe Pedestal Base Range",
-        caption: "Commercial cafe base engineered for compact dining layouts.",
-        imageSrc: FRAME_IMG,
-        imageAlt: "Commercial cafe pedestal steel base",
+        title: "Custom Steel-and-Wood Dining Concept",
+        caption: "Illustrative reference for hospitality dining layouts.",
+        imageSrc: "/images/concepts/steel-wood-furniture.webp",
+        imageAlt: "Illustrative steel and wood commercial table",
       },
     ],
     relatedSlugs: [
