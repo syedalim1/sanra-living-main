@@ -12,15 +12,17 @@ const inter = Inter({
 });
 
 const HOME_TITLE =
-  "SANRA LIVING | Factory-Direct MS & SS Steel Furniture in SIDCO Coimbatore";
+  "Custom Steel Fabrication & Furniture Coimbatore | SANRA LIVING";
 const HOME_DESCRIPTION =
-  "Buy heavy-duty MS and Stainless Steel chairs, granite & wood top tables, and dining sets direct from Indian Make Steel Industries, SIDCO Coimbatore. GST invoice, 3-Yr warranty & Pan-India delivery.";
+  "Custom MS and stainless steel furniture, frames and drawing-led fabrication for architects, interior designers and commercial projects. Factory-direct from SIDCO, Coimbatore.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: HOME_TITLE,
   description: HOME_DESCRIPTION,
   keywords: [
+    "custom steel fabrication Coimbatore",
+    "interior metal fabrication Coimbatore",
     "MS steel furniture Coimbatore",
     "SS steel furniture Tamil Nadu",
     "steel chairs Coimbatore",
