@@ -16,11 +16,11 @@ const supabaseWs = supabase.replace(/^http/, "ws");
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com${isProduction ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${supabase} https://*.supabase.co https://images.unsplash.com`,
+  `img-src 'self' data: blob: ${supabase} https://*.supabase.co https://images.unsplash.com https://www.google-analytics.com`,
   "font-src 'self' data:",
-  `connect-src 'self' ${supabase} https://*.supabase.co ${supabaseWs} wss://*.supabase.co https://wa.me${
+  `connect-src 'self' ${supabase} https://*.supabase.co ${supabaseWs} wss://*.supabase.co https://wa.me https://www.google-analytics.com https://region1.google-analytics.com${
     isProduction ? "" : " ws: http: https:"
   }`,
   "frame-ancestors 'none'",
@@ -106,6 +106,15 @@ const nextConfig: NextConfig = {
     return [
       { source: "/(.*)", headers: globalSecurityHeaders },
       { source: "/", headers: publicPageCacheHeaders },
+      { source: "/services", headers: publicPageCacheHeaders },
+      { source: "/services/:path*", headers: publicPageCacheHeaders },
+      { source: "/architects-interior-designers", headers: publicPageCacheHeaders },
+      { source: "/manufacturing", headers: publicPageCacheHeaders },
+      { source: "/materials-and-finishes", headers: publicPageCacheHeaders },
+      { source: "/about", headers: publicPageCacheHeaders },
+      { source: "/knowledge", headers: publicPageCacheHeaders },
+      { source: "/knowledge/:path*", headers: publicPageCacheHeaders },
+      { source: "/request-project-quote", headers: publicPageCacheHeaders },
       { source: "/contact", headers: publicPageCacheHeaders },
       { source: "/privacy", headers: publicPageCacheHeaders },
       { source: "/terms", headers: publicPageCacheHeaders },

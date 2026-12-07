@@ -4,46 +4,43 @@ import { company, whatsappHref } from "@/lib/company";
 
 export default function NotFound() {
   return (
-    <div className="min-h-[65vh] bg-white flex items-center justify-center px-4 py-16">
-      <div className="max-w-lg text-center space-y-5">
-        <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-neutral-600 bg-neutral-100 border border-neutral-200 px-3 py-1 rounded-full">
-          SANRA LIVING · Indian Make Steel Industries · 404
-        </span>
-        <h1 className="text-3xl sm:text-4xl font-black text-[#111111] tracking-tight">
-          This page cannot be found
-        </h1>
-        <p className="text-sm text-neutral-600 leading-relaxed">
-          The link may be old or the page may have moved. Browse the catalog or
-          ask the factory desk for help.
+    <div className="sanra-subpage min-h-[65vh] flex items-center justify-center px-4 py-16">
+      <div className="max-w-xl text-center space-y-5">
+        <p className="sanra-label">
+          {company.brand} · {company.manufacturer} · 404
         </p>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#111111] text-white text-[10px] font-bold uppercase tracking-wider hover:bg-black"
-          >
-            Back to Home
-            <ArrowRight className="w-3.5 h-3.5" />
+        <h1 className="sanra-h2">This page cannot be found.</h1>
+        <p className="sanra-lead mx-auto">
+          The link may have moved or is no longer available. Explore our fabrication services, furniture catalogue, or request a project quote.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
+          <Link href="/" className="sanra-button sanra-button--ink">
+            Back to Home <ArrowRight size={14} aria-hidden="true" />
           </Link>
-          <Link
-            href="/products"
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-neutral-300 text-[10px] font-bold uppercase tracking-wider text-neutral-800 hover:bg-neutral-100"
-          >
-            Browse Products
+          <Link href="/services" className="sanra-button sanra-button--outline">
+            Fabrication Services
           </Link>
-          <a
-            href={whatsappHref(
-              "Hi SANRA LIVING, I could not find a page on your website."
-            )}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-emerald-700 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-emerald-800"
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            WhatsApp
-          </a>
+          <Link href="/products" className="sanra-button sanra-button--outline">
+            Furniture Catalogue
+          </Link>
+          <Link href="/request-project-quote" className="sanra-button sanra-button--rust">
+            Request Project Quote
+          </Link>
         </div>
-        {company.phone && (
-          <p className="text-[10px] text-neutral-500">{company.phone}</p>
+        {company.whatsappNumber && (
+          <div className="pt-2">
+            <a
+              href={whatsappHref(
+                "Hello SANRA LIVING, I could not find a page on your website."
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sanra-text-link"
+            >
+              <MessageSquare size={14} aria-hidden="true" />
+              Ask Factory Desk on WhatsApp ({company.phone})
+            </a>
+          </div>
         )}
       </div>
     </div>

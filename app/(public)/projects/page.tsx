@@ -1,13 +1,25 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { connection } from "next/server";
-import ProjectGallery from "@/components/public/ProjectGallery";
+import EditorialPageHeader from "@/components/public/EditorialPageHeader";
+import PortfolioShowcase from "@/components/public/PortfolioShowcase";
 import { listPublishedProjects } from "@/lib/media/projects";
+import { DESIGN_CONCEPTS } from "@/lib/projects/concepts";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Our Projects & Bulk Supply | SANRA LIVING",
-  description: "See steel furniture supplied by SANRA LIVING for hospitality, commercial and institutional projects.",
+  title: "Projects & Design Concepts | SANRA LIVING Coimbatore",
+  description:
+    "Explore verified completed steel furniture and fabrication deliveries alongside clearly separated illustrative design concepts from Indian Make Steel Industries, SIDCO Coimbatore.",
   alternates: { canonical: "/projects" },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    title: "Projects & Design Concepts | SANRA LIVING",
+    description:
+      "Verified completed factory deliveries and illustrative architectural metalwork concept studies.",
+    url: `${SITE_URL}/projects`,
+    images: [{ url: "/og-default.png", width: 1200, height: 630, alt: "SANRA LIVING portfolio" }],
+  },
 };
 
 export const instant = false;
@@ -17,41 +29,29 @@ export default async function ProjectsPage() {
   const projects = await listPublishedProjects();
 
   return (
-    <div className="sanra-container sanra-projects">
-      <header className="sanra-projects-intro">
-        <p className="sanra-label">Commercial &amp; institutional furniture</p>
-        <h1 className="sanra-display">Our projects.</h1>
-        <p>See completed furniture supply orders, with details on what we made and where it went.</p>
-      </header>
-      {projects.length ? (
-        <div className="sanra-project-list">
-          {projects.map((project) => (
-            <article className="sanra-project sanra-rise" key={project.id}>
-              <ProjectGallery images={project.photo_urls} title={project.title} />
-              <div className="sanra-project-copy">
-                <p className="sanra-label">{project.product_type}</p>
-                <h2>{project.title}</h2>
-                <dl>
-                  <div><dt>Quantity</dt><dd>{project.quantity.toLocaleString("en-IN")} {project.quantity === 1 ? "piece" : "pieces"}</dd></div>
-                  <div><dt>Location</dt><dd>{project.location}</dd></div>
-                  {project.delivery_date && (
-                    <div><dt>Delivered</dt><dd><time dateTime={project.delivery_date}>{new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(project.delivery_date))}</time></dd></div>
-                  )}
-                </dl>
-                {project.delivery_details && <p>{project.delivery_details}</p>}
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <div className="sanra-catalog-empty">
-          <p>Project photographs will appear here when they’re ready to share.</p>
-          <Link href="/b2b" className="sanra-text-link">Explore bulk supply and trade tools</Link>
-        </div>
-      )}
-      <div className="sanra-projects-cta">
-        <Link className="sanra-button sanra-button--rust" href="/b2b#bulk">Get a bulk quote</Link>
-      </div>
+    <div className="sanra-subpage">
+      <EditorialPageHeader
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Projects" },
+        ]}
+        eyebrow="Portfolio & Concept Studies · SIDCO Coimbatore"
+        title="Verified work & design concepts."
+        subtitle="Completed factory deliveries are documented strictly with verified photographs. Illustrative design and application concepts are displayed in a separate section below."
+        surface="ivory"
+        primaryAction={{
+          label: "Discuss Your Project",
+          href: "/request-project-quote",
+          variant: "rust",
+        }}
+        secondaryAction={{
+          label: "Explore Services",
+          href: "/services",
+          variant: "link",
+        }}
+      />
+
+      <PortfolioShowcase projects={projects} concepts={DESIGN_CONCEPTS} />
     </div>
   );
 }

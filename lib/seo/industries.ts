@@ -140,6 +140,38 @@ export const INDUSTRY_PAGES: IndustryDefinition[] = [
     useCaseCode: "OFFICE",
     published: true,
   },
+  {
+    slug: "builders-and-contractors",
+    name: "Builders and Contractors",
+    h1: "Custom Metal Fabrication for Builders & Fit-Out Contractors",
+    seoTitle: "Metal Fabrication for Builders & Contractors Coimbatore | SANRA LIVING",
+    metaDescription:
+      "Drawing-based Mild Steel and Stainless Steel fabrication, interior metalwork, and commercial furniture packages for builders and fit-out contractors in Coimbatore and Tamil Nadu.",
+    intro:
+      "Consolidated factory fabrication of interior metal frames, partitions, table bases, and commercial seating for building and fit-out schedules.",
+    materialGuidance:
+      "Mild Steel (powder-coated) and Stainless Steel (brushed or polished) fabricated to project drawings, subject to technical feasibility.",
+    customizationGuidance:
+      "Submit BOQs and elevations via our Project Quote Desk for itemized GST quotations and Pan-India freight dispatch.",
+    useCaseCode: "OFFICE",
+    published: true,
+  },
+  {
+    slug: "retail-and-oem-brands",
+    name: "Retail & OEM Brands",
+    h1: "Retail Display Fixtures & OEM Metal Furniture Manufacturing",
+    seoTitle: "Retail Display Fixtures & OEM Steel Furniture Coimbatore | SANRA LIVING",
+    metaDescription:
+      "Custom steel retail display fixtures, boutique garment racks, and repeatable OEM metal furniture frames manufactured in SIDCO Coimbatore.",
+    intro:
+      "Jig-welded steel frames, boutique racks, and white-label furniture assemblies built for retail rollouts and furniture brands.",
+    materialGuidance:
+      "Consistent batch powder-coated Mild Steel and brushed Stainless Steel frames with flat-pack or assembled dispatch options.",
+    customizationGuidance:
+      "OEM and white-label manufacturing enquiries are reviewed subject to MOQ, jigging feasibility, and commercial agreement.",
+    useCaseCode: "CAFE",
+    published: true,
+  },
 ];
 
 export function getIndustryBySlug(slug: string): IndustryDefinition | undefined {

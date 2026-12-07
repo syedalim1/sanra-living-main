@@ -7,11 +7,15 @@ import { Menu, X, ClipboardList } from "lucide-react";
 import Brand from "@/components/public/Brand";
 import { ENQUIRY_BASKET_EVENT, readEnquiryBasket } from "@/lib/enquiryBasket";
 
-const links = [
-  { href: "/products", label: "Collections" },
-  { href: "/projects", label: "Our Projects" },
-  { href: "/b2b", label: "Trade & projects" },
-  { href: "/track", label: "Track order" },
+const NAV_LINKS = [
+  { href: "/", label: "Home", exact: true },
+  { href: "/services", label: "Services" },
+  { href: "/projects", label: "Projects" },
+  { href: "/architects-interior-designers", label: "Architects & Designers" },
+  { href: "/manufacturing", label: "Manufacturing" },
+  { href: "/materials-and-finishes", label: "Materials & Finishes" },
+  { href: "/products", label: "Furniture Catalogue", matchSets: true },
+  { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
 ];
 
@@ -65,33 +69,49 @@ function NavbarContent({ pathname }: { pathname: string }) {
           aria-controls="sanra-navigation"
           onClick={() => setOpenOnPath(open ? null : pathname)}
         >
-          {open ? <X size={23} aria-hidden="true" /> : <Menu size={23} aria-hidden="true" />}
+          {open ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
         </button>
-        <nav id="sanra-navigation" className="sanra-navigation" data-open={open} aria-label="Main navigation">
-          {links.map(({ href, label }) => {
-            const active = pathname === href || pathname.startsWith(href + "/") || (href === "/products" && pathname.startsWith("/sets"));
+        <nav
+          id="sanra-navigation"
+          className="sanra-navigation"
+          data-open={open}
+          aria-label="Main navigation"
+        >
+          {NAV_LINKS.map(({ href, label, exact, matchSets }) => {
+            const active = exact
+              ? pathname === href
+              : pathname === href ||
+                pathname.startsWith(href + "/") ||
+                Boolean(matchSets && (pathname.startsWith("/sets") || pathname.startsWith("/collections")));
             return (
-              <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => setOpenOnPath(null)}>
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setOpenOnPath(null)}
+              >
                 {label}
               </Link>
             );
           })}
+          {basketCount > 0 && (
+            <Link
+              href="/enquiry"
+              aria-current={pathname === "/enquiry" ? "page" : undefined}
+              onClick={() => setOpenOnPath(null)}
+              className="sanra-nav-basket"
+              aria-label={`Enquiry List (${basketCount} items)`}
+            >
+              <ClipboardList size={14} aria-hidden="true" />
+              <span>{basketCount}</span>
+            </Link>
+          )}
           <Link
-            href="/enquiry"
-            aria-current={pathname === "/enquiry" ? "page" : undefined}
+            href="/request-project-quote"
+            className="sanra-button sanra-button--ink"
             onClick={() => setOpenOnPath(null)}
-            className="inline-flex items-center gap-1.5"
           >
-            <ClipboardList size={15} aria-hidden="true" />
-            Enquiry List
-            {basketCount > 0 && (
-              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[#111111] text-white text-[10px] font-bold">
-                {basketCount}
-              </span>
-            )}
-          </Link>
-          <Link href="/b2b#bulk" className="sanra-button sanra-button--ink" onClick={() => setOpenOnPath(null)}>
-            Get a bulk quote
+            Discuss Your Project
           </Link>
         </nav>
       </div>

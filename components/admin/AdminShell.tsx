@@ -20,6 +20,9 @@ import {
   History,
   LogOut,
   ExternalLink,
+  Kanban,
+  FileText,
+  BookOpen,
 } from "lucide-react";
 import { logoutAction } from "@/app/admin/login/actions";
 
@@ -30,8 +33,11 @@ const NAV_ITEMS = [
   { label: "Cost Import", href: "/admin/cost-import", icon: FileSpreadsheet },
   { label: "Pricing Rules", href: "/admin/pricing-rules", icon: SlidersHorizontal },
   { label: "Enquiries", href: "/admin/leads", icon: Users, badgeKey: "leads" },
+  { label: "Lead Pipeline", href: "/admin/pipeline", icon: Kanban },
   { label: "Orders", href: "/admin/orders", icon: ClipboardList },
   { label: "Projects", href: "/admin/projects", icon: Images },
+  { label: "Website CMS", href: "/admin/cms", icon: FileText },
+  { label: "Knowledge Centre", href: "/admin/knowledge", icon: BookOpen },
   { label: "Media", href: "/admin/media", icon: Camera },
   { label: "SEO", href: "/admin/seo", icon: Search },
   { label: "Settings", href: "/admin/options", icon: Settings },

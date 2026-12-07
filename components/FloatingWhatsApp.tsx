@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { MessageSquare } from "lucide-react";
 
 const DEFAULT_MESSAGE =
-  "Hi SANRA LIVING, I'd like to know more about your steel furniture.";
+  "Hello SANRA LIVING, I would like to discuss an architectural metalwork, custom steel fabrication, or commercial furniture requirement.";
 
 interface FloatingWhatsAppProps {
   whatsappNumber: string;
@@ -35,10 +35,11 @@ export default function FloatingWhatsApp({ whatsappNumber }: FloatingWhatsAppPro
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Chat with SANRA LIVING on WhatsApp"
-      className="site-floating-whatsapp fixed right-3 sm:right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-emerald-700 text-white shadow-lg hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 transition-colors"
+      aria-label="Discuss your project on WhatsApp with SANRA LIVING"
+      className="site-floating-whatsapp fixed right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-2 h-11 px-3.5 text-xs font-semibold tracking-wide transition-colors"
     >
-      <MessageSquare className="w-6 h-6" />
+      <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
+      <span className="hidden sm:inline">WhatsApp Desk</span>
     </a>
   );
 }

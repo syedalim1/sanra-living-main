@@ -1,0 +1,705 @@
+# SANRA LIVING — Implementation Progress
+
+**Target Branch:** Working on top of `perf/phase2-instant-pricing-speed` (no production merge without approval)  
+**Last Updated:** 2026-12-07
+
+---
+
+## Stage 0: Static Repository Inspection & Documentation (Completed)
+- **Status:** Done
+- **Summary:**
+  - Inspected Next.js `16.4.6` App Router architecture, `public.css` design system, Supabase schema (30+ migrations), public routes, B2B/enquiry/tracking workflows, and admin dashboard.
+  - Checked git branches:
+    - `redesign/sanra-commercial` (`origin/redesign/sanra-commercial` at `a9ae105`) contains PR #4 (`feat/production-readiness`) and PR #5 (`fix/optional-chair-dimensions`), already integrated/superseded in `main` and `perf/phase2-instant-pricing-speed`.
+    - `feat/architectural-fabrication-positioning` does not exist in local or remote refs.
+  - Updated `AGENTS.md` with business transformation positioning and mandatory rules.
+  - Created `docs/WEBSITE_UPGRADE_PLAN.md` and `docs/IMPLEMENTATION_PROGRESS.md`.
+- **Files Modified / Created:**
+  - `AGENTS.md` (updated)
+  - `docs/WEBSITE_UPGRADE_PLAN.md` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (created)
+- **Database Migrations Required:** None
+- **Configuration Required:** None
+
+---
+
+## Research & Strategy Phase (Completed)
+- **Status:** Done
+- **Summary:**
+  - Conducted web research on 7+ Coimbatore fabricators, 8+ Indian architectural metalwork & commercial fixture manufacturers, and 9 international architectural metalwork & B2B RFQ benchmark websites.
+  - Synthesized competitor gaps, customer personas, positioning (*"Your Vision. Our Fabrication."*), service prioritization, navigation structure, conversion strategy, and keyword-to-page mapping.
+- **Files Created / Modified:**
+  - `docs/COMPETITOR_RESEARCH.md` (created)
+  - `docs/BRAND_STRATEGY.md` (created)
+  - `docs/SEO_KEYWORD_MAP.md` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** None
+
+---
+
+## Stage 1A: Editorial Design System, Navigation & Reusable Components (Completed)
+- **Status:** Done
+- **Summary:**
+  - Refined `components/public/public.css` with architectural palette tokens (charcoal `#1c1e1d`, warm ivory `#efeae0`, natural white `#faf8f4`, brushed steel grey `#686d6b`, muted bronze/copper `#9c5a3c`), spacing system, grid primitives, sharp architectural form controls, breadcrumbs, editorial masthead, service cards, project cards, and illustrative media tagging.
+  - Updated `components/Navbar.tsx` with the 9-item navigation (`Home`, `Services`, `Projects`, `Architects & Designers`, `Manufacturing`, `Materials & Finishes`, `Furniture Catalogue`, `About`, `Contact`), `Discuss Your Project` primary CTA, responsive `1180px` mobile drawer breakpoint, and live Enquiry List badge when items exist.
+  - Updated `components/Footer.tsx`, `components/FloatingWhatsApp.tsx`, and `lib/company.ts` to reflect architectural metalwork, custom steel fabrication, and commercial furniture positioning while preserving the original SANRA LIVING logo and existing links.
+  - Created reusable editorial components: `Breadcrumbs.tsx`, `EditorialPageHeader.tsx`, `ServiceCard.tsx`, and `ProjectCard.tsx`.
+- **Files Created / Modified:**
+  - `components/public/public.css` (updated)
+  - `components/Navbar.tsx` (updated)
+  - `components/Footer.tsx` (updated)
+  - `components/FloatingWhatsApp.tsx` (updated)
+  - `lib/company.ts` (updated)
+  - `components/public/Breadcrumbs.tsx` (created)
+  - `components/public/EditorialPageHeader.tsx` (created)
+  - `components/public/ServiceCard.tsx` (created)
+  - `components/public/ProjectCard.tsx` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** None
+
+---
+
+## Stage 1B: Homepage Transformation (Completed)
+- **Status:** Done
+- **Summary:**
+  - Redesigned `app/(public)/page.tsx` into a 16-section B2B architectural metalwork, custom steel fabrication, and commercial furniture manufacturing homepage.
+  - Updated Hero with eyebrow `ARCHITECTURAL METALWORK & CUSTOM FABRICATION`, headline `Your Vision. Our Fabrication.`, supporting copy referencing `Indian Make Steel Industries, SIDCO, Coimbatore`, primary CTA `Discuss Your Project`, and secondary CTA `Explore Our Work`.
+  - Implemented all required sections: Credibility strip, Custom fabrication services, Architectural metalwork applications, Verified projects (`PublishedProjectsPreview` updated to editorial cards), Illustrative concept studies (explicitly separated and labeled), Dedicated Architects & Designers section, Manufacturing capabilities, Materials & finishes, 7-step design-to-production workflow, 8 target industries, Existing furniture collections & `FeaturedRange`, FAQs, and Project Enquiry CTA.
+  - Removed unverified claims (such as unverified years-in-business text) and did not invent any testimonials, client logos, project counts, or team sizes.
+- **Files Created / Modified:**
+  - `app/(public)/page.tsx` (rewritten)
+  - `components/public/PublishedProjectsPreview.tsx` (updated to editorial project cards)
+  - `components/public/public.css` (added 7-step workflow, FAQ, and applications grid styles)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** None
+
+---
+
+## Stage 2A: Scalable Service Architecture (13 Service Pages) (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created modular, data-driven service catalog (`lib/services/types.ts`, `lib/services/coreServices.ts`, `lib/services/enquiryServices.ts`, `lib/services/index.ts`) covering all 7 core fabrication services and 6 drawing-based enquiry service categories.
+  - Explicitly framed unverified/specialized capabilities as drawing-based enquiries subject to technical feasibility without claiming structural steel engineering, load-bearing certification, or specialist installation.
+  - Built `/services` (`app/(public)/services/page.tsx`) and `/services/[slug]` (`app/(public)/services/[slug]/page.tsx`) with unique SEO metadata, `<h1>`, hero imagery, applications, materials, finishes, customisation, customer requirements, manufacturing approach, illustrative concept gallery, related verified projects (`PublishedProjectsPreview`), related services, FAQs, quotation CTA, breadcrumbs, and `Service` + `BreadcrumbList` JSON-LD.
+  - Preserved `/custom-metal-fabrication` via `permanentRedirect("/services/custom-metal-fabrication")`.
+  - Integrated `/services` and all 13 `/services/[slug]` routes into `app/sitemap.ts`, `app/llms.txt/route.ts`, and `app/(public)/page.tsx`.
+- **Files Created / Modified:**
+  - `lib/services/types.ts` (created)
+  - `lib/services/coreServices.ts` (created)
+  - `lib/services/enquiryServices.ts` (created)
+  - `lib/services/index.ts` (created)
+  - `app/(public)/services/page.tsx` (created)
+  - `app/(public)/services/[slug]/page.tsx` (created)
+  - `app/(public)/custom-metal-fabrication/page.tsx` (created)
+  - `app/sitemap.ts` (updated)
+  - `app/llms.txt/route.ts` (updated)
+  - `app/(public)/page.tsx` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** None
+
+---
+
+## Stage 2B: Architects & Interior Designers Partnership Page (Completed)
+- **Status:** Done
+- **Summary:**
+  - Built dedicated `/architects-interior-designers` route (`app/(public)/architects-interior-designers/page.tsx`) with positioning *"Your Manufacturing Partner Behind Every Design."*, covering all 16 required sections: architectural hero, partnership model, 7-step drawing-based workflow, applications, material/finish selection, prototype/sample enquiries, bulk/repeat orders, project quotations, drawing/BOQ submission, white-label enquiries (subject to agreement), confidentiality (subject to agreed terms), coordination/delivery requirements, illustrative concept gallery, verified projects (`PublishedProjectsPreview`), architect FAQs, and direct trade enquiry form.
+  - Added conditional `Download Company Profile` button that remains hidden until `public/documents/sanra-company-profile.pdf` is uploaded.
+  - Created `TradeEnquiryForm.tsx` and `/api/b2b/trade-enquiry/route.ts` backed by `TradeEnquirySchema` (`lib/b2b/leads.ts`) and `saveLead` (`lib/b2b/leadSave.ts`), storing structured trade enquiries in the existing `leads` table without breaking existing `CHECK` constraints.
+  - Added `/architects-and-designers` permanent redirect and updated `Navbar.tsx`, `Footer.tsx`, `app/(public)/page.tsx`, `app/sitemap.ts`, and `app/llms.txt/route.ts`.
+- **Files Created / Modified:**
+  - `app/(public)/architects-interior-designers/page.tsx` (created)
+  - `app/(public)/architects-and-designers/page.tsx` (created)
+  - `components/b2b/TradeEnquiryForm.tsx` (created)
+  - `app/api/b2b/trade-enquiry/route.ts` (created)
+  - `lib/b2b/leads.ts` (updated)
+  - `components/Navbar.tsx`, `components/Footer.tsx`, `app/(public)/page.tsx`, `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None (stored cleanly in existing `leads.details_json` as `BULK_QUOTE` until Stage 3 expands lead kinds if desired)
+- **Configuration Required:** Optional: upload `public/documents/sanra-company-profile.pdf` to enable the Company Profile download button.
+
+---
+
+## Stage 2C: Portfolio & Projects Showcase Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created non-destructive SQL migration `supabase/migrations/20261207120000_portfolio_projects_upgrade.sql` adding `slug`, `status` (`DRAFT`/`PUBLISHED`/`ARCHIVED`), `featured`, `project_category`, `client_name`, `client_authorized`, `client_requirements`, `scope_of_work`, `materials`, `fabrication_process`, `finish_specifications`, `cover_image_url`, `video_urls`, `media_provenance`, `verification_status`, `seo_title`, and `seo_description` to `supply_projects` with safe backfill of existing records.
+  - Extended `lib/media/projects.ts` with backwards-compatible fallback so `/projects` and `/projects/[slug]` work seamlessly both before and after the migration is applied.
+  - Created `lib/projects/concepts.ts` and `components/public/PortfolioShowcase.tsx` separating **A. Verified Completed Projects** from **B. Design Concepts & Application Inspiration**, with 8 category filters and clear illustrative labeling.
+  - Rebuilt `app/(public)/projects/page.tsx` and created `app/(public)/projects/[slug]/page.tsx` with full technical specifications, authorized-only client name display, image/video galleries, related services/projects, breadcrumbs, and SEO metadata.
+  - Integrated `/projects/[slug]` into `app/sitemap.ts`.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207120000_portfolio_projects_upgrade.sql` (created — not executed against production)
+  - `lib/projects/concepts.ts` (created)
+  - `lib/media/projects.ts` (updated)
+  - `components/public/PortfolioShowcase.tsx` (created)
+  - `app/(public)/projects/page.tsx` (rebuilt)
+  - `app/(public)/projects/[slug]/page.tsx` (created)
+  - `app/sitemap.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207120000_portfolio_projects_upgrade.sql` (when ready to apply)
+- **Configuration Required:** None
+
+---
+
+## Stage 2D: Corporate Credibility Pages (`/about`, `/manufacturing`, `/materials-and-finishes`) (Completed)
+- **Status:** Done
+- **Summary:**
+  - Built `/about`, `/manufacturing` (including verified in-house processes, clearly separated coordinated/external processes, 7-step visual workflow, representative media with automatic replacement controls in `lib/media/factoryMedia.ts`, and `#factory-visit` section), and `/materials-and-finishes` (Mild Steel, Stainless Steel, Natural Granite, Rubberwood, Plywood, and project-specific materials + finish comparison).
+  - Integrated `/about`, `/manufacturing`, and `/materials-and-finishes` into `app/sitemap.ts` and `app/llms.txt/route.ts` (already linked in `Navbar.tsx` and `Footer.tsx`).
+  - Zero fabricated claims (no ISO certificates, CNC/laser machines, factory area, worker counts, monthly capacity, client counts, testing certificates, or unverified warranty durations).
+- **Discrepancies Flagged for Owner Confirmation:**
+  1. `app/(public)/b2b/page.tsx` (line 58) still displays `"3-Yr welding warranty on qualifying MS frames"`, whereas `lib/company.ts` (`WARRANTY_TERMS`) references `"the warranty period stated on this certificate"`. Confirm whether "3-Yr welding warranty" should be retained on `/b2b` or standardized to certificate-defined terms.
+  2. `COMPANY_GSTIN` and `GOOGLE_MAPS_URL` in `lib/company.ts` depend on environment variables and are not hardcoded; confirm production env values.
+- **Files Created / Modified:**
+  - `lib/media/factoryMedia.ts` (created)
+  - `app/(public)/about/page.tsx` (created)
+  - `app/(public)/manufacturing/page.tsx` (created)
+  - `app/(public)/materials-and-finishes/page.tsx` (created)
+  - `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** Optional: place authentic factory photos at `public/images/factory/{workshop-overview,welding-jigs,finishing-dispatch}.webp` to automatically replace temporary representative visuals.
+
+---
+
+## Stage 2E: Visual Media System & Centralised Media Registry (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created non-destructive migration `supabase/migrations/20261207130000_media_asset_registry.sql` (`public.media_assets` table) supporting `IMAGE` and `VIDEO` slots, focal points, alt text, captions, section/service/project assignments, provenance metadata, and replacement statuses (`TEMPORARY_STOCK`, `AI_CONCEPT`, `ORIGINAL_COMPANY_MEDIA`, `VERIFIED_PROJECT_MEDIA`, `REPLACEMENT_REQUIRED`).
+  - Built `lib/media/registry.ts` with backwards-compatible local fallback (using verified existing local assets, zero broken URLs after the `image-generator` service returned HTTP 503 capacity unavailable).
+  - Built `components/public/MediaVideoPlayer.tsx` (click-to-play, poster support, muted playback, no audio autoplay, `prefers-reduced-motion` friendly).
+  - Integrated `MediaRegistryManager.tsx` and `registry-actions.ts` into `app/admin/(dashboard)/media/page.tsx` so administrators can replace media, edit alt/captions/focal points, assign sections, and update replacement statuses without code edits.
+  - Created `docs/MEDIA_SOURCES.md` and `docs/MEDIA_REPLACEMENT_GUIDE.md`.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207130000_media_asset_registry.sql` (created — not executed against production)
+  - `lib/media/registry.ts` (created)
+  - `components/public/MediaVideoPlayer.tsx` (created)
+  - `app/admin/(dashboard)/media/registry-actions.ts` (created)
+  - `components/admin/MediaRegistryManager.tsx` (created)
+  - `app/admin/(dashboard)/media/page.tsx` (updated)
+  - `docs/MEDIA_SOURCES.md` (created)
+  - `docs/MEDIA_REPLACEMENT_GUIDE.md` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207130000_media_asset_registry.sql` (when ready to apply)
+- **Configuration Required:** None
+
+---
+
+## Stage 3: B2B Project Enquiry & Lead Generation System (`/request-project-quote`) (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created non-destructive migration `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` provisioning the private `project-enquiries` storage bucket and `public.project_enquiries` table with all 10 lead statuses (`New`, `Contacted`, `Requirement Review`, `Quotation Preparation`, `Quotation Sent`, `Negotiation`, `Confirmed`, `In Production`, `Completed`, `Lost`), staff assignment, follow-up date, notes, estimated value, quotation status, and UTM/source attribution.
+  - Built 4-step mobile-friendly `ProjectQuoteWizard.tsx` at `/request-project-quote` (`app/(public)/request-project-quote/page.tsx`) with unique enquiry reference (`SLQ-YYYYMM-XXXX`), duplicate submission protection (`submissionToken`), honeypot spam check, IP rate limiting, file type/size validation, private storage upload, and graceful fallback into `leads` if the migration is not yet applied.
+  - Added configurable email notification hook (`RESEND_API_KEY` + `ENQUIRY_NOTIFY_EMAIL` when configured) and WhatsApp Factory Desk handoff URL (`lib/b2b/notifications.ts`) without requiring paid WhatsApp APIs.
+  - Built authorized admin file download route (`/api/admin/project-enquiries/[id]/file`) and extended `/admin/leads` with `ProjectEnquiriesPanel.tsx` and `project-actions.ts`.
+  - Connected `/request-project-quote` CTAs across `Navbar.tsx`, homepage, `/services`, `/services/[slug]`, `sitemap.ts`, and `llms.txt/route.ts`.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` (created — not executed against production)
+  - `lib/b2b/projectEnquiry.ts`, `lib/b2b/notifications.ts` (created)
+  - `app/api/b2b/project-enquiry/route.ts`, `app/api/admin/project-enquiries/[id]/file/route.ts` (created)
+  - `components/b2b/ProjectQuoteWizard.tsx`, `app/(public)/request-project-quote/page.tsx` (created)
+  - `app/admin/(dashboard)/leads/project-actions.ts`, `components/admin/ProjectEnquiriesPanel.tsx`, `app/admin/(dashboard)/leads/page.tsx` (created/updated)
+  - `components/Navbar.tsx`, `app/(public)/page.tsx`, `app/(public)/services/page.tsx`, `app/(public)/services/[slug]/page.tsx`, `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` (when ready to apply)
+- **Configuration Required:** Optional for email notifications: set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `ENQUIRY_NOTIFY_EMAIL` in environment variables.
+
+---
+
+## Stage 3B: Admin Manufacturing CMS & B2B Lead Management Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created additive, reversible migration `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` adding `public.cms_sections` (Draft/Published CMS for Homepage, Services, Pages, Design Concepts, Materials & Finishes, FAQs, Company Profile, Website Settings) and `public.knowledge_articles` (Blog & Knowledge Centre).
+  - Upgraded Admin Dashboard Overview (`app/admin/(dashboard)/page.tsx`) with live database metrics only: Total enquiries, New project enquiries, Qualified leads, Architect/Designer leads, Quotations sent, Confirmed projects, Calculable conversion rate, Enquiry sources, Upcoming follow-ups, Recent activity, and Media Replacement counts.
+  - Built 10-stage Lead Pipeline (`app/admin/(dashboard)/pipeline/page.tsx`).
+  - Built Website CMS Studio (`/admin/cms`) with Draft/Published workflow, SEO title/meta/OG editing, section ordering, and audit logging.
+  - Built Blog & Knowledge Centre (`/admin/knowledge` + public `/knowledge` and `/knowledge/[slug]`).
+  - Added Temporary Media Replacement Dashboard summary inside `MediaRegistryManager.tsx` (`/admin/media`).
+  - Updated `AdminShell.tsx` navigation while preserving all existing admin routes, roles, products, quotes, orders, and records.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (created — not executed against production)
+  - `lib/cms/contentService.ts` (created)
+  - `app/admin/(dashboard)/page.tsx` (upgraded)
+  - `app/admin/(dashboard)/pipeline/page.tsx` (created)
+  - `app/admin/(dashboard)/cms/actions.ts`, `components/admin/CmsManager.tsx`, `app/admin/(dashboard)/cms/page.tsx` (created)
+  - `app/admin/(dashboard)/knowledge/actions.ts`, `components/admin/KnowledgeManager.tsx`, `app/admin/(dashboard)/knowledge/page.tsx` (created)
+  - `app/(public)/knowledge/page.tsx`, `app/(public)/knowledge/[slug]/page.tsx` (created)
+  - `components/admin/MediaRegistryManager.tsx`, `components/admin/AdminShell.tsx` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (when ready to apply)
+- **Configuration Required:** None
+
+---
+
+## Stage 4: Technical SEO, Structured Data & Local Search Alignment (Completed)
+- **Status:** Done
+- **Summary:**
+  - Conducted static SEO audit across `app/layout.tsx`, `lib/seo/structuredData.ts`, `app/robots.ts`, `app/sitemap.ts`, `app/llms.txt/route.ts`, `lib/seo/industries.ts`, and `app/(public)/not-found.tsx`.
+  - Updated `buildOrganizationJsonLd()` `knowsAbout` and `app/layout.tsx` keywords to reflect Coimbatore & India custom metal fabrication, architectural metalwork, commercial furniture, and OEM capabilities without any fabricated reviews, ratings, or certifications.
+  - Added `buildArticleJsonLd()` and integrated `Article` + `BreadcrumbList` JSON-LD into `/knowledge/[slug]`.
+  - Added `builders-and-contractors` and `retail-and-oem-brands` to `lib/seo/industries.ts`.
+  - Added `/knowledge` and published `/knowledge/[slug]` articles to `app/sitemap.ts` and `app/llms.txt/route.ts`.
+  - Refined `app/(public)/not-found.tsx` custom 404 page with architectural styling and internal links.
+  - Created `docs/TECHNICAL_SEO_IMPLEMENTATION.md`, `docs/LOCAL_SEO_CHECKLIST.md`, and `docs/SEARCH_CONSOLE_SETUP.md`.
+- **Files Created / Modified:**
+  - `lib/seo/structuredData.ts` (updated)
+  - `app/layout.tsx` (updated)
+  - `lib/seo/industries.ts` (updated)
+  - `app/(public)/knowledge/[slug]/page.tsx` (updated)
+  - `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `app/(public)/not-found.tsx` (updated)
+  - `docs/TECHNICAL_SEO_IMPLEMENTATION.md` (created)
+  - `docs/LOCAL_SEO_CHECKLIST.md` (created)
+  - `docs/SEARCH_CONSOLE_SETUP.md` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** Verify `NEXT_PUBLIC_GSC_VERIFICATION`, `NEXT_PUBLIC_BING_VERIFICATION`, and `GOOGLE_MAPS_URL` in production environment variables.
+
+---
+
+## Stage 4B: AI Search Visibility (AEO/GEO) & Knowledge Centre (Completed)
+- **Status:** Done
+- **Summary:**
+  - Verified `app/robots.ts` allows `Googlebot`, `Bingbot`, `OAI-SearchBot`, and `PerplexityBot` while preserving the owner's `GPTBot` (`Disallow: /`) AI training crawler preference.
+  - Kept `app/llms.txt/route.ts` strictly informational with verified company identity and canonical routes (no ranking/citation guarantees claimed).
+  - Extended `knowledge_articles` schema, `lib/cms/contentService.ts`, and `KnowledgeManager.tsx` with Author, Technical Reviewer, Sources/Attribution, Publication Date, and the 7 Knowledge Centre categories (`Steel Materials`, `Architectural Metalwork`, `Custom Fabrication`, `Furniture Manufacturing`, `Architect Resources`, `Commercial Project Planning`, `Finishing and Maintenance`).
+  - Created `lib/cms/knowledgeSeed.ts` with 12 original, practical, technically responsible articles kept in `DRAFT` status until owner/technical verification, plus a one-click `Sync 12 Draft Articles` action in `/admin/knowledge`.
+  - Created downloadable Architect Project Brief Checklist (`/api/resources/project-brief-checklist`) and integrated Knowledge Centre links across `/knowledge`, `/architects-interior-designers`, and `/services/[slug]`.
+- **Files Created / Modified:**
+  - `lib/cms/knowledgeSeed.ts` (created)
+  - `app/api/resources/project-brief-checklist/route.ts` (created)
+  - `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (updated)
+  - `lib/cms/contentService.ts`, `app/admin/(dashboard)/knowledge/actions.ts`, `components/admin/KnowledgeManager.tsx` (updated)
+  - `app/(public)/knowledge/page.tsx`, `app/(public)/knowledge/[slug]/page.tsx`, `app/(public)/architects-interior-designers/page.tsx`, `app/(public)/services/[slug]/page.tsx` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (already queued from Stage 3B)
+- **Configuration Required:** None
+
+---
+
+## Stage 5: Performance, Mobile UX, Accessibility, Security & Analytics (Completed)
+- **Status:** Done
+- **Summary:**
+  - **Performance & Caching:** Added `s-maxage=3600, stale-while-revalidate=86400` cache headers in `next.config.ts` for `/services`, `/services/:path*`, `/architects-interior-designers`, `/manufacturing`, `/materials-and-finishes`, `/about`, `/knowledge`, `/knowledge/:path*`, and `/request-project-quote`. Kept public pages as Server Components, using `MediaVideoPlayer.tsx` (click-to-play, poster support, no audio autoplay) and `next/image` with explicit aspect ratios.
+  - **Performance Targets (Unmeasured — Reserved for Final Validation):** LCP < 2.5s, INP < 200ms, CLS < 0.1, zero unnecessary client hydration on static editorial pages.
+  - **Mobile UX & Accessibility:** Enforced `min-h-[44px]` tap targets on `PortfolioShowcase.tsx` category filter buttons, semantic landmarks/headings, `focus-visible` outlines, `prefers-reduced-motion` compliance, and clear error/validation feedback.
+  - **Security:** Verified RLS + `service_role`-only access across `supply_projects`, `media_assets`, `project_enquiries`, `cms_sections`, and `knowledge_articles`; private `project-enquiries` storage bucket; admin-only file download route (`/api/admin/project-enquiries/[id]/file`); IP rate limiting, honeypot, and duplicate submission protection on `/api/b2b/project-enquiry`.
+  - **Privacy-Safe Analytics:** Extended `lib/analytics.ts` and `AnalyticsTracker.tsx` with `project_enquiry_started`, `project_enquiry_submitted`, `architect_partnership_enquiry`, `whatsapp_click`, `call_click`, `email_click`, `catalog_download`, `company_profile_download`, `service_viewed`, `project_viewed`, and `factory_visit_requested` (preserving UTM attribution without sending PII or drawing filenames), and updated `next.config.ts` CSP for GA4.
+- **Files Created / Modified:**
+  - `lib/analytics.ts` (updated)
+  - `components/public/AnalyticsTracker.tsx` (updated)
+  - `components/public/PageViewEvent.tsx` (created)
+  - `components/b2b/ProjectQuoteWizard.tsx`, `components/b2b/TradeEnquiryForm.tsx` (updated)
+  - `app/(public)/services/[slug]/page.tsx`, `app/(public)/projects/[slug]/page.tsx` (updated)
+  - `components/public/PortfolioShowcase.tsx` (updated)
+  - `next.config.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** Set `NEXT_PUBLIC_GA_ID` in environment variables when ready to enable GA4 tracking.
+
+---
+
+## Stage 6: Final Static Review & Documentation Handover (Completed)
+- **Status:** Done (Ready for Separate Final Testing Phase)
+- **Summary:**
+  - Performed static inspection across all modified/created files (`git status --short`, route links, `writeAudit` signatures).
+  - Fixed `writeAudit` call signature in `app/admin/(dashboard)/media/registry-actions.ts` to match `lib/admin/audit.ts`.
+  - Updated all remaining `/contact#project-enquiry` links across public pages and `PortfolioShowcase.tsx` to `/request-project-quote`.
+  - Generated final handover documentation: `docs/FINAL_IMPLEMENTATION_REPORT.md`, `docs/FINAL_TESTING_CHECKLIST.md`, `docs/DEPLOYMENT_CHECKLIST.md`, and `docs/OWNER_CONTENT_CHECKLIST.md`.
+- **Testing Status:** Not executed (all builds, lint, typecheck, automated tests, and browser tests strictly reserved for the separate final testing phase per instructions).
+- **Status:** Pending
+
+## Stage 2A: Scalable Service Architecture (13 Service Pages) (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created modular, data-driven service catalog (`lib/services/types.ts`, `lib/services/coreServices.ts`, `lib/services/enquiryServices.ts`, `lib/services/index.ts`) covering all 7 core fabrication services and 6 drawing-based enquiry service categories.
+  - Explicitly framed unverified/specialized capabilities as drawing-based enquiries subject to technical feasibility without claiming structural steel engineering, load-bearing certification, or specialist installation.
+  - Built `/services` (`app/(public)/services/page.tsx`) and `/services/[slug]` (`app/(public)/services/[slug]/page.tsx`) with unique SEO metadata, `<h1>`, hero imagery, applications, materials, finishes, customisation, customer requirements, manufacturing approach, illustrative concept gallery, related verified projects (`PublishedProjectsPreview`), related services, FAQs, quotation CTA, breadcrumbs, and `Service` + `BreadcrumbList` JSON-LD.
+  - Preserved `/custom-metal-fabrication` via `permanentRedirect("/services/custom-metal-fabrication")`.
+  - Integrated `/services` and all 13 `/services/[slug]` routes into `app/sitemap.ts`, `app/llms.txt/route.ts`, and `app/(public)/page.tsx`.
+- **Files Created / Modified:**
+  - `lib/services/types.ts` (created)
+  - `lib/services/coreServices.ts` (created)
+  - `lib/services/enquiryServices.ts` (created)
+  - `lib/services/index.ts` (created)
+  - `app/(public)/services/page.tsx` (created)
+  - `app/(public)/services/[slug]/page.tsx` (created)
+  - `app/(public)/custom-metal-fabrication/page.tsx` (created)
+  - `app/sitemap.ts` (updated)
+  - `app/llms.txt/route.ts` (updated)
+  - `app/(public)/page.tsx` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** None
+
+---
+
+## Stage 2B: Architects & Interior Designers Partnership Page (Completed)
+- **Status:** Done
+- **Summary:**
+  - Built dedicated `/architects-interior-designers` route (`app/(public)/architects-interior-designers/page.tsx`) with positioning *"Your Manufacturing Partner Behind Every Design."*, covering all 16 required sections: architectural hero, partnership model, 7-step drawing-based workflow, applications, material/finish selection, prototype/sample enquiries, bulk/repeat orders, project quotations, drawing/BOQ submission, white-label enquiries (subject to agreement), confidentiality (subject to agreed terms), coordination/delivery requirements, illustrative concept gallery, verified projects (`PublishedProjectsPreview`), architect FAQs, and direct trade enquiry form.
+  - Added conditional `Download Company Profile` button that remains hidden until `public/documents/sanra-company-profile.pdf` is uploaded.
+  - Created `TradeEnquiryForm.tsx` and `/api/b2b/trade-enquiry/route.ts` backed by `TradeEnquirySchema` (`lib/b2b/leads.ts`) and `saveLead` (`lib/b2b/leadSave.ts`), storing structured trade enquiries in the existing `leads` table without breaking existing `CHECK` constraints.
+  - Added `/architects-and-designers` permanent redirect and updated `Navbar.tsx`, `Footer.tsx`, `app/(public)/page.tsx`, `app/sitemap.ts`, and `app/llms.txt/route.ts`.
+- **Files Created / Modified:**
+  - `app/(public)/architects-interior-designers/page.tsx` (created)
+  - `app/(public)/architects-and-designers/page.tsx` (created)
+  - `components/b2b/TradeEnquiryForm.tsx` (created)
+  - `app/api/b2b/trade-enquiry/route.ts` (created)
+  - `lib/b2b/leads.ts` (updated)
+  - `components/Navbar.tsx`, `components/Footer.tsx`, `app/(public)/page.tsx`, `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None (stored cleanly in existing `leads.details_json` as `BULK_QUOTE` until Stage 3 expands lead kinds if desired)
+- **Configuration Required:** Optional: upload `public/documents/sanra-company-profile.pdf` to enable the Company Profile download button.
+
+---
+
+## Stage 2C: Portfolio & Projects Showcase Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created non-destructive SQL migration `supabase/migrations/20261207120000_portfolio_projects_upgrade.sql` adding `slug`, `status` (`DRAFT`/`PUBLISHED`/`ARCHIVED`), `featured`, `project_category`, `client_name`, `client_authorized`, `client_requirements`, `scope_of_work`, `materials`, `fabrication_process`, `finish_specifications`, `cover_image_url`, `video_urls`, `media_provenance`, `verification_status`, `seo_title`, and `seo_description` to `supply_projects` with safe backfill of existing records.
+  - Extended `lib/media/projects.ts` with backwards-compatible fallback so `/projects` and `/projects/[slug]` work seamlessly both before and after the migration is applied.
+  - Created `lib/projects/concepts.ts` and `components/public/PortfolioShowcase.tsx` separating **A. Verified Completed Projects** from **B. Design Concepts & Application Inspiration**, with 8 category filters and clear illustrative labeling.
+  - Rebuilt `app/(public)/projects/page.tsx` and created `app/(public)/projects/[slug]/page.tsx` with full technical specifications, authorized-only client name display, image/video galleries, related services/projects, breadcrumbs, and SEO metadata.
+  - Integrated `/projects/[slug]` into `app/sitemap.ts`.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207120000_portfolio_projects_upgrade.sql` (created — not executed against production)
+  - `lib/projects/concepts.ts` (created)
+  - `lib/media/projects.ts` (updated)
+  - `components/public/PortfolioShowcase.tsx` (created)
+  - `app/(public)/projects/page.tsx` (rebuilt)
+  - `app/(public)/projects/[slug]/page.tsx` (created)
+  - `app/sitemap.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207120000_portfolio_projects_upgrade.sql` (when ready to apply)
+- **Configuration Required:** None
+
+---
+
+## Stage 2D: Corporate Credibility Pages (`/about`, `/manufacturing`, `/materials-and-finishes`) (Completed)
+- **Status:** Done
+- **Summary:**
+  - Built `/about`, `/manufacturing` (including verified in-house processes, clearly separated coordinated/external processes, 7-step visual workflow, representative media with automatic replacement controls in `lib/media/factoryMedia.ts`, and `#factory-visit` section), and `/materials-and-finishes` (Mild Steel, Stainless Steel, Natural Granite, Rubberwood, Plywood, and project-specific materials + finish comparison).
+  - Integrated `/about`, `/manufacturing`, and `/materials-and-finishes` into `app/sitemap.ts` and `app/llms.txt/route.ts` (already linked in `Navbar.tsx` and `Footer.tsx`).
+  - Zero fabricated claims (no ISO certificates, CNC/laser machines, factory area, worker counts, monthly capacity, client counts, testing certificates, or unverified warranty durations).
+- **Discrepancies Flagged for Owner Confirmation:**
+  1. `app/(public)/b2b/page.tsx` (line 58) still displays `"3-Yr welding warranty on qualifying MS frames"`, whereas `lib/company.ts` (`WARRANTY_TERMS`) references `"the warranty period stated on this certificate"`. Confirm whether "3-Yr welding warranty" should be retained on `/b2b` or standardized to certificate-defined terms.
+  2. `COMPANY_GSTIN` and `GOOGLE_MAPS_URL` in `lib/company.ts` depend on environment variables and are not hardcoded; confirm production env values.
+- **Files Created / Modified:**
+  - `lib/media/factoryMedia.ts` (created)
+  - `app/(public)/about/page.tsx` (created)
+  - `app/(public)/manufacturing/page.tsx` (created)
+  - `app/(public)/materials-and-finishes/page.tsx` (created)
+  - `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** Optional: place authentic factory photos at `public/images/factory/{workshop-overview,welding-jigs,finishing-dispatch}.webp` to automatically replace temporary representative visuals.
+
+---
+
+## Stage 2E: Visual Media System & Centralised Media Registry (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created non-destructive migration `supabase/migrations/20261207130000_media_asset_registry.sql` (`public.media_assets` table) supporting `IMAGE` and `VIDEO` slots, focal points, alt text, captions, section/service/project assignments, provenance metadata, and replacement statuses (`TEMPORARY_STOCK`, `AI_CONCEPT`, `ORIGINAL_COMPANY_MEDIA`, `VERIFIED_PROJECT_MEDIA`, `REPLACEMENT_REQUIRED`).
+  - Built `lib/media/registry.ts` with backwards-compatible local fallback (using verified existing local assets, zero broken URLs after the `image-generator` service returned HTTP 503 capacity unavailable).
+  - Built `components/public/MediaVideoPlayer.tsx` (click-to-play, poster support, muted playback, no audio autoplay, `prefers-reduced-motion` friendly).
+  - Integrated `MediaRegistryManager.tsx` and `registry-actions.ts` into `app/admin/(dashboard)/media/page.tsx` so administrators can replace media, edit alt/captions/focal points, assign sections, and update replacement statuses without code edits.
+  - Created `docs/MEDIA_SOURCES.md` and `docs/MEDIA_REPLACEMENT_GUIDE.md`.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207130000_media_asset_registry.sql` (created — not executed against production)
+  - `lib/media/registry.ts` (created)
+  - `components/public/MediaVideoPlayer.tsx` (created)
+  - `app/admin/(dashboard)/media/registry-actions.ts` (created)
+  - `components/admin/MediaRegistryManager.tsx` (created)
+  - `app/admin/(dashboard)/media/page.tsx` (updated)
+  - `docs/MEDIA_SOURCES.md` (created)
+  - `docs/MEDIA_REPLACEMENT_GUIDE.md` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207130000_media_asset_registry.sql` (when ready to apply)
+- **Configuration Required:** None
+
+---
+
+## Stage 3: B2B Project Enquiry & Lead Generation System (`/request-project-quote`) (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created non-destructive migration `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` provisioning the private `project-enquiries` storage bucket and `public.project_enquiries` table with all 10 lead statuses (`New`, `Contacted`, `Requirement Review`, `Quotation Preparation`, `Quotation Sent`, `Negotiation`, `Confirmed`, `In Production`, `Completed`, `Lost`), staff assignment, follow-up date, notes, estimated value, quotation status, and UTM/source attribution.
+  - Built 4-step mobile-friendly `ProjectQuoteWizard.tsx` at `/request-project-quote` (`app/(public)/request-project-quote/page.tsx`) with unique enquiry reference (`SLQ-YYYYMM-XXXX`), duplicate submission protection (`submissionToken`), honeypot spam check, IP rate limiting, file type/size validation, private storage upload, and graceful fallback into `leads` if the migration is not yet applied.
+  - Added configurable email notification hook (`RESEND_API_KEY` + `ENQUIRY_NOTIFY_EMAIL` when configured) and WhatsApp Factory Desk handoff URL (`lib/b2b/notifications.ts`) without requiring paid WhatsApp APIs.
+  - Built authorized admin file download route (`/api/admin/project-enquiries/[id]/file`) and extended `/admin/leads` with `ProjectEnquiriesPanel.tsx` and `project-actions.ts`.
+  - Connected `/request-project-quote` CTAs across `Navbar.tsx`, homepage, `/services`, `/services/[slug]`, `sitemap.ts`, and `llms.txt/route.ts`.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` (created — not executed against production)
+  - `lib/b2b/projectEnquiry.ts`, `lib/b2b/notifications.ts` (created)
+  - `app/api/b2b/project-enquiry/route.ts`, `app/api/admin/project-enquiries/[id]/file/route.ts` (created)
+  - `components/b2b/ProjectQuoteWizard.tsx`, `app/(public)/request-project-quote/page.tsx` (created)
+  - `app/admin/(dashboard)/leads/project-actions.ts`, `components/admin/ProjectEnquiriesPanel.tsx`, `app/admin/(dashboard)/leads/page.tsx` (created/updated)
+  - `components/Navbar.tsx`, `app/(public)/page.tsx`, `app/(public)/services/page.tsx`, `app/(public)/services/[slug]/page.tsx`, `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` (when ready to apply)
+- **Configuration Required:** Optional for email notifications: set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `ENQUIRY_NOTIFY_EMAIL` in environment variables.
+
+---
+
+## Stage 3B: Admin Manufacturing CMS & B2B Lead Management Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created additive, reversible migration `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` adding `public.cms_sections` (Draft/Published CMS for Homepage, Services, Pages, Design Concepts, Materials & Finishes, FAQs, Company Profile, Website Settings) and `public.knowledge_articles` (Blog & Knowledge Centre).
+  - Upgraded Admin Dashboard Overview (`app/admin/(dashboard)/page.tsx`) with live database metrics only: Total enquiries, New project enquiries, Qualified leads, Architect/Designer leads, Quotations sent, Confirmed projects, Calculable conversion rate, Enquiry sources, Upcoming follow-ups, Recent activity, and Media Replacement counts.
+  - Built 10-stage Lead Pipeline (`app/admin/(dashboard)/pipeline/page.tsx`).
+  - Built Website CMS Studio (`/admin/cms`) with Draft/Published workflow, SEO title/meta/OG editing, section ordering, and audit logging.
+  - Built Blog & Knowledge Centre (`/admin/knowledge` + public `/knowledge` and `/knowledge/[slug]`).
+  - Added Temporary Media Replacement Dashboard summary inside `MediaRegistryManager.tsx` (`/admin/media`).
+  - Updated `AdminShell.tsx` navigation while preserving all existing admin routes, roles, products, quotes, orders, and records.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (created — not executed against production)
+  - `lib/cms/contentService.ts` (created)
+  - `app/admin/(dashboard)/page.tsx` (upgraded)
+  - `app/admin/(dashboard)/pipeline/page.tsx` (created)
+  - `app/admin/(dashboard)/cms/actions.ts`, `components/admin/CmsManager.tsx`, `app/admin/(dashboard)/cms/page.tsx` (created)
+  - `app/admin/(dashboard)/knowledge/actions.ts`, `components/admin/KnowledgeManager.tsx`, `app/admin/(dashboard)/knowledge/page.tsx` (created)
+  - `app/(public)/knowledge/page.tsx`, `app/(public)/knowledge/[slug]/page.tsx` (created)
+  - `components/admin/MediaRegistryManager.tsx`, `components/admin/AdminShell.tsx` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (when ready to apply)
+- **Configuration Required:** None
+
+---
+
+## Stage 4: Technical SEO, Structured Data & Local Search Alignment (Completed)
+- **Status:** Done
+- **Summary:**
+  - Conducted static SEO audit across `app/layout.tsx`, `lib/seo/structuredData.ts`, `app/robots.ts`, `app/sitemap.ts`, `app/llms.txt/route.ts`, `lib/seo/industries.ts`, and `app/(public)/not-found.tsx`.
+  - Updated `buildOrganizationJsonLd()` `knowsAbout` and `app/layout.tsx` keywords to reflect Coimbatore & India custom metal fabrication, architectural metalwork, commercial furniture, and OEM capabilities without any fabricated reviews, ratings, or certifications.
+  - Added `buildArticleJsonLd()` and integrated `Article` + `BreadcrumbList` JSON-LD into `/knowledge/[slug]`.
+  - Added `builders-and-contractors` and `retail-and-oem-brands` to `lib/seo/industries.ts`.
+  - Added `/knowledge` and published `/knowledge/[slug]` articles to `app/sitemap.ts` and `app/llms.txt/route.ts`.
+  - Refined `app/(public)/not-found.tsx` custom 404 page with architectural styling and internal links.
+  - Created `docs/TECHNICAL_SEO_IMPLEMENTATION.md`, `docs/LOCAL_SEO_CHECKLIST.md`, and `docs/SEARCH_CONSOLE_SETUP.md`.
+- **Files Created / Modified:**
+  - `lib/seo/structuredData.ts` (updated)
+  - `app/layout.tsx` (updated)
+  - `lib/seo/industries.ts` (updated)
+  - `app/(public)/knowledge/[slug]/page.tsx` (updated)
+  - `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `app/(public)/not-found.tsx` (updated)
+  - `docs/TECHNICAL_SEO_IMPLEMENTATION.md` (created)
+  - `docs/LOCAL_SEO_CHECKLIST.md` (created)
+  - `docs/SEARCH_CONSOLE_SETUP.md` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** Verify `NEXT_PUBLIC_GSC_VERIFICATION`, `NEXT_PUBLIC_BING_VERIFICATION`, and `GOOGLE_MAPS_URL` in production environment variables.
+
+---
+
+## Stage 4B: AI Search Visibility (AEO/GEO) & Knowledge Centre (Completed)
+- **Status:** Done
+- **Summary:**
+  - Verified `app/robots.ts` allows `Googlebot`, `Bingbot`, `OAI-SearchBot`, and `PerplexityBot` while preserving the owner's `GPTBot` (`Disallow: /`) AI training crawler preference.
+  - Kept `app/llms.txt/route.ts` strictly informational with verified company identity and canonical routes (no ranking/citation guarantees claimed).
+  - Extended `knowledge_articles` schema, `lib/cms/contentService.ts`, and `KnowledgeManager.tsx` with Author, Technical Reviewer, Sources/Attribution, Publication Date, and the 7 Knowledge Centre categories (`Steel Materials`, `Architectural Metalwork`, `Custom Fabrication`, `Furniture Manufacturing`, `Architect Resources`, `Commercial Project Planning`, `Finishing and Maintenance`).
+  - Created `lib/cms/knowledgeSeed.ts` with 12 original, practical, technically responsible articles kept in `DRAFT` status until owner/technical verification, plus a one-click `Sync 12 Draft Articles` action in `/admin/knowledge`.
+  - Created downloadable Architect Project Brief Checklist (`/api/resources/project-brief-checklist`) and integrated Knowledge Centre links across `/knowledge`, `/architects-interior-designers`, and `/services/[slug]`.
+- **Files Created / Modified:**
+  - `lib/cms/knowledgeSeed.ts` (created)
+  - `app/api/resources/project-brief-checklist/route.ts` (created)
+  - `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (updated)
+  - `lib/cms/contentService.ts`, `app/admin/(dashboard)/knowledge/actions.ts`, `components/admin/KnowledgeManager.tsx` (updated)
+  - `app/(public)/knowledge/page.tsx`, `app/(public)/knowledge/[slug]/page.tsx`, `app/(public)/architects-interior-designers/page.tsx`, `app/(public)/services/[slug]/page.tsx` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (already queued from Stage 3B)
+- **Configuration Required:** None
+
+---
+
+## Stage 5: Performance, Mobile UX, Accessibility, Security & Analytics (Completed)
+- **Status:** Done
+- **Summary:**
+  - **Performance & Caching:** Added `s-maxage=3600, stale-while-revalidate=86400` cache headers in `next.config.ts` for `/services`, `/services/:path*`, `/architects-interior-designers`, `/manufacturing`, `/materials-and-finishes`, `/about`, `/knowledge`, `/knowledge/:path*`, and `/request-project-quote`. Kept public pages as Server Components, using `MediaVideoPlayer.tsx` (click-to-play, poster support, no audio autoplay) and `next/image` with explicit aspect ratios.
+  - **Performance Targets (Unmeasured — Reserved for Final Validation):** LCP < 2.5s, INP < 200ms, CLS < 0.1, zero unnecessary client hydration on static editorial pages.
+  - **Mobile UX & Accessibility:** Enforced `min-h-[44px]` tap targets on `PortfolioShowcase.tsx` category filter buttons, semantic landmarks/headings, `focus-visible` outlines, `prefers-reduced-motion` compliance, and clear error/validation feedback.
+  - **Security:** Verified RLS + `service_role`-only access across `supply_projects`, `media_assets`, `project_enquiries`, `cms_sections`, and `knowledge_articles`; private `project-enquiries` storage bucket; admin-only file download route (`/api/admin/project-enquiries/[id]/file`); IP rate limiting, honeypot, and duplicate submission protection on `/api/b2b/project-enquiry`.
+  - **Privacy-Safe Analytics:** Extended `lib/analytics.ts` and `AnalyticsTracker.tsx` with `project_enquiry_started`, `project_enquiry_submitted`, `architect_partnership_enquiry`, `whatsapp_click`, `call_click`, `email_click`, `catalog_download`, `company_profile_download`, `service_viewed`, `project_viewed`, and `factory_visit_requested` (preserving UTM attribution without sending PII or drawing filenames), and updated `next.config.ts` CSP for GA4.
+- **Files Created / Modified:**
+  - `lib/analytics.ts` (updated)
+  - `components/public/AnalyticsTracker.tsx` (updated)
+  - `components/public/PageViewEvent.tsx` (created)
+  - `components/b2b/ProjectQuoteWizard.tsx`, `components/b2b/TradeEnquiryForm.tsx` (updated)
+  - `app/(public)/services/[slug]/page.tsx`, `app/(public)/projects/[slug]/page.tsx` (updated)
+  - `components/public/PortfolioShowcase.tsx` (updated)
+  - `next.config.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** Set `NEXT_PUBLIC_GA_ID` in environment variables when ready to enable GA4 tracking.
+
+---
+
+## Stage 6: Final Static Review & Documentation Handover (Completed)
+- **Status:** Done (Ready for Separate Final Testing Phase)
+- **Summary:**
+  - Performed static inspection across all modified/created files (`git status --short`, route links, `writeAudit` signatures).
+  - Fixed `writeAudit` call signature in `app/admin/(dashboard)/media/registry-actions.ts` to match `lib/admin/audit.ts`.
+  - Updated all remaining `/contact#project-enquiry` links across public pages and `PortfolioShowcase.tsx` to `/request-project-quote`.
+  - Generated final handover documentation: `docs/FINAL_IMPLEMENTATION_REPORT.md`, `docs/FINAL_TESTING_CHECKLIST.md`, `docs/DEPLOYMENT_CHECKLIST.md`, and `docs/OWNER_CONTENT_CHECKLIST.md`.
+- **Testing Status:** Not executed (all builds, lint, typecheck, automated tests, and browser tests strictly reserved for the separate final testing phase per instructions).
+- **Status:** Pending
+
+## Stage 2E: Visual Media System & Centralised Media Registry (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created non-destructive migration `supabase/migrations/20261207130000_media_asset_registry.sql` (`public.media_assets` table) supporting `IMAGE` and `VIDEO` slots, focal points, alt text, captions, section/service/project assignments, provenance metadata, and replacement statuses (`TEMPORARY_STOCK`, `AI_CONCEPT`, `ORIGINAL_COMPANY_MEDIA`, `VERIFIED_PROJECT_MEDIA`, `REPLACEMENT_REQUIRED`).
+  - Built `lib/media/registry.ts` with backwards-compatible local fallback (using verified existing local assets, zero broken URLs after the `image-generator` service returned HTTP 503 capacity unavailable).
+  - Built `components/public/MediaVideoPlayer.tsx` (click-to-play, poster support, muted playback, no audio autoplay, `prefers-reduced-motion` friendly).
+  - Integrated `MediaRegistryManager.tsx` and `registry-actions.ts` into `app/admin/(dashboard)/media/page.tsx` so administrators can replace media, edit alt/captions/focal points, assign sections, and update replacement statuses without code edits.
+  - Created `docs/MEDIA_SOURCES.md` and `docs/MEDIA_REPLACEMENT_GUIDE.md`.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207130000_media_asset_registry.sql` (created — not executed against production)
+  - `lib/media/registry.ts` (created)
+  - `components/public/MediaVideoPlayer.tsx` (created)
+  - `app/admin/(dashboard)/media/registry-actions.ts` (created)
+  - `components/admin/MediaRegistryManager.tsx` (created)
+  - `app/admin/(dashboard)/media/page.tsx` (updated)
+  - `docs/MEDIA_SOURCES.md` (created)
+  - `docs/MEDIA_REPLACEMENT_GUIDE.md` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207130000_media_asset_registry.sql` (when ready to apply)
+- **Configuration Required:** None
+
+---
+
+## Stage 3: B2B Project Enquiry & Lead Generation System (`/request-project-quote`) (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created non-destructive migration `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` provisioning the private `project-enquiries` storage bucket and `public.project_enquiries` table with all 10 lead statuses (`New`, `Contacted`, `Requirement Review`, `Quotation Preparation`, `Quotation Sent`, `Negotiation`, `Confirmed`, `In Production`, `Completed`, `Lost`), staff assignment, follow-up date, notes, estimated value, quotation status, and UTM/source attribution.
+  - Built 4-step mobile-friendly `ProjectQuoteWizard.tsx` at `/request-project-quote` (`app/(public)/request-project-quote/page.tsx`) with unique enquiry reference (`SLQ-YYYYMM-XXXX`), duplicate submission protection (`submissionToken`), honeypot spam check, IP rate limiting, file type/size validation, private storage upload, and graceful fallback into `leads` if the migration is not yet applied.
+  - Added configurable email notification hook (`RESEND_API_KEY` + `ENQUIRY_NOTIFY_EMAIL` when configured) and WhatsApp Factory Desk handoff URL (`lib/b2b/notifications.ts`) without requiring paid WhatsApp APIs.
+  - Built authorized admin file download route (`/api/admin/project-enquiries/[id]/file`) and extended `/admin/leads` with `ProjectEnquiriesPanel.tsx` and `project-actions.ts`.
+  - Connected `/request-project-quote` CTAs across `Navbar.tsx`, homepage, `/services`, `/services/[slug]`, `sitemap.ts`, and `llms.txt/route.ts`.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` (created — not executed against production)
+  - `lib/b2b/projectEnquiry.ts`, `lib/b2b/notifications.ts` (created)
+  - `app/api/b2b/project-enquiry/route.ts`, `app/api/admin/project-enquiries/[id]/file/route.ts` (created)
+  - `components/b2b/ProjectQuoteWizard.tsx`, `app/(public)/request-project-quote/page.tsx` (created)
+  - `app/admin/(dashboard)/leads/project-actions.ts`, `components/admin/ProjectEnquiriesPanel.tsx`, `app/admin/(dashboard)/leads/page.tsx` (created/updated)
+  - `components/Navbar.tsx`, `app/(public)/page.tsx`, `app/(public)/services/page.tsx`, `app/(public)/services/[slug]/page.tsx`, `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207140000_project_enquiries_and_leads.sql` (when ready to apply)
+- **Configuration Required:** Optional for email notifications: set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `ENQUIRY_NOTIFY_EMAIL` in environment variables.
+
+---
+
+## Stage 3B: Admin Manufacturing CMS & B2B Lead Management Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created additive, reversible migration `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` adding `public.cms_sections` (Draft/Published CMS for Homepage, Services, Pages, Design Concepts, Materials & Finishes, FAQs, Company Profile, Website Settings) and `public.knowledge_articles` (Blog & Knowledge Centre).
+  - Upgraded Admin Dashboard Overview (`app/admin/(dashboard)/page.tsx`) with live database metrics only: Total enquiries, New project enquiries, Qualified leads, Architect/Designer leads, Quotations sent, Confirmed projects, Calculable conversion rate, Enquiry sources, Upcoming follow-ups, Recent activity, and Media Replacement counts.
+  - Built 10-stage Lead Pipeline (`app/admin/(dashboard)/pipeline/page.tsx`).
+  - Built Website CMS Studio (`/admin/cms`) with Draft/Published workflow, SEO title/meta/OG editing, section ordering, and audit logging.
+  - Built Blog & Knowledge Centre (`/admin/knowledge` + public `/knowledge` and `/knowledge/[slug]`).
+  - Added Temporary Media Replacement Dashboard summary inside `MediaRegistryManager.tsx` (`/admin/media`).
+  - Updated `AdminShell.tsx` navigation while preserving all existing admin routes, roles, products, quotes, orders, and records.
+- **Files Created / Modified:**
+  - `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (created — not executed against production)
+  - `lib/cms/contentService.ts` (created)
+  - `app/admin/(dashboard)/page.tsx` (upgraded)
+  - `app/admin/(dashboard)/pipeline/page.tsx` (created)
+  - `app/admin/(dashboard)/cms/actions.ts`, `components/admin/CmsManager.tsx`, `app/admin/(dashboard)/cms/page.tsx` (created)
+  - `app/admin/(dashboard)/knowledge/actions.ts`, `components/admin/KnowledgeManager.tsx`, `app/admin/(dashboard)/knowledge/page.tsx` (created)
+  - `app/(public)/knowledge/page.tsx`, `app/(public)/knowledge/[slug]/page.tsx` (created)
+  - `components/admin/MediaRegistryManager.tsx`, `components/admin/AdminShell.tsx` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (when ready to apply)
+- **Configuration Required:** None
+
+---
+
+## Stage 4: Technical SEO, Structured Data & Local Search Alignment (Completed)
+- **Status:** Done
+- **Summary:**
+  - Conducted static SEO audit across `app/layout.tsx`, `lib/seo/structuredData.ts`, `app/robots.ts`, `app/sitemap.ts`, `app/llms.txt/route.ts`, `lib/seo/industries.ts`, and `app/(public)/not-found.tsx`.
+  - Updated `buildOrganizationJsonLd()` `knowsAbout` and `app/layout.tsx` keywords to reflect Coimbatore & India custom metal fabrication, architectural metalwork, commercial furniture, and OEM capabilities without any fabricated reviews, ratings, or certifications.
+  - Added `buildArticleJsonLd()` and integrated `Article` + `BreadcrumbList` JSON-LD into `/knowledge/[slug]`.
+  - Added `builders-and-contractors` and `retail-and-oem-brands` to `lib/seo/industries.ts`.
+  - Added `/knowledge` and published `/knowledge/[slug]` articles to `app/sitemap.ts` and `app/llms.txt/route.ts`.
+  - Refined `app/(public)/not-found.tsx` custom 404 page with architectural styling and internal links.
+  - Created `docs/TECHNICAL_SEO_IMPLEMENTATION.md`, `docs/LOCAL_SEO_CHECKLIST.md`, and `docs/SEARCH_CONSOLE_SETUP.md`.
+- **Files Created / Modified:**
+  - `lib/seo/structuredData.ts` (updated)
+  - `app/layout.tsx` (updated)
+  - `lib/seo/industries.ts` (updated)
+  - `app/(public)/knowledge/[slug]/page.tsx` (updated)
+  - `app/sitemap.ts`, `app/llms.txt/route.ts` (updated)
+  - `app/(public)/not-found.tsx` (updated)
+  - `docs/TECHNICAL_SEO_IMPLEMENTATION.md` (created)
+  - `docs/LOCAL_SEO_CHECKLIST.md` (created)
+  - `docs/SEARCH_CONSOLE_SETUP.md` (created)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** Verify `NEXT_PUBLIC_GSC_VERIFICATION`, `NEXT_PUBLIC_BING_VERIFICATION`, and `GOOGLE_MAPS_URL` in production environment variables.
+
+---
+
+## Stage 4B: AI Search Visibility (AEO/GEO) & Knowledge Centre (Completed)
+- **Status:** Done
+- **Summary:**
+  - Verified `app/robots.ts` allows `Googlebot`, `Bingbot`, `OAI-SearchBot`, and `PerplexityBot` while preserving the owner's `GPTBot` (`Disallow: /`) AI training crawler preference.
+  - Kept `app/llms.txt/route.ts` strictly informational with verified company identity and canonical routes (no ranking/citation guarantees claimed).
+  - Extended `knowledge_articles` schema, `lib/cms/contentService.ts`, and `KnowledgeManager.tsx` with Author, Technical Reviewer, Sources/Attribution, Publication Date, and the 7 Knowledge Centre categories (`Steel Materials`, `Architectural Metalwork`, `Custom Fabrication`, `Furniture Manufacturing`, `Architect Resources`, `Commercial Project Planning`, `Finishing and Maintenance`).
+  - Created `lib/cms/knowledgeSeed.ts` with 12 original, practical, technically responsible articles kept in `DRAFT` status until owner/technical verification, plus a one-click `Sync 12 Draft Articles` action in `/admin/knowledge`.
+  - Created downloadable Architect Project Brief Checklist (`/api/resources/project-brief-checklist`) and integrated Knowledge Centre links across `/knowledge`, `/architects-interior-designers`, and `/services/[slug]`.
+- **Files Created / Modified:**
+  - `lib/cms/knowledgeSeed.ts` (created)
+  - `app/api/resources/project-brief-checklist/route.ts` (created)
+  - `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (updated)
+  - `lib/cms/contentService.ts`, `app/admin/(dashboard)/knowledge/actions.ts`, `components/admin/KnowledgeManager.tsx` (updated)
+  - `app/(public)/knowledge/page.tsx`, `app/(public)/knowledge/[slug]/page.tsx`, `app/(public)/architects-interior-designers/page.tsx`, `app/(public)/services/[slug]/page.tsx` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** `supabase/migrations/20261207150000_cms_and_knowledge_centre.sql` (already queued from Stage 3B)
+- **Configuration Required:** None
+
+---
+
+## Stage 5: Performance, Mobile UX, Accessibility, Security & Analytics (Completed)
+- **Status:** Done
+- **Summary:**
+  - **Performance & Caching:** Added `s-maxage=3600, stale-while-revalidate=86400` cache headers in `next.config.ts` for `/services`, `/services/:path*`, `/architects-interior-designers`, `/manufacturing`, `/materials-and-finishes`, `/about`, `/knowledge`, `/knowledge/:path*`, and `/request-project-quote`. Kept public pages as Server Components, using `MediaVideoPlayer.tsx` (click-to-play, poster support, no audio autoplay) and `next/image` with explicit aspect ratios.
+  - **Performance Targets (Unmeasured — Reserved for Final Validation):** LCP < 2.5s, INP < 200ms, CLS < 0.1, zero unnecessary client hydration on static editorial pages.
+  - **Mobile UX & Accessibility:** Enforced `min-h-[44px]` tap targets on `PortfolioShowcase.tsx` category filter buttons, semantic landmarks/headings, `focus-visible` outlines, `prefers-reduced-motion` compliance, and clear error/validation feedback.
+  - **Security:** Verified RLS + `service_role`-only access across `supply_projects`, `media_assets`, `project_enquiries`, `cms_sections`, and `knowledge_articles`; private `project-enquiries` storage bucket; admin-only file download route (`/api/admin/project-enquiries/[id]/file`); IP rate limiting, honeypot, and duplicate submission protection on `/api/b2b/project-enquiry`.
+  - **Privacy-Safe Analytics:** Extended `lib/analytics.ts` and `AnalyticsTracker.tsx` with `project_enquiry_started`, `project_enquiry_submitted`, `architect_partnership_enquiry`, `whatsapp_click`, `call_click`, `email_click`, `catalog_download`, `company_profile_download`, `service_viewed`, `project_viewed`, and `factory_visit_requested` (preserving UTM attribution without sending PII or drawing filenames), and updated `next.config.ts` CSP for GA4.
+- **Files Created / Modified:**
+  - `lib/analytics.ts` (updated)
+  - `components/public/AnalyticsTracker.tsx` (updated)
+  - `components/public/PageViewEvent.tsx` (created)
+  - `components/b2b/ProjectQuoteWizard.tsx`, `components/b2b/TradeEnquiryForm.tsx` (updated)
+  - `app/(public)/services/[slug]/page.tsx`, `app/(public)/projects/[slug]/page.tsx` (updated)
+  - `components/public/PortfolioShowcase.tsx` (updated)
+  - `next.config.ts` (updated)
+  - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
+- **Database Migrations Required:** None
+- **Configuration Required:** Set `NEXT_PUBLIC_GA_ID` in environment variables when ready to enable GA4 tracking.
+
+---
+
+## Stage 6: Final Static Review & Documentation Handover (Completed)
+- **Status:** Done (Ready for Separate Final Testing Phase)
+- **Summary:**
+  - Performed static inspection across all modified/created files (`git status --short`, route links, `writeAudit` signatures).
+  - Fixed `writeAudit` call signature in `app/admin/(dashboard)/media/registry-actions.ts` to match `lib/admin/audit.ts`.
+  - Updated all remaining `/contact#project-enquiry` links across public pages and `PortfolioShowcase.tsx` to `/request-project-quote`.
+  - Generated final handover documentation: `docs/FINAL_IMPLEMENTATION_REPORT.md`, `docs/FINAL_TESTING_CHECKLIST.md`, `docs/DEPLOYMENT_CHECKLIST.md`, and `docs/OWNER_CONTENT_CHECKLIST.md`.
+- **Testing Status:** Not executed (all builds, lint, typecheck, automated tests, and browser tests strictly reserved for the separate final testing phase per instructions).
+- **Status:** Pending
+
+## Stage 4: SEO, Schema & Programmatic Industry/Category Alignment
+- **Status:** Pending
+
+## Stage 5: Visuals, Illustrative Labelling & Admin Readiness
+- **Status:** Pending
+
+## Stage 6: Final Validation & Release Readiness (Reserved)
+- **Status:** Pending (Reserved for final separate phase)

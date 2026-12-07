@@ -6,6 +6,9 @@ import { SITE_URL, absoluteUrl, productUrl } from "@/lib/site";
 import { publicImageUrl } from "@/lib/media/paths";
 import { SEO_CATEGORIES } from "@/lib/seo/categories";
 import { INDUSTRY_PAGES } from "@/lib/seo/industries";
+import { ALL_SERVICES } from "@/lib/services";
+import { listPublishedProjects } from "@/lib/media/projects";
+import { listPublishedKnowledgeArticles } from "@/lib/cms/contentService";
 
 const STATIC_CONTENT_LAST_MODIFIED = new Date("2026-12-06T00:00:00.000Z");
 
@@ -62,6 +65,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
+  const serviceEntries: MetadataRoute.Sitemap = [
+    {
+      url: `${SITE_URL}/services`,
+      lastModified: STATIC_CONTENT_LAST_MODIFIED,
+      changeFrequency: "monthly",
+      priority: 0.85,
+    },
+    {
+      url: `${SITE_URL}/architects-interior-designers`,
+      lastModified: STATIC_CONTENT_LAST_MODIFIED,
+      changeFrequency: "monthly",
+      priority: 0.85,
+    },
+    ...ALL_SERVICES.map((svc) => ({
+      url: `${SITE_URL}/services/${svc.slug}`,
+      lastModified: STATIC_CONTENT_LAST_MODIFIED,
+      changeFrequency: "monthly" as const,
+      priority: svc.tier === "core" ? 0.85 : 0.75,
+    })),
+  ];
+
   try {
     const { products, sets, pvRows } = await getCachedSitemapPayload();
 
@@ -85,6 +109,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { url: `${SITE_URL}/sets`, lastModified: latestCatalogMod, changeFrequency: "weekly", priority: 0.9 },
       { url: `${SITE_URL}/projects`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.7 },
       { url: `${SITE_URL}/b2b`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.7 },
+      { url: `${SITE_URL}/about`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.7 },
+      { url: `${SITE_URL}/manufacturing`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.75 },
+      { url: `${SITE_URL}/materials-and-finishes`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.75 },
+      { url: `${SITE_URL}/request-project-quote`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.85 },
+      { url: `${SITE_URL}/knowledge`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "weekly", priority: 0.7 },
       { url: `${SITE_URL}/contact`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.6 },
     ];
 
@@ -136,12 +165,33 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     }));
 
+    const publishedProjects = await listPublishedProjects().catch(() => []);
+    const projectEntries: MetadataRoute.Sitemap = publishedProjects.map((proj) => ({
+      url: `${SITE_URL}/projects/${encodeURIComponent(proj.slug)}`,
+      lastModified: proj.delivery_date
+        ? new Date(proj.delivery_date)
+        : STATIC_CONTENT_LAST_MODIFIED,
+      changeFrequency: "monthly",
+      priority: 0.75,
+    }));
+
+    const publishedArticles = await listPublishedKnowledgeArticles().catch(() => []);
+    const articleEntries: MetadataRoute.Sitemap = publishedArticles.map((art) => ({
+      url: `${SITE_URL}/knowledge/${encodeURIComponent(art.slug)}`,
+      lastModified: art.updated_at ? new Date(art.updated_at) : STATIC_CONTENT_LAST_MODIFIED,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    }));
+
     return [
       ...base,
+      ...serviceEntries,
       ...nonEmptyCategories,
       ...industryEntries,
       ...productEntries,
       ...setEntries,
+      ...projectEntries,
+      ...articleEntries,
     ];
   } catch (err) {
     console.error("[sitemap] Returning fallback entries after error:", err);
@@ -151,7 +201,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { url: `${SITE_URL}/sets`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "weekly", priority: 0.9 },
       { url: `${SITE_URL}/projects`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.7 },
       { url: `${SITE_URL}/b2b`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.7 },
+      { url: `${SITE_URL}/about`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.7 },
+      { url: `${SITE_URL}/manufacturing`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.75 },
+      { url: `${SITE_URL}/materials-and-finishes`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.75 },
+      { url: `${SITE_URL}/request-project-quote`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.85 },
+      { url: `${SITE_URL}/knowledge`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "weekly", priority: 0.7 },
       { url: `${SITE_URL}/contact`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.6 },
+      ...serviceEntries,
       ...industryEntries,
     ];
   }

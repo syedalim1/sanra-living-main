@@ -61,8 +61,38 @@ export const BulkQuoteLeadSchema = z
   })
   .strict();
 
+export const TRADE_ROLES = [
+  "ARCHITECT",
+  "INTERIOR_DESIGNER",
+  "DESIGN_STUDIO",
+  "INTERIOR_EXECUTION_COMPANY",
+  "PROJECT_CONSULTANT",
+  "FIT_OUT_CONTRACTOR",
+  "FURNITURE_DESIGNER",
+  "OTHER_TRADE",
+] as const;
+
+export const TradeEnquirySchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    phone: PhoneSchema,
+    email: EmailSchema,
+    company: z.string().trim().min(2).max(160),
+    city: z.string().trim().min(2).max(120),
+    role: z.enum(TRADE_ROLES),
+    scope: z.string().trim().min(2).max(120),
+    materialPreference: z.string().trim().max(120).optional().default(""),
+    drawingLink: z.string().trim().max(300).optional().default(""),
+    notes: z.string().trim().min(5).max(1500),
+    whiteLabel: z.boolean().optional().default(false),
+    ndaRequested: z.boolean().optional().default(false),
+    website: z.string().max(200).optional().default(""),
+  })
+  .strict();
+
 export type SampleLeadInput = z.infer<typeof SampleLeadSchema>;
 export type CadLeadInput = z.infer<typeof CadLeadSchema>;
+export type TradeEnquiryInput = z.infer<typeof TradeEnquirySchema>;
 
 export function hasHoneypot(value: string | null | undefined): boolean {
   return Boolean(value && value.trim().length > 0);

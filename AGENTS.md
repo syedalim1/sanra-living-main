@@ -1,4 +1,4 @@
-﻿<!-- BEGIN:nextjs-agent-rules -->
+<!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
 
@@ -23,3 +23,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Keep progress updates and final reports extremely concise.
 - Report genuine errors and blockers.
 - Never deploy to production without approval.
+
+## Business Transformation & Positioning Rules
+
+- **Brand & Manufacturer**: `SANRA LIVING` manufactured by `Indian Make Steel Industries`, K-6, SIDCO Industrial Estate, Kurichi, Coimbatore, Tamil Nadu 641021, India (`https://www.sanraliving.com`).
+- **Core Positioning**: Architectural Metalwork, Custom Steel Fabrication & Commercial Furniture Manufacturing. Tagline: *"Your Vision. Our Fabrication."*
+- **Scope Boundary**: SANRA LIVING is a manufacturing and fabrication partner — never position it as a full-service interior design company.
+- **Target Audiences**: Architects, interior designers, interior design companies, project contractors, builders, commercial establishments, hotels & restaurants, institutional procurement teams, furniture brands/OEM customers, and existing retail & wholesale furniture customers.
+- **Data Integrity**: Never invent client names, completed projects, reviews, certifications, factory capacity figures, or business achievements. Mark any temporary stock or AI-generated visuals as illustrative.
+- **Progress Tracking**: Maintain `docs/IMPLEMENTATION_PROGRESS.md` across all stages and align changes with `docs/WEBSITE_UPGRADE_PLAN.md`.
+- **Testing Gate**: During active implementation stages, do not run `npm build`, `npm test`, `lint`, `typecheck`, dev servers, or browser tests unless explicitly instructed; reserve full validation for the final testing phase.

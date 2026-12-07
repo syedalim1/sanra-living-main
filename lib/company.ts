@@ -78,7 +78,7 @@ export const WARRANTY_TERMS =
   "SANRA LIVING warrants the structural steel frame against manufacturing defects for the warranty period stated on this certificate. This warranty is limited to repair or replacement of the affected structural component.";
 
 export const DEFAULT_WHATSAPP_MESSAGE =
-  "Hi SANRA LIVING, I'd like to know more about your steel furniture.";
+  "Hello SANRA LIVING, I would like to discuss a custom steel fabrication, architectural metalwork, or commercial furniture requirement.";
 
 export function whatsappHref(
   text: string,

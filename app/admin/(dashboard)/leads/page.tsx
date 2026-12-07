@@ -6,6 +6,9 @@ import { Download, Search } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import LeadsTable from "@/app/admin/(dashboard)/leads/LeadsTable";
+import ProjectEnquiriesPanel, {
+  type AdminProjectEnquiry,
+} from "@/components/admin/ProjectEnquiriesPanel";
 import type { AdminLead } from "@/lib/admin/lead-types";
 import {
   LEAD_KINDS,
@@ -54,7 +57,7 @@ export default async function AdminLeadsPage({ searchParams }: LeadsPageProps) {
   if (kindFilter) query = query.eq("kind", kindFilter);
   if (statusFilter) query = query.eq("status", statusFilter);
 
-  const [{ data, error }, { data: quotesData }] = await Promise.all([
+  const [{ data, error }, { data: quotesData }, projectEnqRes] = await Promise.all([
     query,
     db
       .from("quotes")
@@ -63,6 +66,12 @@ export default async function AdminLeadsPage({ searchParams }: LeadsPageProps) {
       )
       .order("created_at", { ascending: false })
       .limit(50),
+    db
+      .from("project_enquiries")
+      .select("*")
+      .eq("archived", showArchived)
+      .order("created_at", { ascending: false })
+      .limit(100),
   ]);
 
   if (error) {
@@ -176,6 +185,14 @@ export default async function AdminLeadsPage({ searchParams }: LeadsPageProps) {
       </form>
 
       <LeadsTable leads={leads} />
+
+      <ProjectEnquiriesPanel
+        enquiries={((projectEnqRes.data ?? []) as AdminProjectEnquiry[]).map((item) => ({
+          ...item,
+          uploaded_files: Array.isArray(item.uploaded_files) ? item.uploaded_files : [],
+        }))}
+        migrationMissing={Boolean(projectEnqRes.error)}
+      />
 
       <div className="bg-white rounded-xl border border-neutral-200 p-5 space-y-3">
         <div>

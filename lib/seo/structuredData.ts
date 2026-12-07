@@ -24,9 +24,15 @@ export function buildOrganizationJsonLd() {
     },
     areaServed: ["Coimbatore", "Tamil Nadu", "South India", "India"],
     knowsAbout: [
-      "Stainless Steel Furniture",
-      "Mild Steel Furniture",
-      "Commercial Restaurant Chairs and Tables",
+      "Custom Metal Fabrication",
+      "Custom Steel Fabrication",
+      "Architectural Interior Metalwork",
+      "Commercial Furniture Manufacturing",
+      "Stainless Steel Fabrication",
+      "Mild Steel Fabrication",
+      "Custom Table Bases and Furniture Frames",
+      "Retail Display Fixtures",
+      "OEM Metal Furniture Manufacturing",
       "Granite Dining Tables",
       "Industrial Canteen and Hostel Dining Furniture",
     ],
@@ -239,5 +245,39 @@ export function buildProductStructuredData(params: {
           },
         }
       : {}),
+  };
+}
+
+export function buildArticleJsonLd(params: {
+  title: string;
+  description: string;
+  url: string;
+  datePublished?: string | null;
+  dateModified?: string | null;
+  imageUrl?: string | null;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: params.title,
+    description: params.description,
+    mainEntityOfPage: params.url,
+    ...(params.imageUrl ? { image: absoluteUrl(params.imageUrl) } : {}),
+    ...(params.datePublished ? { datePublished: params.datePublished } : {}),
+    ...(params.dateModified ? { dateModified: params.dateModified } : {}),
+    author: {
+      "@type": "Organization",
+      name: company.name,
+      url: SITE_URL,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: company.brand,
+      url: SITE_URL,
+      logo: {
+        "@type": "ImageObject",
+        url: absoluteUrl("/og-default.png"),
+      },
+    },
   };
 }
