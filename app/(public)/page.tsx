@@ -10,9 +10,9 @@ import { company, whatsappHref, SOCIAL } from "@/lib/company";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const HOME_TITLE =
-  "SANRA LIVING | Factory-Direct MS & SS Steel Furniture in SIDCO Coimbatore";
+  "Custom Steel Fabrication & Furniture Coimbatore | SANRA LIVING";
 const HOME_DESCRIPTION =
-  "Buy heavy-duty MS and Stainless Steel chairs, granite & wood top tables, and dining sets direct from Indian Make Steel Industries, SIDCO Coimbatore. GST invoice, 3-Yr warranty & Pan-India delivery.";
+  "Custom MS and stainless steel furniture, frames and drawing-led fabrication for architects, interior designers and commercial projects. Factory-direct from SIDCO, Coimbatore.";
 
 export const metadata: Metadata = {
   title: HOME_TITLE,
@@ -84,7 +84,7 @@ export default function Home() {
     image: `${SITE_URL}/og-default.png`,
     logo: `${SITE_URL}/og-default.png`,
     description:
-      "Factory-direct manufacturer of mild steel and stainless steel chairs, tables, and dining sets in SIDCO Coimbatore, Tamil Nadu.",
+      "Manufacturer of mild steel and stainless steel furniture and custom frames, with drawing-led fabrication enquiries in SIDCO Coimbatore, Tamil Nadu.",
     priceRange: "₹₹",
     address: {
       "@type": "PostalAddress",
@@ -133,16 +133,16 @@ export default function Home() {
       <section className="sanra-hero" aria-labelledby="hero-heading">
         <div className="sanra-container sanra-hero-inner">
           <div className="sanra-hero-copy">
-            <p className="sanra-label sanra-hero-location">Steel furniture manufacturers · Coimbatore</p>
+            <p className="sanra-label sanra-hero-location">Custom steel fabrication · SIDCO, Coimbatore</p>
             <h1 id="hero-heading">
-              <span>Steel furniture</span>{" "}
+              <span>Custom steel fabrication</span>{" "}
               <span>for spaces</span>{" "}
-              <span><em>that work.</em></span>
+              <span><em>you design.</em></span>
             </h1>
-            <p className="sanra-hero-description">Chairs, tables and dining sets built in mild and stainless steel for hospitality, workplaces and institutions.</p>
+            <p className="sanra-hero-description">Factory-direct MS and stainless steel furniture, frames and drawing-led metalwork for architects, interior designers and commercial projects.</p>
             <div className="sanra-actions">
-              <Link className="sanra-button sanra-button--rust" href="/b2b#bulk">Get a bulk quote</Link>
-              <a className="sanra-text-link" href="#collections">Explore collections</a>
+              <Link className="sanra-button sanra-button--rust" href="/custom-metal-fabrication">Discuss custom fabrication</Link>
+              <Link className="sanra-text-link" href="/projects">View projects</Link>
             </div>
           </div>
           <figure className="sanra-hero-figure">
@@ -173,6 +173,8 @@ export default function Home() {
           ))}
         </ul>
       </section>
+
+      <section className="sanra-container py-12" aria-labelledby="custom-scope"><p className="sanra-label">Architects &amp; interior designers</p><h2 id="custom-scope" className="sanra-display">Your drawing. Our fabrication.</h2><p className="mt-4 max-w-2xl">Share your dimensions, reference, finish and quantities. We review feasibility and quote the agreed scope for custom furniture frames and interior metalwork.</p><div className="sanra-actions mt-5"><Link className="sanra-button sanra-button--ink" href="/custom-metal-fabrication">Explore fabrication services</Link><Link className="sanra-text-link" href="/contact">Contact our factory</Link></div></section>
 
       <section id="collections" className="sanra-collections sanra-container" aria-labelledby="collections-heading">
         <header className="sanra-section-intro sanra-rise">
