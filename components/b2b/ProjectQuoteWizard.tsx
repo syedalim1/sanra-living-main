@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCircle2, FileUp, MessageSquare, Trash2 } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
@@ -84,7 +84,7 @@ export default function ProjectQuoteWizard({
 }) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [startedTracked, setStartedTracked] = useState(false);
-  const [submissionToken] = useState<string>(makeSubmissionToken);
+  const submissionTokenRef = useRef<string>("");
 
   // Step 1: Customer info
   const [name, setName] = useState("");
@@ -198,8 +198,11 @@ export default function ProjectQuoteWizard({
 
     setSubmitting(true);
     try {
+      if (!submissionTokenRef.current) {
+        submissionTokenRef.current = makeSubmissionToken();
+      }
       const fd = new FormData();
-      fd.append("submissionToken", submissionToken);
+      fd.append("submissionToken", submissionTokenRef.current);
       fd.append("name", name.trim());
       fd.append("company", company.trim());
       fd.append("phone", phone.replace(/\D/g, "").slice(-10));
