@@ -118,7 +118,7 @@ export async function seedCmsSectionsAction(): Promise<CmsActionState> {
   await writeAudit(db, admin.email, {
     action: "SEED_CMS",
     target_table: "cms_sections",
-    record_id: "default-cms",
+    target_id: "default-cms",
     summary: `Initialized ${rows.length} CMS sections`,
   });
 
@@ -190,7 +190,7 @@ export async function saveCmsSectionAction(
   await writeAudit(db, admin.email, {
     action: isPublish ? "PUBLISH_CMS" : "SAVE_CMS_DRAFT",
     target_table: "cms_sections",
-    record_id: parsed.data.section_key,
+    target_id: parsed.data.section_key,
     summary: `${isPublish ? "Published" : "Saved draft for"} ${parsed.data.section_key}`,
   });
 

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import EditorialPageHeader from "@/components/public/EditorialPageHeader";
 import ProjectQuoteWizard from "@/components/b2b/ProjectQuoteWizard";
@@ -16,17 +17,31 @@ export const metadata: Metadata = {
     description:
       "Multi-step B2B project enquiry for architects, interior designers, contractors, and commercial buyers.",
     url: `${SITE_URL}/request-project-quote`,
-    images: [{ url: "/og-default.png", width: 1200, height: 630, alt: "Request a project quote from SANRA LIVING" }],
+    images: [
+      {
+        url: "/og-default.png",
+        width: 1200,
+        height: 630,
+        alt: "Request a project quote from SANRA LIVING",
+      },
+    ],
   },
 };
 
-export default async function RequestProjectQuotePage({
+async function WizardWithParams({
   searchParams,
 }: {
   searchParams: Promise<{ service?: string }>;
 }) {
   const { service } = await searchParams;
+  return <ProjectQuoteWizard defaultService={service ?? ""} />;
+}
 
+export default function RequestProjectQuotePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ service?: string }>;
+}) {
   return (
     <div className="sanra-subpage">
       <EditorialPageHeader
@@ -42,7 +57,9 @@ export default async function RequestProjectQuotePage({
 
       <section className="sanra-section">
         <div className="sanra-container grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-10 items-start">
-          <ProjectQuoteWizard defaultService={service ?? ""} />
+          <Suspense fallback={<ProjectQuoteWizard defaultService="" />}>
+            <WizardWithParams searchParams={searchParams} />
+          </Suspense>
 
           <aside className="border border-[var(--line)] bg-[var(--ivory)] p-6 space-y-5 text-xs">
             <div>

@@ -99,7 +99,7 @@ export async function saveKnowledgeArticleAction(
   await writeAudit(db, admin.email, {
     action: "UPSERT_KNOWLEDGE_ARTICLE",
     target_table: "knowledge_articles",
-    record_id: payload.slug,
+    target_id: payload.slug,
     summary: `Knowledge article "${payload.title}" saved as ${payload.status}`,
   });
 
@@ -134,7 +134,7 @@ export async function seedDraftKnowledgeArticlesAction(): Promise<KnowledgeActio
   await writeAudit(db, admin.email, {
     action: "SEED_KNOWLEDGE_DRAFTS",
     target_table: "knowledge_articles",
-    record_id: "seed-12-drafts",
+    target_id: "seed-12-drafts",
     summary: `Initialized ${rows.length} draft Knowledge Centre articles`,
   });
 

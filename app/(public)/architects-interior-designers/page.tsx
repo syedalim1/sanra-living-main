@@ -3,7 +3,7 @@ import path from "node:path";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, ArrowUpRight, Download } from "lucide-react";
+import { ArrowUpRight, Download } from "lucide-react";
 import EditorialPageHeader from "@/components/public/EditorialPageHeader";
 import ProjectCard from "@/components/public/ProjectCard";
 import PublishedProjectsPreview from "@/components/public/PublishedProjectsPreview";

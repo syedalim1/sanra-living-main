@@ -151,10 +151,23 @@ export default function PortfolioShowcase({
                           </h3>
                           <p className="sanra-project-card-meta">
                             {project.quantity > 0
-                              ? `${project.quantity.toLocaleString("en-IN")} units · `
+                              ? `${project.quantity.toLocaleString("en-IN")} ${project.quantity === 1 ? "piece" : "pieces"} · `
                               : ""}
                             {project.product_type}
+                            {project.delivery_date && (
+                              <>
+                                {" · "}
+                                <time dateTime={project.delivery_date}>
+                                  {project.delivery_date}
+                                </time>
+                              </>
+                            )}
                           </p>
+                          {project.delivery_details && (
+                            <p className="mt-2 text-xs text-[var(--muted)] leading-relaxed">
+                              {project.delivery_details}
+                            </p>
+                          )}
                           <Link
                             href={`/projects/${encodeURIComponent(project.slug)}`}
                             className="sanra-text-link mt-2"
@@ -198,10 +211,23 @@ export default function PortfolioShowcase({
                         </h3>
                         <p className="sanra-project-card-meta">
                           {project.quantity > 0
-                            ? `${project.quantity.toLocaleString("en-IN")} units · `
+                            ? `${project.quantity.toLocaleString("en-IN")} ${project.quantity === 1 ? "piece" : "pieces"} · `
                             : ""}
                           {project.product_type}
+                          {project.delivery_date && (
+                            <>
+                              {" · "}
+                              <time dateTime={project.delivery_date}>
+                                {project.delivery_date}
+                              </time>
+                            </>
+                          )}
                         </p>
+                        {project.delivery_details && (
+                          <p className="mt-2 text-xs text-[var(--muted)] leading-relaxed">
+                            {project.delivery_details}
+                          </p>
+                        )}
                         <Link
                           href={`/projects/${encodeURIComponent(project.slug)}`}
                           className="sanra-text-link mt-2"

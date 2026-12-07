@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCircle2, FileUp, MessageSquare, Trash2 } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
@@ -116,16 +116,6 @@ export default function ProjectQuoteWizard({
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [website, setWebsite] = useState("");
 
-  // Attribution
-  const [leadSource, setLeadSource] = useState("/request-project-quote");
-  const [utm, setUtm] = useState({
-    utmSource: "",
-    utmMedium: "",
-    utmCampaign: "",
-    utmTerm: "",
-    utmContent: "",
-  });
-
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState<{
@@ -133,19 +123,6 @@ export default function ProjectQuoteWizard({
     whatsappUrl: string;
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const refSource = params.get("source") || document.referrer || "/request-project-quote";
-    setLeadSource(refSource.slice(0, 200));
-    setUtm({
-      utmSource: params.get("utm_source") ?? "",
-      utmMedium: params.get("utm_medium") ?? "",
-      utmCampaign: params.get("utm_campaign") ?? "",
-      utmTerm: params.get("utm_term") ?? "",
-      utmContent: params.get("utm_content") ?? "",
-    });
-  }, []);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     setError(null);
@@ -241,12 +218,15 @@ export default function ProjectQuoteWizard({
       fd.append("additionalInstructions", additionalInstructions.trim());
       fd.append("contactConsent", String(contactConsent));
       fd.append("privacyAcknowledged", String(privacyAcknowledged));
-      fd.append("leadSource", leadSource);
-      fd.append("utmSource", utm.utmSource);
-      fd.append("utmMedium", utm.utmMedium);
-      fd.append("utmCampaign", utm.utmCampaign);
-      fd.append("utmTerm", utm.utmTerm);
-      fd.append("utmContent", utm.utmContent);
+      const params = new URLSearchParams(window.location.search);
+      const refSource =
+        params.get("source") || document.referrer || "/request-project-quote";
+      fd.append("leadSource", refSource.slice(0, 200));
+      fd.append("utmSource", params.get("utm_source") ?? "");
+      fd.append("utmMedium", params.get("utm_medium") ?? "");
+      fd.append("utmCampaign", params.get("utm_campaign") ?? "");
+      fd.append("utmTerm", params.get("utm_term") ?? "");
+      fd.append("utmContent", params.get("utm_content") ?? "");
       fd.append("website", website);
       for (const file of files) {
         fd.append("files", file);
