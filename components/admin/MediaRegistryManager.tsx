@@ -5,7 +5,7 @@ import {
   PROVENANCE_LABELS,
   type MediaAssetRecord,
   type MediaProvenanceType,
-} from "@/lib/media/registry";
+} from "@/lib/media/registry-types";
 import {
   restorePreviousMediaAssetAction,
   saveMediaAssetAction,
