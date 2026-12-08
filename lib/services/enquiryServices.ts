@@ -1,8 +1,5 @@
 import type { ServiceDefinition } from "./types";
 
-const FRAME_IMG = "/images/sanra-pedestal-frame.webp";
-const DINING_IMG = "/images/sanra-granite-dining-set.webp";
-
 export const ENQUIRY_SERVICES: ServiceDefinition[] = [
   {
     slug: "decorative-metal-partitions",

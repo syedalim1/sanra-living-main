@@ -127,8 +127,8 @@ const PROCESS_STEPS = [
 
 export default async function ManufacturingPage() {
   const media = getFactoryMediaSet();
-  const visuals = await getCachedWebsiteVisualsMap().catch(() => ({}));
-  const processVideo = visuals["manufacturing-process-video"];
+  const visuals = await getCachedWebsiteVisualsMap().catch(() => null);
+  const processVideo = visuals?.["manufacturing-process-video"];
 
   const breadcrumbJsonLd = {
     "@context": "https://schema.org",

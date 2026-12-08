@@ -216,14 +216,6 @@ const industries = [
   { title: "Furniture brands", detail: "OEM steel frames, components, and white-label runs", href: "/services/oem-metal-furniture-manufacturing" },
 ];
 
-const catalogueLinks = [
-  { label: "All Furniture", href: "/products" },
-  { label: "Steel Chairs", href: "/collections/steel-chairs" },
-  { label: "Steel Tables", href: "/collections/steel-tables" },
-  { label: "Granite Dining Tables", href: "/collections/granite-dining-tables" },
-  { label: "Configurable Sets", href: "/sets" },
-];
-
 const faqs = [
   {
     q: "Are you an interior design company or a fabrication partner?",
