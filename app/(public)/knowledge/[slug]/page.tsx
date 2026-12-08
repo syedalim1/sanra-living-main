@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -103,6 +104,24 @@ export default async function KnowledgeArticlePage({
 
       <article className="sanra-section">
         <div className="sanra-container max-w-3xl">
+          {article.cover_image_url && (
+            <figure className="sanra-media-frame mb-8">
+              <div className="relative aspect-[16/9] w-full">
+                <Image
+                  src={article.cover_image_url}
+                  alt={article.title}
+                  fill
+                  sizes="(max-width: 760px) 94vw, 768px"
+                  className="object-cover"
+                />
+                {article.media_provenance !== "ORIGINAL_COMPANY_MEDIA" && (
+                  <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
+                    Illustrative
+                  </span>
+                )}
+              </div>
+            </figure>
+          )}
           <div className="space-y-4 text-sm sm:text-base text-[var(--ink)] leading-relaxed whitespace-pre-line">
             {article.body_markdown}
           </div>

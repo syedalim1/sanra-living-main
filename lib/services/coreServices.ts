@@ -34,13 +34,13 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "Paired with natural granite, rubberwood, or plywood where specified",
     ],
     finishes: [
-      "In-house powder-coated Mild Steel finishes (matte black, industrial grey, and project shades)",
-      "Brushed, satin, or polished Stainless Steel finishes",
+      "Powder-coated Mild Steel finishes (matte black, industrial grey, and project shades) via coordinated finishing",
+      "In-house brushed, satin, or polished Stainless Steel finishes",
       "Project-specific specialty finishes subject to sample confirmation and feasibility",
     ],
     customisation: [
       "Custom overall footprint, height, and section thickness",
-      "Economy, Standard, and Heavy Duty structural build options",
+      "Economy, Standard, and Heavy Duty frame build options",
       "Knock-down / flat-pack or fully welded assembly depending on transport",
     ],
     customerRequirements: [
@@ -248,7 +248,7 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       "Hygienic, corrosion-resistant Stainless Steel fabrication for canteens, hospitality, institutions, and architectural interiors.",
     intro:
       "For high-hygiene environments, wet-wash dining halls, institutional canteens, and crisp architectural details, Stainless Steel offers unmatched longevity without paint peeling. Indian Make Steel Industries fabricates custom and catalogue SS units at our Coimbatore works.",
-    heroImage: "/images/concepts/brushed-stainless-steel.webp",
+    heroImage: "/images/concepts/brushed-stainless-steel-finish.webp",
     heroImageAlt: "Illustrative brushed stainless steel surface texture",
     heroIsIllustrative: true,
     applications: [
@@ -282,7 +282,7 @@ export const CORE_SERVICES: ServiceDefinition[] = [
       {
         title: "TIG Welding Stainless Steel",
         caption: "Illustrative reference for clean TIG welding on stainless steel sections.",
-        imageSrc: "/images/concepts/tig-welding.webp",
+        imageSrc: "/images/concepts/metal-fabrication-welding-process.webp",
         imageAlt: "Illustrative TIG welding on stainless steel",
       },
       {
@@ -325,8 +325,8 @@ export const CORE_SERVICES: ServiceDefinition[] = [
     intro:
       "Modern residential, hospitality, and commercial interiors rely on crisp metal detailing—partitions, staircase railings, bespoke console frames, and feature shelving. SANRA LIVING partners with architects and interior designers as a dedicated factory fabricator, translating your drawings into clean, consistent metalwork.",
     feasibilityNote:
-      "All architectural interior metalwork packages are handled as drawing-based enquiries subject to technical feasibility review. We do not provide interior design services or certified structural engineering.",
-    heroImage: "/images/concepts/steel-glass-partition.webp",
+      "All architectural interior metalwork packages are handled as drawing-based enquiries subject to technical feasibility review and client-supplied engineering approvals where applicable. We do not provide interior design services, certified structural engineering, or load-bearing construction approvals.",
+    heroImage: "/images/concepts/architectural-steel-glass-partition.webp",
     heroImageAlt: "Illustrative architectural steel and glass partition framing",
     heroIsIllustrative: true,
     applications: [

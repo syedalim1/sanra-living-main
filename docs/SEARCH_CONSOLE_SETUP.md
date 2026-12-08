@@ -35,7 +35,20 @@ Use the **URL Inspection** tool in Google Search Console to request indexing for
 
 ---
 
-## 4. Ongoing Monitoring & Maintenance
+## 4. Post-Deployment Indexing Checklist
+
+- [ ] Confirm `https://www.sanraliving.com/` returns HTTP 200 and non-`www` / `http://` redirect permanently to `https://www.sanraliving.com/`.
+- [ ] Confirm `/custom-metal-fabrication` and `/architects-and-designers` return permanent redirects (`308`).
+- [ ] Confirm `/admin`, `/enquiry`, `/track`, and `/api/` return `noindex` or `robots.txt` disallow.
+- [ ] Confirm `https://www.sanraliving.com/sitemap.xml` includes only published, non-empty routes.
+- [ ] Submit `sitemap.xml` in Google Search Console and Bing Webmaster Tools.
+- [ ] Run URL Inspection + **Request Indexing** on `/`, `/services`, `/architects-interior-designers`, `/manufacturing`, `/materials-and-finishes`, `/projects`, `/request-project-quote`.
+- [ ] Verify Open Graph preview (`public/og-default.png`) in social sharing debuggers.
+- [ ] Update Google Business Profile (`docs/LOCAL_SEO_CHECKLIST.md`) using authorized owner access only.
+
+---
+
+## 5. Ongoing Monitoring & Maintenance
 
 - **Index Coverage (`Pages` report):** Verify `/admin`, `/api/`, `/track`, and `/enquiry` remain excluded and zero unintended 404/5xx errors appear on public routes.
 - **Search Performance:** Monitor impressions and clicks for Coimbatore / Tamil Nadu fabrication queries (`custom metal fabrication Coimbatore`, `architectural metalwork Coimbatore`, `commercial furniture manufacturer`) and refine page copy via `/admin/cms` where needed.

@@ -119,19 +119,19 @@ export default async function IndustryLandingPage({
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="p-5 rounded-xl border border-neutral-200 bg-white space-y-2">
-            <h2 className="text-sm font-bold text-[#111111]">
+          <div className="p-6 border border-[var(--line)] bg-[var(--ivory)] space-y-2">
+            <h2 className="text-sm font-bold text-[var(--ink)]">
               Material &amp; Build Selection
             </h2>
-            <p className="text-xs text-neutral-600 leading-relaxed">
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
               {ind.materialGuidance}
             </p>
           </div>
-          <div className="p-5 rounded-xl border border-neutral-200 bg-white space-y-2">
-            <h2 className="text-sm font-bold text-[#111111]">
+          <div className="p-6 border border-[var(--line)] bg-[var(--ivory)] space-y-2">
+            <h2 className="text-sm font-bold text-[var(--ink)]">
               Customization &amp; Bulk Ordering
             </h2>
-            <p className="text-xs text-neutral-600 leading-relaxed">
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
               {ind.customizationGuidance}
             </p>
           </div>
@@ -178,27 +178,27 @@ export default async function IndustryLandingPage({
           </section>
         )}
 
-        <section className="p-6 rounded-xl bg-neutral-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="p-6 sm:p-8 bg-[var(--charcoal)] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold">
-              Request a {ind.name} Furniture Quotation
+            <h2 className="text-base sm:text-lg font-bold">
+              Request a {ind.name} Fabrication or Furniture Quote
             </h2>
             <p className="text-xs text-neutral-300 mt-1">
-              Share your seating count or floor plan with our SIDCO Coimbatore factory desk.
+              Share drawings, BOQ quantities, or seating layouts with our SIDCO Coimbatore factory desk.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link
-              href="/b2b#bulk"
-              className="px-4 py-2.5 rounded-lg bg-white text-black text-xs font-bold"
+              href="/request-project-quote"
+              className="sanra-button sanra-button--paper"
             >
-              Build Bulk Quote
+              Request Project Quote
             </Link>
             <Link
-              href="/contact"
-              className="px-4 py-2.5 rounded-lg border border-neutral-600 text-xs font-bold text-white"
+              href="/b2b#bulk"
+              className="sanra-button sanra-button--rust"
             >
-              Factory Contact
+              Build Bulk Quote
             </Link>
           </div>
         </section>

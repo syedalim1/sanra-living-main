@@ -35,11 +35,21 @@ export default async function SetsIndexPage() {
         />
 
         {sets.length === 0 ? (
-          <div className="sanra-catalog-empty">
-            <p>No configurable sets are listed right now.</p>
-            <Link className="sanra-text-link" href="/products?category=SS+%26+MS+Chair+%26+Table+Sets">
-              Browse dining sets in the catalog
-            </Link>
+          <div className="sanra-catalog-empty space-y-3">
+            <p className="text-sm font-semibold text-[var(--ink)]">
+              Custom dining sets &amp; coordinated seating available to order.
+            </p>
+            <p className="text-xs text-[var(--muted)] max-w-xl">
+              Configurable sets are being updated in our catalogue. Share your seating count, table dimensions, and finish requirements for a custom factory quotation.
+            </p>
+            <div className="sanra-actions pt-2">
+              <Link className="sanra-button sanra-button--rust" href="/request-project-quote">
+                Request Custom Set Quote
+              </Link>
+              <Link className="sanra-text-link" href="/products">
+                Browse active furniture catalogue
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

@@ -12,9 +12,9 @@ export default async function MediaPage() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-2xl font-bold">Media Registry &amp; Photo Protection</h1>
+        <h1 className="text-2xl font-bold">Website Visuals &amp; Photo Protection</h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Manage homepage, service, and concept visual slots, track replacement status, and process watermarked company photographs.
+          Replace any public marketing image or video without code edits. Catalogue product photography remains separately managed under Products.
         </p>
       </header>
       <MediaRegistryManager assets={assets} />

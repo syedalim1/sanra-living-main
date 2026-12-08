@@ -1,5 +1,6 @@
 import "server-only";
 
+import { unstable_cache } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 
 export type MediaType = "IMAGE" | "VIDEO";
@@ -11,13 +12,35 @@ export type MediaReplacementStatus =
   | "VERIFIED_PROJECT_MEDIA"
   | "REPLACEMENT_REQUIRED";
 
+export type MediaProvenanceType =
+  | "AI_CONCEPT"
+  | "LICENSED_STOCK"
+  | "REPRESENTATIVE_FACTORY"
+  | "ORIGINAL_SANRA_FACTORY"
+  | "VERIFIED_SANRA_PROJECT"
+  | "ORIGINAL_PRODUCT_PHOTO";
+
+export const PROVENANCE_LABELS: Record<MediaProvenanceType, string> = {
+  AI_CONCEPT: "AI-generated concept",
+  LICENSED_STOCK: "Licensed stock photograph",
+  REPRESENTATIVE_FACTORY: "Representative factory photograph",
+  ORIGINAL_SANRA_FACTORY: "Original SANRA factory photograph",
+  VERIFIED_SANRA_PROJECT: "Verified SANRA project photograph",
+  ORIGINAL_PRODUCT_PHOTO: "Original product photograph",
+};
+
 export interface MediaAssetRecord {
   id: string;
   slot_key: string;
   title: string;
   media_type: MediaType;
   asset_url: string;
+  mobile_asset_url: string | null;
   poster_url: string | null;
+  previous_asset_url: string | null;
+  previous_mobile_asset_url: string | null;
+  previous_poster_url: string | null;
+  previous_provenance: string | null;
   alt_text: string;
   caption: string | null;
   focal_point: string;
@@ -25,10 +48,12 @@ export interface MediaAssetRecord {
   service_slug: string | null;
   project_id: string | null;
   replacement_status: MediaReplacementStatus;
+  provenance_type: MediaProvenanceType;
   source_url: string | null;
   creator_name: string | null;
   license_type: string | null;
   acquired_at: string | null;
+  replaced_at: string | null;
   published: boolean;
   sort_order: number;
 }
@@ -41,368 +66,274 @@ export const REPLACEMENT_STATUS_LABELS: Record<MediaReplacementStatus, string> =
   REPLACEMENT_REQUIRED: "Replacement required",
 };
 
-export const DEFAULT_MEDIA_REGISTRY: Omit<MediaAssetRecord, "id">[] = [
-  {
-    slot_key: "hero-architectural-interior",
-    title: "Homepage Architectural Interior Hero",
+function slot(
+  partial: Pick<
+    MediaAssetRecord,
+    "slot_key" | "title" | "asset_url" | "alt_text" | "section_target" | "sort_order"
+  > &
+    Partial<MediaAssetRecord>
+): Omit<MediaAssetRecord, "id"> {
+  return {
     media_type: "IMAGE",
-    asset_url: "/images/concepts/arch-interior-hero.webp",
+    mobile_asset_url: null,
     poster_url: null,
-    alt_text: "Architectural interior concept showcasing custom steel framing and timber surfaces",
-    caption: "Representative architectural concept — replace with original SANRA installation photo when available",
+    previous_asset_url: null,
+    previous_mobile_asset_url: null,
+    previous_poster_url: null,
+    previous_provenance: null,
+    caption: null,
     focal_point: "center center",
-    section_target: "HOMEPAGE_HERO",
-    service_slug: "architectural-interior-metalwork",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:California_Mid-Century_Modern_Home_with_open-beam_ceiling_1960.jpg",
-    creator_name: "GeorgeLouis",
-    license_type: "CC BY-SA 3.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 1,
-  },
-  {
-    slot_key: "concept-steel-glass-partition",
-    title: "Steel & Glass Partition Concept",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/steel-glass-partition.webp",
-    poster_url: null,
-    alt_text: "Illustrative architectural steel and glass partition divider",
-    caption: "Illustrative architectural concept — not a completed SANRA project",
-    focal_point: "center center",
-    section_target: "CONCEPT_GALLERY",
-    service_slug: "architectural-interior-metalwork",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Krakow-_Collegium_Novum-_brama_wejsciowa_02.jpg",
-    creator_name: "Jar.ciurus",
-    license_type: "CC BY-SA 3.0 pl",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 2,
-  },
-  {
-    slot_key: "concept-metal-room-divider",
-    title: "Decorative Metal Screen & Room Divider",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/metal-room-divider.webp",
-    poster_url: null,
-    alt_text: "Illustrative architectural metal screen and room divider",
-    caption: "Illustrative concept — drawing-based enquiry reference",
-    focal_point: "center center",
-    section_target: "SERVICES",
-    service_slug: "decorative-metal-partitions",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Aquatic_Ecosystems_Research_Laboratory,_UBC_-_metal_screen_facade_and_colonnade.jpg",
-    creator_name: "Travis Zhang",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 3,
-  },
-  {
-    slot_key: "concept-retail-garment-racks",
-    title: "Retail Garment Display Racks",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/retail-garment-racks.webp",
-    poster_url: null,
-    alt_text: "Illustrative boutique retail display fixtures and garment racks",
-    caption: "Illustrative retail fixture reference",
-    focal_point: "center center",
-    section_target: "SERVICES",
-    service_slug: "retail-display-fixtures",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:DSCF0731_Staircase_entrance_flanked_by_mannequins_and_colorful_clothing_displays_leading_up_into_a_boutique.jpg",
-    creator_name: "PattayaPatrol",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 4,
-  },
-  {
-    slot_key: "concept-retail-shelving-system",
-    title: "Metal Shelving & Display System",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/retail-shelving-system.webp",
-    poster_url: null,
-    alt_text: "Illustrative metal shelving assembly and display frame",
-    caption: "Illustrative shelving concept",
-    focal_point: "center center",
-    section_target: "SERVICES",
-    service_slug: "metal-shelving-and-display-frames",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Metal_shelving_parts_and_assembly_instructions_on_a_work_table_undefined.jpg",
-    creator_name: "Shixart1985",
-    license_type: "CC BY 2.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 5,
-  },
-  {
-    slot_key: "concept-console-counter-frame",
-    title: "Hotel Reception & Console Counter Frame",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/console-counter-frame.webp",
-    poster_url: null,
-    alt_text: "Illustrative hotel reception console and counter structure",
-    caption: "Illustrative hospitality counter concept",
-    focal_point: "center center",
-    section_target: "SERVICES",
-    service_slug: "custom-console-and-counter-frames",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Reception_lounge_at_Amantaka_luxury_Resort_%26_Hotel_at_blue_hour_in_Luang_Prabang_Laos.jpg",
-    creator_name: "Basile Morin",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 6,
-  },
-  {
-    slot_key: "concept-hospitality-interior",
-    title: "Commercial Hospitality Interior",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/hospitality-interior.webp",
-    poster_url: null,
-    alt_text: "Illustrative commercial hospitality dining room interior",
-    caption: "Illustrative hospitality concept",
-    focal_point: "center center",
-    section_target: "SERVICES",
-    service_slug: "commercial-furniture-manufacturing",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Restaurant_room_of_Amantaka_luxury_Resort_%26_Hotel_in_Luang_Prabang_Laos.jpg",
-    creator_name: "Basile Morin",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 7,
-  },
-  {
-    slot_key: "concept-staircase-metalwork",
-    title: "Architectural Staircase Metalwork",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/staircase-metalwork.webp",
-    poster_url: null,
-    alt_text: "Illustrative architectural steel staircase metalwork",
-    caption: "Illustrative staircase metalwork concept",
-    focal_point: "center center",
-    section_target: "CONCEPT_GALLERY",
-    service_slug: "architectural-interior-metalwork",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Stahlplastik_Die_Rettungstreppe_(Boris_Rebetez_2013)_06.jpg",
-    creator_name: "AnBuKu",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 8,
-  },
-  {
-    slot_key: "concept-steel-wood-furniture",
-    title: "Custom Steel & Wood Furniture Concept",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/steel-wood-furniture.webp",
-    poster_url: null,
-    alt_text: "Illustrative custom steel-and-wood dining table concept",
-    caption: "Illustrative custom furniture concept",
-    focal_point: "center center",
-    section_target: "SERVICES",
-    service_slug: "custom-steel-furniture-manufacturing",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Restaurant_table_at_Amantaka_luxury_Resort_%26_Hotel_in_Luang_Prabang_Laos.jpg",
-    creator_name: "Basile Morin",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 9,
-  },
-  {
-    slot_key: "manufacturing-workshop-overview",
-    title: "Representative Fabrication Workshop",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/fabrication-jig-assembly.webp",
-    poster_url: null,
-    alt_text: "Representative metal fabrication workshop — not an actual SANRA factory photograph",
-    caption: "Representative stock visual — replace with authentic SIDCO Coimbatore workshop photo",
-    focal_point: "center center",
-    section_target: "MANUFACTURING_PROCESS",
-    service_slug: "custom-metal-fabrication",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Littleport,_Tailormade_Metal_Fabrication_-_geograph.org.uk_-_6825822.jpg",
-    creator_name: "Michael Garlick",
-    license_type: "CC BY-SA 2.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 10,
-  },
-  {
-    slot_key: "manufacturing-tig-welding",
-    title: "Representative TIG Welding Process",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/tig-welding.webp",
-    poster_url: null,
-    alt_text: "Representative TIG welding process — not an actual SANRA workshop photograph",
-    caption: "Representative stock visual — replace with authentic SANRA welding bay photo",
-    focal_point: "center center",
-    section_target: "MANUFACTURING_PROCESS",
-    service_slug: "stainless-steel-fabrication",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Orbital_welding_-_SXMF_1.jpg",
-    creator_name: "Benjam126",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 11,
-  },
-  {
-    slot_key: "manufacturing-mig-welding",
-    title: "Representative MIG / Arc Welding Process",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/mig-welding.webp",
-    poster_url: null,
-    alt_text: "Representative steel welding process — not an actual SANRA workshop photograph",
-    caption: "Representative stock visual",
-    focal_point: "center center",
-    section_target: "SERVICES",
-    service_slug: "mild-steel-fabrication",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Welding_the_substation_building_onto_the_existing_embedded_steel_plate_in_Queens._(49214573201).jpg",
-    creator_name: "MTA Capital Construction Mega Projects",
-    license_type: "CC BY 2.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 12,
-  },
-  {
-    slot_key: "manufacturing-ss-polishing",
-    title: "Representative Metal Finishing & Polishing",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/stainless-steel-polishing.webp",
-    poster_url: null,
-    alt_text: "Representative metalworking and finishing shop — not an actual SANRA workshop photograph",
-    caption: "Representative stock visual",
-    focal_point: "center center",
-    section_target: "MANUFACTURING_PROCESS",
-    service_slug: "stainless-steel-fabrication",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Locksmith_and_Keycutting_shop,_Chabahil.jpg",
-    creator_name: "Christopher J. Fynn",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 13,
-  },
-  {
-    slot_key: "material-brushed-ss",
-    title: "Brushed Stainless Steel Material Close-Up",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/brushed-stainless-steel.webp",
-    poster_url: null,
-    alt_text: "Brushed stainless steel surface texture",
-    caption: "Representative material texture",
-    focal_point: "center center",
-    section_target: "MATERIALS_FINISHES",
-    service_slug: "stainless-steel-fabrication",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Brushed_316_Stainless_Steel_Lettering.png",
-    creator_name: "Nauticalite",
-    license_type: "CC BY-SA 4.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 14,
-  },
-  {
-    slot_key: "material-architectural-drawings",
-    title: "Architectural Drawings & Component Specification",
-    media_type: "IMAGE",
-    asset_url: "/images/concepts/architectural-drawings.webp",
-    poster_url: null,
-    alt_text: "Illustrative architectural drawing reference",
-    caption: "Representative drawing reference",
-    focal_point: "center center",
-    section_target: "SERVICES",
-    service_slug: "metal-components-for-interior-projects",
-    project_id: null,
-    replacement_status: "TEMPORARY_STOCK",
-    source_url: "https://commons.wikimedia.org/wiki/File:Architectural_drawing_001.png",
-    creator_name: "ProfDEH",
-    license_type: "CC BY-SA 3.0",
-    acquired_at: "2026-12-07",
-    published: true,
-    sort_order: 15,
-  },
-  {
-    slot_key: "product-pedestal-frame",
-    title: "SANRA Welded Pedestal Frame",
-    media_type: "IMAGE",
-    asset_url: "/images/sanra-pedestal-frame.webp",
-    poster_url: null,
-    alt_text: "Welded mild steel architectural pedestal frame fabricated by Indian Make Steel Industries in SIDCO Coimbatore",
-    caption: "Original SANRA LIVING welded mild steel table base",
-    focal_point: "center center",
-    section_target: "HOMEPAGE_COLLECTIONS",
-    service_slug: "custom-table-bases-and-furniture-frames",
-    project_id: null,
-    replacement_status: "ORIGINAL_COMPANY_MEDIA",
-    source_url: null,
-    creator_name: "Indian Make Steel Industries",
-    license_type: "Proprietary Company Media",
-    acquired_at: "2026-12-01",
-    published: true,
-    sort_order: 16,
-  },
-  {
-    slot_key: "product-granite-dining",
-    title: "SANRA Granite & Stainless Steel Dining Set",
-    media_type: "IMAGE",
-    asset_url: "/images/sanra-granite-dining-set.webp",
-    poster_url: null,
-    alt_text: "Six-seater stainless steel and granite top dining set manufactured by SANRA LIVING",
-    caption: "Original SANRA LIVING stainless steel and granite dining set",
-    focal_point: "center 45%",
-    section_target: "HOMEPAGE_COLLECTIONS",
-    service_slug: "commercial-furniture-manufacturing",
-    project_id: null,
-    replacement_status: "ORIGINAL_COMPANY_MEDIA",
-    source_url: null,
-    creator_name: "Indian Make Steel Industries",
-    license_type: "Proprietary Company Media",
-    acquired_at: "2026-12-01",
-    published: true,
-    sort_order: 17,
-  },
-  {
-    slot_key: "manufacturing-process-video",
-    title: "Factory Fabrication Process Video Slot",
-    media_type: "VIDEO",
-    asset_url: "",
-    poster_url: "/images/concepts/fabrication-jig-assembly.webp",
-    alt_text: "Factory fabrication process video placeholder",
-    caption: "Optional video slot — upload an MP4/WebM clip and set published=true when ready",
-    focal_point: "center center",
-    section_target: "MANUFACTURING_PROCESS",
     service_slug: null,
     project_id: null,
-    replacement_status: "REPLACEMENT_REQUIRED",
+    replacement_status: "TEMPORARY_STOCK",
+    provenance_type: "LICENSED_STOCK",
     source_url: null,
     creator_name: null,
     license_type: null,
     acquired_at: "2026-12-07",
-    published: false,
+    replaced_at: null,
+    published: true,
+    ...partial,
+  };
+}
+
+export const DEFAULT_MEDIA_REGISTRY: Omit<MediaAssetRecord, "id">[] = [
+  slot({
+    slot_key: "hero-architectural-interior",
+    title: "Homepage Hero (Architectural Interior)",
+    asset_url: "/images/concepts/arch-interior-hero.webp",
+    alt_text:
+      "Architectural interior concept showcasing custom steel framing, natural wood, and stone surfaces",
+    caption: "Illustrative architectural concept — replace with authentic SANRA installation photo",
+    section_target: "HOMEPAGE_HERO",
+    service_slug: "architectural-interior-metalwork",
+    source_url:
+      "https://commons.wikimedia.org/wiki/File:California_Mid-Century_Modern_Home_with_open-beam_ceiling_1960.jpg",
+    creator_name: "GeorgeLouis",
+    license_type: "CC BY-SA 3.0",
+    sort_order: 1,
+  }),
+  slot({
+    slot_key: "homepage-service-metalwork",
+    title: "Homepage Service Card 01 — Architectural Metalwork",
+    asset_url: "/images/concepts/architectural-steel-glass-partition.webp",
+    alt_text: "Illustrative architectural steel and glass partition framing",
+    section_target: "HOMEPAGE_SERVICES",
+    service_slug: "architectural-interior-metalwork",
+    sort_order: 2,
+  }),
+  slot({
+    slot_key: "homepage-service-fabrication",
+    title: "Homepage Service Card 02 — Custom Metal Fabrication",
+    asset_url: "/images/concepts/fabrication-jig-assembly.webp",
+    alt_text: "Representative steel frame fabrication jig and assembly",
+    section_target: "HOMEPAGE_SERVICES",
+    service_slug: "custom-metal-fabrication",
+    provenance_type: "REPRESENTATIVE_FACTORY",
+    sort_order: 3,
+  }),
+  slot({
+    slot_key: "homepage-service-retail",
+    title: "Homepage Service Card 03 — Retail Fixtures & Shelving",
+    asset_url: "/images/concepts/custom-retail-metal-display-fixture.webp",
+    alt_text: "Illustrative boutique retail display fixtures and garment racks",
+    section_target: "HOMEPAGE_SERVICES",
+    service_slug: "retail-display-fixtures",
+    sort_order: 4,
+  }),
+  slot({
+    slot_key: "homepage-service-commercial",
+    title: "Homepage Service Card 04 — Commercial & OEM Furniture",
+    asset_url: "/images/concepts/steel-wood-furniture.webp",
+    alt_text: "Illustrative commercial steel and wood furniture concept",
+    section_target: "HOMEPAGE_SERVICES",
+    service_slug: "commercial-furniture-manufacturing",
+    sort_order: 5,
+  }),
+  slot({
+    slot_key: "app-metal-room-divider",
+    title: "Architectural Application — Decorative Metal Divider",
+    asset_url: "/images/concepts/metal-room-divider.webp",
+    alt_text: "Illustrative architectural metal screen and room divider",
+    section_target: "ARCHITECTURAL_APPLICATIONS",
+    service_slug: "decorative-metal-partitions",
+    sort_order: 6,
+  }),
+  slot({
+    slot_key: "app-staircase-metalwork",
+    title: "Architectural Application — Staircase & Balustrades",
+    asset_url: "/images/concepts/staircase-metalwork.webp",
+    alt_text: "Illustrative architectural steel staircase metalwork",
+    section_target: "ARCHITECTURAL_APPLICATIONS",
+    service_slug: "architectural-interior-metalwork",
+    sort_order: 7,
+  }),
+  slot({
+    slot_key: "app-console-counter",
+    title: "Architectural Application — Reception & Console Frames",
+    asset_url: "/images/concepts/console-counter-frame.webp",
+    alt_text: "Illustrative hotel reception console and counter structure",
+    section_target: "ARCHITECTURAL_APPLICATIONS",
+    service_slug: "custom-console-and-counter-frames",
+    sort_order: 8,
+  }),
+  slot({
+    slot_key: "concept-hospitality-interior",
+    title: "Concept Gallery — Hospitality Dining Interior",
+    asset_url: "/images/concepts/hospitality-interior.webp",
+    alt_text: "Illustrative contemporary hospitality dining room interior",
+    section_target: "CONCEPT_GALLERY",
+    service_slug: "commercial-furniture-manufacturing",
+    sort_order: 9,
+  }),
+  slot({
+    slot_key: "concept-retail-shelving",
+    title: "Concept Gallery — Open-Frame Metal Shelving",
+    asset_url: "/images/concepts/retail-shelving-system.webp",
+    alt_text: "Illustrative metal shelving assembly and display frame",
+    section_target: "CONCEPT_GALLERY",
+    service_slug: "metal-shelving-and-display-frames",
+    sort_order: 10,
+  }),
+  slot({
+    slot_key: "architects-drawings",
+    title: "Architects Page — Drawings & BOQ Collaboration",
+    asset_url: "/images/concepts/architectural-drawings.webp",
+    alt_text: "Illustrative architectural drawings and elevation documentation",
+    section_target: "ARCHITECTS_PAGE",
+    service_slug: "metal-components-for-interior-projects",
+    sort_order: 11,
+  }),
+  slot({
+    slot_key: "manufacturing-pipe-cutting",
+    title: "Manufacturing Page — Steel Pipe Cutting",
+    asset_url: "/images/concepts/steel-pipe-cutting.webp",
+    alt_text: "Representative steel pipe cutting process — not a SANRA workshop photograph",
+    section_target: "MANUFACTURING_PAGE",
+    provenance_type: "REPRESENTATIVE_FACTORY",
+    sort_order: 12,
+  }),
+  slot({
+    slot_key: "manufacturing-tig-welding",
+    title: "Manufacturing Page — TIG Welding",
+    asset_url: "/images/concepts/metal-fabrication-welding-process.webp",
+    alt_text: "Representative TIG welding process — not a SANRA workshop photograph",
+    section_target: "MANUFACTURING_PAGE",
+    provenance_type: "REPRESENTATIVE_FACTORY",
+    sort_order: 13,
+  }),
+  slot({
+    slot_key: "manufacturing-mig-welding",
+    title: "Manufacturing Page — MIG & Arc Welding",
+    asset_url: "/images/concepts/mig-welding.webp",
+    alt_text: "Representative steel welding process — not a SANRA workshop photograph",
+    section_target: "MANUFACTURING_PAGE",
+    provenance_type: "REPRESENTATIVE_FACTORY",
+    sort_order: 14,
+  }),
+  slot({
+    slot_key: "manufacturing-polishing",
+    title: "Manufacturing Page — Stainless Steel Polishing",
+    asset_url: "/images/concepts/stainless-steel-polishing.webp",
+    alt_text: "Representative metal finishing and polishing — not a SANRA workshop photograph",
+    section_target: "MANUFACTURING_PAGE",
+    provenance_type: "REPRESENTATIVE_FACTORY",
+    sort_order: 15,
+  }),
+  slot({
+    slot_key: "materials-brushed-ss",
+    title: "Materials Page — Brushed Stainless Steel",
+    asset_url: "/images/concepts/brushed-stainless-steel-finish.webp",
+    alt_text: "Brushed stainless steel surface texture",
+    section_target: "MATERIALS_PAGE",
+    service_slug: "stainless-steel-fabrication",
+    sort_order: 16,
+  }),
+  slot({
+    slot_key: "about-hero-visual",
+    title: "About Page — Editorial Visual",
+    asset_url: "/images/concepts/arch-interior-hero.webp",
+    alt_text: "Illustrative architectural interior metalwork concept",
+    section_target: "ABOUT_PAGE",
+    sort_order: 17,
+  }),
+  slot({
+    slot_key: "industries-default-visual",
+    title: "Industry Pages — Featured Commercial Visual",
+    asset_url: "/images/concepts/hospitality-interior.webp",
+    alt_text: "Illustrative commercial interior furniture and metalwork",
+    section_target: "INDUSTRY_PAGES",
     sort_order: 18,
-  },
+  }),
+  slot({
+    slot_key: "knowledge-default-cover",
+    title: "Knowledge Centre — Default Article Cover",
+    asset_url: "/images/concepts/architectural-drawings.webp",
+    alt_text: "Illustrative architectural specification and fabrication guide cover",
+    section_target: "KNOWLEDGE_CENTRE",
+    sort_order: 19,
+  }),
+  slot({
+    slot_key: "social-og-default",
+    title: "Default Social Sharing Image (OG / Twitter)",
+    asset_url: "/og-default.png",
+    alt_text: "SANRA LIVING — Architectural Metalwork, Custom Steel Fabrication & Commercial Furniture",
+    section_target: "SOCIAL_OG",
+    replacement_status: "ORIGINAL_COMPANY_MEDIA",
+    provenance_type: "ORIGINAL_SANRA_FACTORY",
+    sort_order: 20,
+  }),
+  slot({
+    slot_key: "manufacturing-process-video",
+    title: "Fabrication Process Video (Optional)",
+    media_type: "VIDEO",
+    asset_url: "",
+    poster_url: "/images/concepts/fabrication-jig-assembly.webp",
+    alt_text: "Short fabrication process video slot",
+    caption: "Upload MP4/WebM clip + lightweight poster image and set Published to enable click-to-play video",
+    section_target: "MANUFACTURING_PAGE",
+    replacement_status: "REPLACEMENT_REQUIRED",
+    provenance_type: "REPRESENTATIVE_FACTORY",
+    published: false,
+    sort_order: 21,
+  }),
 ];
+
+function normalizeRecord(raw: Record<string, unknown>, idx: number): MediaAssetRecord {
+  const provenanceRaw = String(raw.provenance_type ?? "LICENSED_STOCK");
+  const provenance_type = (
+    provenanceRaw in PROVENANCE_LABELS ? provenanceRaw : "LICENSED_STOCK"
+  ) as MediaProvenanceType;
+
+  return {
+    id: String(raw.id ?? `default-${idx + 1}`),
+    slot_key: String(raw.slot_key ?? ""),
+    title: String(raw.title ?? ""),
+    media_type: raw.media_type === "VIDEO" ? "VIDEO" : "IMAGE",
+    asset_url: String(raw.asset_url ?? ""),
+    mobile_asset_url: (raw.mobile_asset_url as string | null) ?? null,
+    poster_url: (raw.poster_url as string | null) ?? null,
+    previous_asset_url: (raw.previous_asset_url as string | null) ?? null,
+    previous_mobile_asset_url: (raw.previous_mobile_asset_url as string | null) ?? null,
+    previous_poster_url: (raw.previous_poster_url as string | null) ?? null,
+    previous_provenance: (raw.previous_provenance as string | null) ?? null,
+    alt_text: String(raw.alt_text ?? ""),
+    caption: (raw.caption as string | null) ?? null,
+    focal_point: String(raw.focal_point ?? "center center"),
+    section_target: String(raw.section_target ?? "GENERAL"),
+    service_slug: (raw.service_slug as string | null) ?? null,
+    project_id: (raw.project_id as string | null) ?? null,
+    replacement_status: (raw.replacement_status as MediaReplacementStatus) ?? "TEMPORARY_STOCK",
+    provenance_type,
+    source_url: (raw.source_url as string | null) ?? null,
+    creator_name: (raw.creator_name as string | null) ?? null,
+    license_type: (raw.license_type as string | null) ?? null,
+    acquired_at: (raw.acquired_at as string | null) ?? null,
+    replaced_at: (raw.replaced_at as string | null) ?? null,
+    published: Boolean(raw.published),
+    sort_order: Number(raw.sort_order ?? idx),
+  };
+}
 
 export async function listMediaRegistry(): Promise<MediaAssetRecord[]> {
   try {
@@ -413,7 +344,26 @@ export async function listMediaRegistry(): Promise<MediaAssetRecord[]> {
       .order("created_at", { ascending: true });
 
     if (!error && data && data.length > 0) {
-      return data as MediaAssetRecord[];
+      const dbMap = new Map(
+        (data as Record<string, unknown>[]).map((row, idx) => {
+          const norm = normalizeRecord(row, idx);
+          return [norm.slot_key, norm];
+        })
+      );
+      // Merge with DEFAULT_MEDIA_REGISTRY so newly added slots always appear
+      const merged: MediaAssetRecord[] = [];
+      for (let i = 0; i < DEFAULT_MEDIA_REGISTRY.length; i++) {
+        const def = DEFAULT_MEDIA_REGISTRY[i];
+        const existing = dbMap.get(def.slot_key);
+        if (existing) {
+          merged.push(existing);
+          dbMap.delete(def.slot_key);
+        } else {
+          merged.push({ ...def, id: `default-${i + 1}` });
+        }
+      }
+      for (const extra of dbMap.values()) merged.push(extra);
+      return merged;
     }
   } catch {
     // Graceful fallback before migration or when empty
@@ -425,9 +375,46 @@ export async function listMediaRegistry(): Promise<MediaAssetRecord[]> {
   }));
 }
 
-export async function getMediaAssetBySlot(
-  slotKey: string
-): Promise<MediaAssetRecord | null> {
-  const all = await listMediaRegistry();
-  return all.find((item) => item.slot_key === slotKey && item.published) ?? null;
+export const getCachedWebsiteVisualsMap = unstable_cache(
+  async (): Promise<Record<string, MediaAssetRecord>> => {
+    const all = await listMediaRegistry();
+    const map: Record<string, MediaAssetRecord> = {};
+    for (const item of all) {
+      if (item.published) map[item.slot_key] = item;
+    }
+    return map;
+  },
+  ["sanra-website-visuals-map"],
+  { revalidate: 300, tags: ["sanra-website-visuals"] }
+);
+
+export function resolveVisualSlot(
+  visualsMap: Record<string, MediaAssetRecord>,
+  slotKey: string,
+  fallbackUrl: string,
+  fallbackAlt: string
+) {
+  const rec = visualsMap[slotKey];
+  if (!rec || !rec.asset_url) {
+    return {
+      desktopUrl: fallbackUrl,
+      mobileUrl: fallbackUrl,
+      alt: fallbackAlt,
+      caption: null as string | null,
+      focalPoint: "center center",
+      isIllustrative: true,
+    };
+  }
+  const isOriginal =
+    rec.provenance_type === "ORIGINAL_SANRA_FACTORY" ||
+    rec.provenance_type === "VERIFIED_SANRA_PROJECT" ||
+    rec.provenance_type === "ORIGINAL_PRODUCT_PHOTO";
+  return {
+    desktopUrl: rec.asset_url,
+    mobileUrl: rec.mobile_asset_url || rec.asset_url,
+    alt: rec.alt_text || fallbackAlt,
+    caption: rec.caption,
+    focalPoint: rec.focal_point || "center center",
+    isIllustrative: !isOriginal,
+  };
 }

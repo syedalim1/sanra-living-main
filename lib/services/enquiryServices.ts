@@ -52,7 +52,7 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       {
         title: "Framed Steel & Glass Partition Study",
         caption: "Illustrative fabrication study for clean welded interior metal framing.",
-        imageSrc: "/images/concepts/steel-glass-partition.webp",
+        imageSrc: "/images/concepts/architectural-steel-glass-partition.webp",
         imageAlt: "Illustrative steel and glass partition study",
       },
     ],
@@ -148,7 +148,7 @@ export const ENQUIRY_SERVICES: ServiceDefinition[] = [
       "Retail environments demand crisp welds, consistent finishes across every store, and durable coatings that resist hanger and foot-traffic wear. SANRA LIVING fabricates custom steel retail fixtures from store design drawings.",
     feasibilityNote:
       "Bespoke retail fixture packages are reviewed as drawing-based enquiries subject to technical feasibility and batch MOQ.",
-    heroImage: "/images/concepts/retail-garment-racks.webp",
+    heroImage: "/images/concepts/custom-retail-metal-display-fixture.webp",
     heroImageAlt: "Illustrative boutique retail garment display fixtures",
     heroIsIllustrative: true,
     applications: [

@@ -32,6 +32,12 @@
 
 ---
 
+- **Open Graph & Social Sharing:** Generated `public/og-default.png` (1200×630) preserving the original SANRA LIVING logo on an architectural charcoal/ivory composition. Updated `app/layout.tsx` and `app/(public)/page.tsx` titles (`Custom Metal Fabrication Coimbatore | SANRA LIVING`) and meta descriptions, and removed meta `keywords` tag reliance.
+- **Descriptive Image Filenames & Alt Text:** Assigned descriptive SEO filenames (`architectural-steel-glass-partition.webp`, `custom-retail-metal-display-fixture.webp`, `brushed-stainless-steel-finish.webp`, `metal-fabrication-welding-process.webp`) with accurate alt text distinguishing illustrative concepts from completed work.
+- **Knowledge Centre Drafts:** Prepared 17 practical drafts (kept in `DRAFT` status until owner/technical review).
+
+---
+
 ## 3. Structured Data (`lib/seo/structuredData.ts`)
 
 | Schema Type | Where Implemented | Notes |

@@ -217,4 +217,84 @@ export const DRAFT_KNOWLEDGE_ARTICLES: SeedKnowledgeArticle[] = [
     meta_description:
       "Benefits of partnering directly with a Coimbatore steel furniture and fabrication manufacturer.",
   },
+  {
+    slug: "custom-metal-fabrication-for-interior-designers-in-coimbatore",
+    title: "Custom Metal Fabrication for Interior Designers in Coimbatore",
+    category: "Architect Resources",
+    excerpt:
+      "How design studios in Coimbatore and Tamil Nadu collaborate with a factory-direct steel fabricator without design competition.",
+    body_markdown:
+      "Interior design studios need a fabrication partner who executes elevations accurately while respecting studio client relationships.\n\nAt SIDCO Industrial Estate, Kurichi, Coimbatore, Indian Make Steel Industries works strictly as a manufacturing and fabrication partner—reviewing drawings, producing sample swatches, and fabricating Mild Steel and Stainless Steel frames for residential, hospitality, and retail projects.",
+    author_name: "SANRA Editorial Desk",
+    reviewer_name: "Pending Technical Review",
+    sources_text: "Indian Make Steel Industries, Coimbatore",
+    status: "DRAFT",
+    seo_title: "Custom Metal Fabrication for Interior Designers Coimbatore | SANRA LIVING",
+    meta_description:
+      "Partnering with a Coimbatore custom steel fabricator for interior design projects.",
+  },
+  {
+    slug: "how-to-submit-fabrication-drawings-and-boq",
+    title: "How to Submit Fabrication Drawings and BOQ",
+    category: "Commercial Project Planning",
+    excerpt:
+      "Preparing PDF elevations, DWG/DXF/SKP files, and itemized schedules for fast feasibility and quotation review.",
+    body_markdown:
+      "Submitting complete drawing packages speeds up technical feasibility and quotation accuracy.\n\nInclude overall dimensions (L x W x H), preferred material (MS or SS), finish specification, quantities per line item, and target delivery city. Use our 4-step Project Quote form to attach PDF, CAD, or BOQ spreadsheets privately.",
+    author_name: "SANRA Editorial Desk",
+    reviewer_name: "Pending Technical Review",
+    sources_text: "SANRA LIVING Project Quote Desk",
+    status: "DRAFT",
+    seo_title: "How to Submit Fabrication Drawings and BOQ | SANRA LIVING",
+    meta_description:
+      "Guide to submitting architectural drawings and BOQs for custom metal fabrication quotes.",
+  },
+  {
+    slug: "ms-vs-ss-for-architectural-interior-metalwork",
+    title: "MS vs SS for Architectural Interior Metalwork",
+    category: "Architectural Metalwork",
+    excerpt:
+      "Selecting Mild Steel or Stainless Steel for interior partitions, console frames, shelving, and hospitality fixtures.",
+    body_markdown:
+      "Mild Steel (MS) offers crisp edges and matte or custom powder-coated finishes for dry indoor architectural metalwork.\n\nStainless Steel (SS) provides bare-metal corrosion resistance for high-moisture zones, brushed metallic accents, and easy-wipe commercial surfaces. Confirm project environment and finish expectations before quoting.",
+    author_name: "SANRA Editorial Desk",
+    reviewer_name: "Pending Technical Review",
+    sources_text: "SANRA LIVING Materials & Finishes Guide",
+    status: "DRAFT",
+    seo_title: "MS vs SS for Architectural Interior Metalwork | SANRA LIVING",
+    meta_description:
+      "Comparing Mild Steel and Stainless Steel for interior architectural metalwork.",
+  },
+  {
+    slug: "selecting-finishes-for-metal-partitions-and-retail-fixtures",
+    title: "Selecting Finishes for Metal Partitions and Retail Fixtures",
+    category: "Finishing and Maintenance",
+    excerpt:
+      "Balancing visual tone, scratch resistance, and batch consistency across partitions and retail displays.",
+    body_markdown:
+      "Matte black and textured charcoal powder coats remain popular for interior partitions and garment racks, while brushed satin Stainless Steel helps conceal everyday handling marks.\n\nFor multi-store retail rollouts, request physical finish swatches before batch production so colour and sheen remain consistent across deliveries.",
+    author_name: "SANRA Editorial Desk",
+    reviewer_name: "Pending Technical Review",
+    sources_text: "SANRA LIVING Finishing Practice",
+    status: "DRAFT",
+    seo_title: "Finishes for Metal Partitions and Retail Fixtures | SANRA LIVING",
+    meta_description:
+      "How to select powder-coated and brushed steel finishes for partitions and retail fixtures.",
+  },
+  {
+    slug: "choosing-a-custom-metal-fabrication-partner",
+    title: "Choosing a Custom Metal Fabrication Partner",
+    category: "Custom Fabrication",
+    excerpt:
+      "Practical criteria for evaluating weld quality, jig repeatability, material transparency, and GST invoicing.",
+    body_markdown:
+      "When selecting a custom metal fabrication partner for commercial or architectural work, verify which processes are handled in-house vs. coordinated externally, confirm dimensional jigging for repeat batches, and review sample welds and finishes prior to bulk commitment.",
+    author_name: "SANRA Editorial Desk",
+    reviewer_name: "Pending Technical Review",
+    sources_text: "Indian Make Steel Industries",
+    status: "DRAFT",
+    seo_title: "Choosing a Custom Metal Fabrication Partner | SANRA LIVING",
+    meta_description:
+      "Key criteria for architects and contractors selecting a custom steel fabricator.",
+  },
 ];

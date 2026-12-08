@@ -3,7 +3,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import EditorialPageHeader from "@/components/public/EditorialPageHeader";
+import MediaVideoPlayer from "@/components/public/MediaVideoPlayer";
 import { getFactoryMediaSet } from "@/lib/media/factoryMedia";
+import { getCachedWebsiteVisualsMap } from "@/lib/media/registry";
 import { company, WORKING_HOURS, whatsappHref } from "@/lib/company";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -123,8 +125,10 @@ const PROCESS_STEPS = [
   },
 ];
 
-export default function ManufacturingPage() {
+export default async function ManufacturingPage() {
   const media = getFactoryMediaSet();
+  const visuals = await getCachedWebsiteVisualsMap().catch(() => ({}));
+  const processVideo = visuals["manufacturing-process-video"];
 
   const breadcrumbJsonLd = {
     "@context": "https://schema.org",
@@ -188,6 +192,22 @@ export default function ManufacturingPage() {
               </div>
             ))}
           </div>
+
+          {processVideo && processVideo.asset_url && (
+            <div className="mt-12 max-w-3xl">
+              <p className="sanra-label mb-3">Fabrication Process Video</p>
+              <MediaVideoPlayer
+                src={processVideo.asset_url}
+                posterUrl={processVideo.poster_url}
+                title={processVideo.title}
+                caption={processVideo.caption}
+                isIllustrative={
+                  processVideo.provenance_type !== "ORIGINAL_SANRA_FACTORY" &&
+                  processVideo.provenance_type !== "VERIFIED_SANRA_PROJECT"
+                }
+              />
+            </div>
+          )}
         </div>
       </section>
 
@@ -219,6 +239,22 @@ export default function ManufacturingPage() {
               </div>
             ))}
           </div>
+
+          {processVideo && processVideo.asset_url && (
+            <div className="mt-12 max-w-3xl">
+              <p className="sanra-label mb-3">Fabrication Process Video</p>
+              <MediaVideoPlayer
+                src={processVideo.asset_url}
+                posterUrl={processVideo.poster_url}
+                title={processVideo.title}
+                caption={processVideo.caption}
+                isIllustrative={
+                  processVideo.provenance_type !== "ORIGINAL_SANRA_FACTORY" &&
+                  processVideo.provenance_type !== "VERIFIED_SANRA_PROJECT"
+                }
+              />
+            </div>
+          )}
         </div>
       </section>
 
@@ -245,28 +281,80 @@ export default function ManufacturingPage() {
           </ol>
 
           <div className="sanra-grid-3">
-            {[media.workshop, media.welding, media.finishing].map((asset, idx) => (
-              <figure key={`${asset.src}-${idx}`} className="sanra-media-frame">
+            {[
+              {
+                src: "/images/concepts/steel-pipe-cutting.webp",
+                alt: "Representative steel pipe cutting process — not an actual SANRA factory photograph",
+                title: "01 · Steel Pipe Cutting",
+                note: "Representative stock visual — not a SANRA facility",
+              },
+              {
+                src: "/images/concepts/mig-welding.webp",
+                alt: "Representative MIG and arc welding process — not an actual SANRA workshop photograph",
+                title: "02 · MIG & Arc Welding",
+                note: "Representative stock visual — not a SANRA worker",
+              },
+              {
+                src: media.welding.src,
+                alt: media.welding.alt,
+                title: "03 · TIG Welding",
+                note: media.welding.label,
+              },
+              {
+                src: "/images/concepts/metal-grinding.webp",
+                alt: "Representative metal drilling and grinding process — not an actual SANRA workshop photograph",
+                title: "04 · Drilling & Grinding",
+                note: "Representative stock visual — not a SANRA facility",
+              },
+              {
+                src: media.finishing.src,
+                alt: media.finishing.alt,
+                title: "05 · Stainless Steel Polishing",
+                note: media.finishing.label,
+              },
+              {
+                src: media.workshop.src,
+                alt: media.workshop.alt,
+                title: "06 · Jigs, Assembly & Packing",
+                note: media.workshop.label,
+              },
+            ].map((item) => (
+              <figure key={item.title} className="sanra-media-frame">
                 <div className="relative aspect-[4/3] w-full">
                   <Image
-                    src={asset.src}
-                    alt={asset.alt}
+                    src={item.src}
+                    alt={item.alt}
                     fill
                     sizes="(max-width: 760px) 94vw, 31vw"
                     className="object-cover"
                   />
-                  {asset.isRepresentative && (
-                    <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
-                      Representative Visual
-                    </span>
-                  )}
+                  <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
+                    Representative Visual
+                  </span>
                 </div>
-                <figcaption className="sanra-media-caption px-1 pb-2">
-                  <span>{asset.label}</span>
+                <figcaption className="px-1 py-3 space-y-1">
+                  <strong className="block text-sm text-[var(--ink)]">{item.title}</strong>
+                  <span className="block text-xs text-[var(--muted)]">{item.note}</span>
                 </figcaption>
               </figure>
             ))}
           </div>
+
+          {processVideo && processVideo.asset_url && (
+            <div className="mt-12 max-w-3xl">
+              <p className="sanra-label mb-3">Fabrication Process Video</p>
+              <MediaVideoPlayer
+                src={processVideo.asset_url}
+                posterUrl={processVideo.poster_url}
+                title={processVideo.title}
+                caption={processVideo.caption}
+                isIllustrative={
+                  processVideo.provenance_type !== "ORIGINAL_SANRA_FACTORY" &&
+                  processVideo.provenance_type !== "VERIFIED_SANRA_PROJECT"
+                }
+              />
+            </div>
+          )}
         </div>
       </section>
 
@@ -321,6 +409,22 @@ export default function ManufacturingPage() {
               )}
             </div>
           </div>
+
+          {processVideo && processVideo.asset_url && (
+            <div className="mt-12 max-w-3xl">
+              <p className="sanra-label mb-3">Fabrication Process Video</p>
+              <MediaVideoPlayer
+                src={processVideo.asset_url}
+                posterUrl={processVideo.poster_url}
+                title={processVideo.title}
+                caption={processVideo.caption}
+                isIllustrative={
+                  processVideo.provenance_type !== "ORIGINAL_SANRA_FACTORY" &&
+                  processVideo.provenance_type !== "VERIFIED_SANRA_PROJECT"
+                }
+              />
+            </div>
+          )}
         </div>
       </section>
     </div>

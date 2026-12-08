@@ -8,12 +8,16 @@ import PublishedProjectsPreview from "@/components/public/PublishedProjectsPrevi
 import ServiceCard from "@/components/public/ServiceCard";
 import ProjectCard from "@/components/public/ProjectCard";
 import { company, whatsappHref, SOCIAL } from "@/lib/company";
+import { getCachedWebsiteVisualsMap, resolveVisualSlot } from "@/lib/media/registry";
+import {
+  getCachedPublicSets,
+  getPublicCatalogProducts,
+} from "@/lib/catalog/publicCatalogService";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
-const HOME_TITLE =
-  "SANRA LIVING | Architectural Metalwork, Custom Steel Fabrication & Commercial Furniture | Coimbatore";
+const HOME_TITLE = "Custom Metal Fabrication Coimbatore | SANRA LIVING";
 const HOME_DESCRIPTION =
-  "Architectural metalwork, custom steel fabrication and commercial furniture manufacturing for architects, interior designers and commercial projects. Manufactured by Indian Make Steel Industries, SIDCO, Coimbatore.";
+  "Custom MS and stainless steel fabrication, architectural metalwork and commercial furniture manufacturing for architects and interior designers in Coimbatore.";
 
 export const metadata: Metadata = {
   title: HOME_TITLE,
@@ -75,7 +79,7 @@ const visualServices = [
     specNote: "Drawing-based enquiry · Subject to technical feasibility",
     href: "/services/architectural-interior-metalwork",
     ctaLabel: "Explore metalwork",
-    imageSrc: "/images/concepts/steel-glass-partition.webp",
+    imageSrc: "/images/concepts/architectural-steel-glass-partition.webp",
     imageAlt: "Illustrative architectural steel and glass partition framing",
     isIllustrative: true,
   },
@@ -84,7 +88,7 @@ const visualServices = [
     title: "Custom Metal Fabrication",
     description:
       "Bespoke Mild Steel and Stainless Steel assemblies fabricated from architectural drawings, CAD files, and project BOQs.",
-    specNote: "Economy, Standard & Heavy Duty structural builds",
+    specNote: "Economy, Standard & Heavy Duty frame builds",
     href: "/services/custom-metal-fabrication",
     ctaLabel: "Explore fabrication",
     imageSrc: "/images/concepts/fabrication-jig-assembly.webp",
@@ -99,7 +103,7 @@ const visualServices = [
     specNote: "Consistent batch finishing · Flat-pack options",
     href: "/services/retail-display-fixtures",
     ctaLabel: "Explore retail fixtures",
-    imageSrc: "/images/concepts/retail-garment-racks.webp",
+    imageSrc: "/images/concepts/custom-retail-metal-display-fixture.webp",
     imageAlt: "Illustrative boutique retail display fixtures and garment racks",
     isIllustrative: true,
   },
@@ -239,7 +243,76 @@ const faqs = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const [visuals, catalogProducts, catalogSets] = await Promise.all([
+    getCachedWebsiteVisualsMap().catch(() => ({})),
+    getPublicCatalogProducts().catch(() => []),
+    getCachedPublicSets().catch(() => []),
+  ]);
+
+  const hasChairs = catalogProducts.some((p) => p.product_type === "CHAIR");
+  const hasTables = catalogProducts.some((p) => p.product_type === "TABLE");
+  const hasGranite = catalogProducts.some((p) =>
+    `${p.name} ${p.category} ${(p.material_tags ?? []).join(" ")}`.toLowerCase().includes("granite")
+  );
+  const dynamicCatalogueLinks = [
+    { label: "All Furniture", href: "/products" },
+    ...(hasChairs ? [{ label: "Steel Chairs", href: "/collections/steel-chairs" }] : []),
+    ...(hasTables ? [{ label: "Steel Tables", href: "/collections/steel-tables" }] : []),
+    ...(hasGranite ? [{ label: "Granite Dining Tables", href: "/collections/granite-dining-tables" }] : []),
+    ...(catalogSets.length > 0 ? [{ label: "Configurable Sets", href: "/sets" }] : []),
+    { label: "Custom Furniture Enquiry", href: "/request-project-quote" },
+  ];
+  const heroVisual = resolveVisualSlot(
+    visuals,
+    "hero-architectural-interior",
+    "/images/concepts/arch-interior-hero.webp",
+    "Architectural interior concept showcasing custom steel framing, natural wood, and stone surfaces"
+  );
+  const svc1Visual = resolveVisualSlot(
+    visuals,
+    "homepage-service-metalwork",
+    "/images/concepts/architectural-steel-glass-partition.webp",
+    "Illustrative architectural steel and glass partition framing"
+  );
+  const svc2Visual = resolveVisualSlot(
+    visuals,
+    "homepage-service-fabrication",
+    "/images/concepts/fabrication-jig-assembly.webp",
+    "Representative steel frame fabrication jig and assembly"
+  );
+  const svc3Visual = resolveVisualSlot(
+    visuals,
+    "homepage-service-retail",
+    "/images/concepts/custom-retail-metal-display-fixture.webp",
+    "Illustrative boutique retail display fixtures and garment racks"
+  );
+  const svc4Visual = resolveVisualSlot(
+    visuals,
+    "homepage-service-commercial",
+    "/images/concepts/steel-wood-furniture.webp",
+    "Illustrative commercial steel and wood furniture concept"
+  );
+  const mfgVisual = resolveVisualSlot(
+    visuals,
+    "manufacturing-tig-welding",
+    "/images/concepts/metal-fabrication-welding-process.webp",
+    "Representative TIG welding process on stainless steel"
+  );
+  const matVisual = resolveVisualSlot(
+    visuals,
+    "materials-brushed-ss",
+    "/images/concepts/brushed-stainless-steel-finish.webp",
+    "Brushed stainless steel architectural surface texture"
+  );
+
+  const dynamicServices = [
+    { ...visualServices[0], imageSrc: svc1Visual.desktopUrl, imageAlt: svc1Visual.alt, isIllustrative: svc1Visual.isIllustrative },
+    { ...visualServices[1], imageSrc: svc2Visual.desktopUrl, imageAlt: svc2Visual.alt, isIllustrative: svc2Visual.isIllustrative },
+    { ...visualServices[2], imageSrc: svc3Visual.desktopUrl, imageAlt: svc3Visual.alt, isIllustrative: svc3Visual.isIllustrative },
+    { ...visualServices[3], imageSrc: svc4Visual.desktopUrl, imageAlt: svc4Visual.alt, isIllustrative: svc4Visual.isIllustrative },
+  ];
+
   const businessJsonLd = {
     "@context": "https://schema.org",
     "@type": ["LocalBusiness", "FurnitureStore"],
@@ -327,18 +400,21 @@ export default function Home() {
           <figure className="sanra-hero-figure">
             <div className="sanra-hero-photo">
               <Image
-                src="/images/concepts/arch-interior-hero.webp"
-                alt="Architectural interior concept showcasing custom steel framing, natural wood, and stone surfaces"
+                src={heroVisual.desktopUrl}
+                alt={heroVisual.alt}
                 fill
                 preload
                 sizes="(max-width: 760px) 94vw, (max-width: 1320px) 45vw, 590px"
+                style={{ objectPosition: heroVisual.focalPoint }}
               />
-              <span className="sanra-illustrative-tag absolute bottom-3 left-3">
-                Illustrative Concept
-              </span>
+              {heroVisual.isIllustrative && (
+                <span className="sanra-illustrative-tag absolute bottom-3 left-3">
+                  Illustrative Concept
+                </span>
+              )}
             </div>
             <figcaption>
-              <span>Architectural metalwork &amp; custom interior fabrication</span>
+              <span>{heroVisual.caption || "Architectural metalwork & custom interior fabrication"}</span>
               <Link href="/services" aria-label="Explore architectural metalwork and custom fabrication services">
                 <ArrowUpRight size={18} aria-hidden="true" />
               </Link>
@@ -378,7 +454,7 @@ export default function Home() {
           </header>
 
           <div className="sanra-grid-4">
-            {visualServices.map((service) => (
+            {dynamicServices.map((service) => (
               <ServiceCard key={service.index} {...service} />
             ))}
           </div>
@@ -481,11 +557,11 @@ export default function Home() {
             </div>
             <div className="py-5 border-b border-[#3b3e3c] flex justify-between items-center gap-4">
               <div>
-                <h3 className="text-base font-semibold text-white">3D CAD &amp; SketchUp Library</h3>
-                <p className="text-xs text-[#b5b3aa] mt-1">Download reference models directly for space planning.</p>
+                <h3 className="text-base font-semibold text-white">CAD References</h3>
+                <p className="text-xs text-[#b5b3aa] mt-1">Request CAD reference files or share your drawings for feasibility review.</p>
               </div>
-              <Link href="/b2b#cad" className="sanra-text-link text-[#dfb59d] shrink-0">
-                Download <ArrowUpRight size={15} aria-hidden="true" />
+              <Link href="/request-project-quote" className="sanra-text-link text-[#dfb59d] shrink-0">
+                Request <ArrowUpRight size={15} aria-hidden="true" />
               </Link>
             </div>
           </div>
@@ -506,15 +582,18 @@ export default function Home() {
             <figure className="sanra-media-frame mt-6">
               <div className="relative aspect-[16/10] w-full">
                 <Image
-                  src="/images/concepts/tig-welding.webp"
-                  alt="Representative TIG welding process on stainless steel"
+                  src={mfgVisual.desktopUrl}
+                  alt={mfgVisual.alt}
                   fill
                   sizes="(max-width: 760px) 94vw, 44vw"
                   className="object-cover"
+                  style={{ objectPosition: mfgVisual.focalPoint }}
                 />
-                <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
-                  Representative Process
-                </span>
+                {mfgVisual.isIllustrative && (
+                  <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
+                    Representative Process
+                  </span>
+                )}
               </div>
             </figure>
             <div className="sanra-actions mt-5">
@@ -535,15 +614,18 @@ export default function Home() {
             <figure className="sanra-media-frame mt-6">
               <div className="relative aspect-[16/10] w-full">
                 <Image
-                  src="/images/concepts/brushed-stainless-steel.webp"
-                  alt="Brushed stainless steel architectural surface texture"
+                  src={matVisual.desktopUrl}
+                  alt={matVisual.alt}
                   fill
                   sizes="(max-width: 760px) 94vw, 44vw"
                   className="object-cover"
+                  style={{ objectPosition: matVisual.focalPoint }}
                 />
-                <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
-                  Representative Texture
-                </span>
+                {matVisual.isIllustrative && (
+                  <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
+                    Representative Texture
+                  </span>
+                )}
               </div>
             </figure>
             <div className="sanra-actions mt-5">
@@ -628,7 +710,7 @@ export default function Home() {
           </header>
 
           <div className="flex flex-wrap gap-3 pb-6 border-b border-[var(--line)]">
-            {catalogueLinks.map((item) => (
+            {dynamicCatalogueLinks.map((item) => (
               <Link key={item.href} href={item.href} className="sanra-button sanra-button--outline">
                 {item.label}
               </Link>

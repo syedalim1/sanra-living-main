@@ -303,6 +303,66 @@
 
 ---
 
+## Final Implementation-Only Refinement & Handover (Completed)
+- **Status:** Done (Ready for Separate Final Testing Phase)
+- **Summary:**
+  - Verified all 19 `/images/concepts/*.webp` paths referenced in code exist on disk in `public/images/concepts/`.
+  - Created `docs/VISUAL_TRANSFORMATION_REPORT.md`, `docs/MEDIA_REPLACEMENT_CHECKLIST.md`, `docs/OWNER_CONFIRMATION_REQUIRED.md`, and updated `docs/FINAL_TESTING_CHECKLIST.md`.
+- **Testing Status:** Not executed (per instruction: do not run `npm build`, `npm test`, `lint`, `typecheck`, dev server, browser automation, or deployment).
+
+---
+
+## Focused Static SEO & Image SEO Audit (Completed)
+- **Status:** Done
+- **Summary:**
+  - Updated homepage & root layout SEO title (`Custom Metal Fabrication Coimbatore | SANRA LIVING`) and meta description (`Custom MS and stainless steel fabrication, architectural metalwork and commercial furniture manufacturing for architects and interior designers in Coimbatore.`), and removed meta `keywords` reliance in `app/layout.tsx`.
+  - Composed a new `1200x630` architectural `public/og-default.png` preserving the original SANRA LIVING logo.
+  - Renamed key concept WebP files to descriptive SEO filenames (`architectural-steel-glass-partition.webp`, `custom-retail-metal-display-fixture.webp`, `brushed-stainless-steel-finish.webp`, `metal-fabrication-welding-process.webp`) and updated all references and `docs/MEDIA_SOURCES.md`.
+  - Added 5 focused architectural/Coimbatore draft articles to `lib/cms/knowledgeSeed.ts` (all kept in `DRAFT` status) and updated `docs/TECHNICAL_SEO_IMPLEMENTATION.md` and `docs/SEARCH_CONSOLE_SETUP.md` with the post-deployment indexing checklist.
+- **Testing Status:** Not executed (per instruction: do not run tests, builds, linting, typechecking, or deployment).
+
+---
+
+## Content Accuracy & Conversion Pass (Completed)
+- **Status:** Done
+- **Summary:**
+  1. **Company Experience:** Verified zero unconfirmed years-in-business claims remain across the codebase.
+  2. **Manufacturing Claims:** Updated `lib/services/coreServices.ts` to clarify powder coating is coordinated finishing while SS brushing/polishing, pipe cutting, welding, jigging, assembly, and packing are in-house.
+  3. **Structural Fabrication:** Clarified that architectural metalwork packages are drawing-based enquiries subject to technical feasibility and client-supplied engineering approvals where applicable.
+  4. **Project Portfolio:** Sulur single-chair project preserved in DB and `/projects`, excluded from homepage featured presentation.
+  5. **Furniture Catalogue:** Made homepage `dynamicCatalogueLinks` conditional on actual published DB products (`CHAIR`, `TABLE`, `granite`, `product_sets`), and upgraded empty states on `/sets` and `/collections/[slug]` with custom manufacturing enquiry CTAs (`/request-project-quote`).
+  6. **Warranty:** Standardized `/b2b` to product-specific warranty terms stated per product and official certificate (removing conflicting `"3-Yr welding warranty"` summary claim).
+  7. **Architect Resources:** Updated `/b2b` and homepage to display `"Request CAD References"` instead of `"Download"` when `cad_files` is empty.
+  8. **Privacy Policy:** Rewrote `app/(public)/privacy/page.tsx` with a structured draft covering enquiry data, private Supabase Storage for client drawings/BOQs, privacy-safe analytics, retention, and owner/legal review notice.
+  9. **Conversion:** Prioritized `/request-project-quote`, sample requests, factory visits, and page-relevant WhatsApp messages.
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
+
+---
+
+## Website Visuals Module Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created additive migration `supabase/migrations/20261208120000_website_visuals_upgrade.sql` provisioning `sanra-marketing-media` bucket (public read, service-role write) and extending `public.media_assets` with `mobile_asset_url`, `previous_*` version restore columns, `provenance_type` (all 6 provenance types), and `replaced_at`.
+  - Extended `lib/media/registry.ts` with 21 mapped media slots across Homepage, Services, Applications, Concepts, Architects, Manufacturing, Materials, About, Industries, Knowledge Centre, Social OG, and Fabrication Video, plus `getCachedWebsiteVisualsMap()` and `resolveVisualSlot()`.
+  - Upgraded `/admin/media` (`Website Visuals` in `AdminShell.tsx`) with live image/video previews, direct desktop/mobile/poster file uploads via `sharp` WebP optimization, catalogue product protection guard, `Restore Previous Version`, 4 dashboard filter cards (`Total Temporary Assets`, `Original Company Assets`, `Assets Requiring Replacement`, `Recently Replaced Assets`), and instant `revalidateTag("sanra-website-visuals")` cache invalidation.
+  - Connected `app/(public)/page.tsx` and `app/(public)/manufacturing/page.tsx` (including click-to-play `MediaVideoPlayer`) to the Website Visuals cache.
+- **Database Migrations Required:** `supabase/migrations/20261208120000_website_visuals_upgrade.sql` (not executed against production).
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
+
+---
+
+## Public Pages Visual Presentation Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - `/services` & `/services/*`: Upgraded `app/(public)/services/page.tsx` to render visually rich `ServiceCard`s with unique, topic-matched WebP imagery for every service (zero unrelated pedestal images on partitions, retail, or OEM pages).
+  - `/architects-interior-designers`: Added a 4-card visual collaboration & technical reference strip (Architectural Drawings, Material Palettes, Metalwork Details, Batch Production).
+  - `/manufacturing`: Expanded representative process gallery to 6 labeled stages covering Pipe Cutting, MIG & Arc Welding, TIG Welding, Drilling & Grinding, SS Polishing, and Jigs/Assembly/Packing (clearly marked as representative, never claiming third-party facilities as SANRA property).
+  - `/materials-and-finishes`: Rebuilt as a Visual Material & Finish Library covering Mild Steel, Stainless Steel, Matte Black Powder Coating, Brushed SS, Satin Finish, Mirror Finish, Natural Granite, Rubberwood, Plywood, and Project-Specific Finishes.
+  - `/about`, `/knowledge`, `/knowledge/[slug]`, `/industries/[slug]`, `/b2b`, and `/contact`: Added editorial imagery, Knowledge Centre cover image support, prominent `/request-project-quote` CTAs, and consistent architectural styling while keeping original product photography untouched.
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
+
+---
+
 ## Visual Identity Upgrade: Architectural & Fabrication WebP Acquisition + Homepage Redesign (Completed)
 - **Status:** Done
 - **Summary:**
@@ -544,6 +604,66 @@
 
 ---
 
+## Final Implementation-Only Refinement & Handover (Completed)
+- **Status:** Done (Ready for Separate Final Testing Phase)
+- **Summary:**
+  - Verified all 19 `/images/concepts/*.webp` paths referenced in code exist on disk in `public/images/concepts/`.
+  - Created `docs/VISUAL_TRANSFORMATION_REPORT.md`, `docs/MEDIA_REPLACEMENT_CHECKLIST.md`, `docs/OWNER_CONFIRMATION_REQUIRED.md`, and updated `docs/FINAL_TESTING_CHECKLIST.md`.
+- **Testing Status:** Not executed (per instruction: do not run `npm build`, `npm test`, `lint`, `typecheck`, dev server, browser automation, or deployment).
+
+---
+
+## Focused Static SEO & Image SEO Audit (Completed)
+- **Status:** Done
+- **Summary:**
+  - Updated homepage & root layout SEO title (`Custom Metal Fabrication Coimbatore | SANRA LIVING`) and meta description (`Custom MS and stainless steel fabrication, architectural metalwork and commercial furniture manufacturing for architects and interior designers in Coimbatore.`), and removed meta `keywords` reliance in `app/layout.tsx`.
+  - Composed a new `1200x630` architectural `public/og-default.png` preserving the original SANRA LIVING logo.
+  - Renamed key concept WebP files to descriptive SEO filenames (`architectural-steel-glass-partition.webp`, `custom-retail-metal-display-fixture.webp`, `brushed-stainless-steel-finish.webp`, `metal-fabrication-welding-process.webp`) and updated all references and `docs/MEDIA_SOURCES.md`.
+  - Added 5 focused architectural/Coimbatore draft articles to `lib/cms/knowledgeSeed.ts` (all kept in `DRAFT` status) and updated `docs/TECHNICAL_SEO_IMPLEMENTATION.md` and `docs/SEARCH_CONSOLE_SETUP.md` with the post-deployment indexing checklist.
+- **Testing Status:** Not executed (per instruction: do not run tests, builds, linting, typechecking, or deployment).
+
+---
+
+## Content Accuracy & Conversion Pass (Completed)
+- **Status:** Done
+- **Summary:**
+  1. **Company Experience:** Verified zero unconfirmed years-in-business claims remain across the codebase.
+  2. **Manufacturing Claims:** Updated `lib/services/coreServices.ts` to clarify powder coating is coordinated finishing while SS brushing/polishing, pipe cutting, welding, jigging, assembly, and packing are in-house.
+  3. **Structural Fabrication:** Clarified that architectural metalwork packages are drawing-based enquiries subject to technical feasibility and client-supplied engineering approvals where applicable.
+  4. **Project Portfolio:** Sulur single-chair project preserved in DB and `/projects`, excluded from homepage featured presentation.
+  5. **Furniture Catalogue:** Made homepage `dynamicCatalogueLinks` conditional on actual published DB products (`CHAIR`, `TABLE`, `granite`, `product_sets`), and upgraded empty states on `/sets` and `/collections/[slug]` with custom manufacturing enquiry CTAs (`/request-project-quote`).
+  6. **Warranty:** Standardized `/b2b` to product-specific warranty terms stated per product and official certificate (removing conflicting `"3-Yr welding warranty"` summary claim).
+  7. **Architect Resources:** Updated `/b2b` and homepage to display `"Request CAD References"` instead of `"Download"` when `cad_files` is empty.
+  8. **Privacy Policy:** Rewrote `app/(public)/privacy/page.tsx` with a structured draft covering enquiry data, private Supabase Storage for client drawings/BOQs, privacy-safe analytics, retention, and owner/legal review notice.
+  9. **Conversion:** Prioritized `/request-project-quote`, sample requests, factory visits, and page-relevant WhatsApp messages.
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
+
+---
+
+## Website Visuals Module Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created additive migration `supabase/migrations/20261208120000_website_visuals_upgrade.sql` provisioning `sanra-marketing-media` bucket (public read, service-role write) and extending `public.media_assets` with `mobile_asset_url`, `previous_*` version restore columns, `provenance_type` (all 6 provenance types), and `replaced_at`.
+  - Extended `lib/media/registry.ts` with 21 mapped media slots across Homepage, Services, Applications, Concepts, Architects, Manufacturing, Materials, About, Industries, Knowledge Centre, Social OG, and Fabrication Video, plus `getCachedWebsiteVisualsMap()` and `resolveVisualSlot()`.
+  - Upgraded `/admin/media` (`Website Visuals` in `AdminShell.tsx`) with live image/video previews, direct desktop/mobile/poster file uploads via `sharp` WebP optimization, catalogue product protection guard, `Restore Previous Version`, 4 dashboard filter cards (`Total Temporary Assets`, `Original Company Assets`, `Assets Requiring Replacement`, `Recently Replaced Assets`), and instant `revalidateTag("sanra-website-visuals")` cache invalidation.
+  - Connected `app/(public)/page.tsx` and `app/(public)/manufacturing/page.tsx` (including click-to-play `MediaVideoPlayer`) to the Website Visuals cache.
+- **Database Migrations Required:** `supabase/migrations/20261208120000_website_visuals_upgrade.sql` (not executed against production).
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
+
+---
+
+## Public Pages Visual Presentation Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - `/services` & `/services/*`: Upgraded `app/(public)/services/page.tsx` to render visually rich `ServiceCard`s with unique, topic-matched WebP imagery for every service (zero unrelated pedestal images on partitions, retail, or OEM pages).
+  - `/architects-interior-designers`: Added a 4-card visual collaboration & technical reference strip (Architectural Drawings, Material Palettes, Metalwork Details, Batch Production).
+  - `/manufacturing`: Expanded representative process gallery to 6 labeled stages covering Pipe Cutting, MIG & Arc Welding, TIG Welding, Drilling & Grinding, SS Polishing, and Jigs/Assembly/Packing (clearly marked as representative, never claiming third-party facilities as SANRA property).
+  - `/materials-and-finishes`: Rebuilt as a Visual Material & Finish Library covering Mild Steel, Stainless Steel, Matte Black Powder Coating, Brushed SS, Satin Finish, Mirror Finish, Natural Granite, Rubberwood, Plywood, and Project-Specific Finishes.
+  - `/about`, `/knowledge`, `/knowledge/[slug]`, `/industries/[slug]`, `/b2b`, and `/contact`: Added editorial imagery, Knowledge Centre cover image support, prominent `/request-project-quote` CTAs, and consistent architectural styling while keeping original product photography untouched.
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
+
+---
+
 ## Visual Identity Upgrade: Architectural & Fabrication WebP Acquisition + Homepage Redesign (Completed)
 - **Status:** Done
 - **Summary:**
@@ -694,6 +814,66 @@
   - `docs/IMPLEMENTATION_PROGRESS.md` (updated)
 - **Database Migrations Required:** None
 - **Configuration Required:** Set `NEXT_PUBLIC_GA_ID` in environment variables when ready to enable GA4 tracking.
+
+---
+
+## Final Implementation-Only Refinement & Handover (Completed)
+- **Status:** Done (Ready for Separate Final Testing Phase)
+- **Summary:**
+  - Verified all 19 `/images/concepts/*.webp` paths referenced in code exist on disk in `public/images/concepts/`.
+  - Created `docs/VISUAL_TRANSFORMATION_REPORT.md`, `docs/MEDIA_REPLACEMENT_CHECKLIST.md`, `docs/OWNER_CONFIRMATION_REQUIRED.md`, and updated `docs/FINAL_TESTING_CHECKLIST.md`.
+- **Testing Status:** Not executed (per instruction: do not run `npm build`, `npm test`, `lint`, `typecheck`, dev server, browser automation, or deployment).
+
+---
+
+## Focused Static SEO & Image SEO Audit (Completed)
+- **Status:** Done
+- **Summary:**
+  - Updated homepage & root layout SEO title (`Custom Metal Fabrication Coimbatore | SANRA LIVING`) and meta description (`Custom MS and stainless steel fabrication, architectural metalwork and commercial furniture manufacturing for architects and interior designers in Coimbatore.`), and removed meta `keywords` reliance in `app/layout.tsx`.
+  - Composed a new `1200x630` architectural `public/og-default.png` preserving the original SANRA LIVING logo.
+  - Renamed key concept WebP files to descriptive SEO filenames (`architectural-steel-glass-partition.webp`, `custom-retail-metal-display-fixture.webp`, `brushed-stainless-steel-finish.webp`, `metal-fabrication-welding-process.webp`) and updated all references and `docs/MEDIA_SOURCES.md`.
+  - Added 5 focused architectural/Coimbatore draft articles to `lib/cms/knowledgeSeed.ts` (all kept in `DRAFT` status) and updated `docs/TECHNICAL_SEO_IMPLEMENTATION.md` and `docs/SEARCH_CONSOLE_SETUP.md` with the post-deployment indexing checklist.
+- **Testing Status:** Not executed (per instruction: do not run tests, builds, linting, typechecking, or deployment).
+
+---
+
+## Content Accuracy & Conversion Pass (Completed)
+- **Status:** Done
+- **Summary:**
+  1. **Company Experience:** Verified zero unconfirmed years-in-business claims remain across the codebase.
+  2. **Manufacturing Claims:** Updated `lib/services/coreServices.ts` to clarify powder coating is coordinated finishing while SS brushing/polishing, pipe cutting, welding, jigging, assembly, and packing are in-house.
+  3. **Structural Fabrication:** Clarified that architectural metalwork packages are drawing-based enquiries subject to technical feasibility and client-supplied engineering approvals where applicable.
+  4. **Project Portfolio:** Sulur single-chair project preserved in DB and `/projects`, excluded from homepage featured presentation.
+  5. **Furniture Catalogue:** Made homepage `dynamicCatalogueLinks` conditional on actual published DB products (`CHAIR`, `TABLE`, `granite`, `product_sets`), and upgraded empty states on `/sets` and `/collections/[slug]` with custom manufacturing enquiry CTAs (`/request-project-quote`).
+  6. **Warranty:** Standardized `/b2b` to product-specific warranty terms stated per product and official certificate (removing conflicting `"3-Yr welding warranty"` summary claim).
+  7. **Architect Resources:** Updated `/b2b` and homepage to display `"Request CAD References"` instead of `"Download"` when `cad_files` is empty.
+  8. **Privacy Policy:** Rewrote `app/(public)/privacy/page.tsx` with a structured draft covering enquiry data, private Supabase Storage for client drawings/BOQs, privacy-safe analytics, retention, and owner/legal review notice.
+  9. **Conversion:** Prioritized `/request-project-quote`, sample requests, factory visits, and page-relevant WhatsApp messages.
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
+
+---
+
+## Website Visuals Module Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - Created additive migration `supabase/migrations/20261208120000_website_visuals_upgrade.sql` provisioning `sanra-marketing-media` bucket (public read, service-role write) and extending `public.media_assets` with `mobile_asset_url`, `previous_*` version restore columns, `provenance_type` (all 6 provenance types), and `replaced_at`.
+  - Extended `lib/media/registry.ts` with 21 mapped media slots across Homepage, Services, Applications, Concepts, Architects, Manufacturing, Materials, About, Industries, Knowledge Centre, Social OG, and Fabrication Video, plus `getCachedWebsiteVisualsMap()` and `resolveVisualSlot()`.
+  - Upgraded `/admin/media` (`Website Visuals` in `AdminShell.tsx`) with live image/video previews, direct desktop/mobile/poster file uploads via `sharp` WebP optimization, catalogue product protection guard, `Restore Previous Version`, 4 dashboard filter cards (`Total Temporary Assets`, `Original Company Assets`, `Assets Requiring Replacement`, `Recently Replaced Assets`), and instant `revalidateTag("sanra-website-visuals")` cache invalidation.
+  - Connected `app/(public)/page.tsx` and `app/(public)/manufacturing/page.tsx` (including click-to-play `MediaVideoPlayer`) to the Website Visuals cache.
+- **Database Migrations Required:** `supabase/migrations/20261208120000_website_visuals_upgrade.sql` (not executed against production).
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
+
+---
+
+## Public Pages Visual Presentation Upgrade (Completed)
+- **Status:** Done
+- **Summary:**
+  - `/services` & `/services/*`: Upgraded `app/(public)/services/page.tsx` to render visually rich `ServiceCard`s with unique, topic-matched WebP imagery for every service (zero unrelated pedestal images on partitions, retail, or OEM pages).
+  - `/architects-interior-designers`: Added a 4-card visual collaboration & technical reference strip (Architectural Drawings, Material Palettes, Metalwork Details, Batch Production).
+  - `/manufacturing`: Expanded representative process gallery to 6 labeled stages covering Pipe Cutting, MIG & Arc Welding, TIG Welding, Drilling & Grinding, SS Polishing, and Jigs/Assembly/Packing (clearly marked as representative, never claiming third-party facilities as SANRA property).
+  - `/materials-and-finishes`: Rebuilt as a Visual Material & Finish Library covering Mild Steel, Stainless Steel, Matte Black Powder Coating, Brushed SS, Satin Finish, Mirror Finish, Natural Granite, Rubberwood, Plywood, and Project-Specific Finishes.
+  - `/about`, `/knowledge`, `/knowledge/[slug]`, `/industries/[slug]`, `/b2b`, and `/contact`: Added editorial imagery, Knowledge Centre cover image support, prominent `/request-project-quote` CTAs, and consistent architectural styling while keeping original product photography untouched.
+- **Testing Status:** Not executed (per instruction: do not run build, lint, typecheck, tests, or deployment).
 
 ---
 

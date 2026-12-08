@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowUpRight, Download } from "lucide-react";
@@ -93,6 +94,25 @@ export default async function KnowledgeIndexPage() {
               {articles.map((art) => (
                 <article key={art.id} className="sanra-service-card">
                   <div>
+                    {art.cover_image_url && (
+                      <Link
+                        href={`/knowledge/${encodeURIComponent(art.slug)}`}
+                        className="relative block aspect-[16/10] w-full overflow-hidden bg-[var(--surface-steel)] mb-4"
+                      >
+                        <Image
+                          src={art.cover_image_url}
+                          alt={art.title}
+                          fill
+                          sizes="(max-width: 760px) 94vw, 31vw"
+                          className="object-cover"
+                        />
+                        {art.media_provenance !== "ORIGINAL_COMPANY_MEDIA" && (
+                          <span className="sanra-illustrative-tag absolute bottom-2 left-2">
+                            Illustrative
+                          </span>
+                        )}
+                      </Link>
+                    )}
                     <p className="sanra-service-index">{art.category}</p>
                     <h3>
                       <Link href={`/knowledge/${encodeURIComponent(art.slug)}`}>

@@ -1,8 +1,9 @@
-﻿import React from "react";
+import React from "react";
 import SectionHeading from "@/components/SectionHeading";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
   MessageSquare,
   MapPin,
   Phone,
@@ -48,11 +49,32 @@ export default function ContactPage() {
         </div>
 
         <SectionHeading
-          badge="Direct Unit Access"
-          title="Factory Location & Enquiries"
-          subtitle="Visit our SIDCO Kurichi manufacturing facility or connect with our engineering desk directly on WhatsApp."
+          badge="SIDCO Coimbatore Works Unit"
+          title="Contact, Factory Visits & Project Enquiries"
+          subtitle="Start a custom fabrication or commercial furniture enquiry online, schedule a visit to our SIDCO Kurichi facility, or connect directly on WhatsApp."
           as="h1"
         />
+
+        {/* Prominent Project Enquiry Callout */}
+        <div className="max-w-4xl mx-auto mt-8 mb-8 border border-[var(--line)] bg-[var(--ivory)] p-6 sm:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+          <div className="space-y-2 max-w-xl">
+            <p className="sanra-label">Custom Metalwork &amp; Commercial Quotes</p>
+            <h2 className="text-xl font-bold text-[var(--ink)]">
+              Have drawings, a BOQ, or bulk furniture quantities?
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
+              Submit your project specifications, dimensions, and files through our dedicated 4-step Project Quote Desk for a unique enquiry reference.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <Link href="/request-project-quote" className="sanra-button sanra-button--rust">
+              Request Project Quote <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link href="/manufacturing#factory-visit" className="sanra-button sanra-button--outline">
+              Factory Visit Info
+            </Link>
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto mt-8">
           {/* Unit Location Info */}
@@ -156,7 +178,7 @@ export default function ContactPage() {
                 </p>
                 <a
                   href={whatsappHref(
-                    "Hi SANRA LIVING, I'd like to know more about your steel furniture."
+                    "Hello SANRA LIVING, I would like to discuss a custom metal fabrication, architectural metalwork, or commercial furniture requirement."
                   )}
                   target="_blank"
                   rel="noopener noreferrer"

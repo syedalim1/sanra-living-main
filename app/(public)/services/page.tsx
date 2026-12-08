@@ -72,6 +72,9 @@ export default function ServicesLandingPage() {
                   specNote={service.eyebrow}
                   href={`/services/${service.slug}`}
                   ctaLabel="View service specification"
+                  imageSrc={service.heroImage}
+                  imageAlt={service.heroImageAlt}
+                  isIllustrative={service.heroIsIllustrative}
                 />
               </div>
             ))}
@@ -107,6 +110,9 @@ export default function ServicesLandingPage() {
                   specNote="Drawing-based enquiry · Subject to technical feasibility"
                   href={`/services/${service.slug}`}
                   ctaLabel="Explore requirements"
+                  imageSrc={service.heroImage}
+                  imageAlt={service.heroImageAlt}
+                  isIllustrative={service.heroIsIllustrative}
                 />
               </div>
             ))}

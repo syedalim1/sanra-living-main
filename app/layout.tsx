@@ -11,10 +11,9 @@ const inter = Inter({
   display: "swap",
 });
 
-const HOME_TITLE =
-  "SANRA LIVING | Indian Make Steel Industries | Steel Furniture Manufacturer, Coimbatore";
+const HOME_TITLE = "Custom Metal Fabrication Coimbatore | SANRA LIVING";
 const HOME_DESCRIPTION =
-  "Factory-direct Stainless Steel and Mild Steel chairs, granite & wood top dining tables, and commercial furniture manufactured by Indian Make Steel Industries at K-6 SIDCO Industrial Estate, Coimbatore.";
+  "Custom MS and stainless steel fabrication, architectural metalwork and commercial furniture manufacturing for architects and interior designers in Coimbatore.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -39,22 +38,6 @@ export const metadata: Metadata = {
   ...(process.env.VERCEL_ENV === "preview"
     ? { robots: { index: false, follow: false } }
     : {}),
-  keywords: [
-    "custom metal fabrication Coimbatore",
-    "custom steel fabrication Coimbatore",
-    "architectural metalwork Coimbatore",
-    "interior metal fabrication Coimbatore",
-    "metal fabrication for interior designers",
-    "custom steel furniture manufacturer Coimbatore",
-    "MS fabrication Coimbatore",
-    "SS fabrication Coimbatore",
-    "custom table frame manufacturer",
-    "retail display fixture fabrication",
-    "commercial furniture manufacturer",
-    "OEM metal furniture manufacturer",
-    "SIDCO Coimbatore fabrication",
-    "Indian Make Steel Industries",
-  ],
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
@@ -66,7 +49,7 @@ export const metadata: Metadata = {
         url: "/og-default.png",
         width: 1200,
         height: 630,
-        alt: "SANRA LIVING factory-direct MS and SS steel furniture in SIDCO Coimbatore, Tamil Nadu",
+        alt: "SANRA LIVING — Architectural Metalwork & Custom Steel Fabrication in SIDCO Coimbatore",
       },
     ],
   },

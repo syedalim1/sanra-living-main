@@ -168,19 +168,21 @@ export default async function CategoryCollectionPage({
             ))}
           </div>
         ) : (
-          <div className="p-8 rounded-xl border border-neutral-200 bg-white text-center space-y-3">
-            <p className="text-sm font-bold text-[#111111]">
-              Custom fabrication available for {def.name}
+          <div className="p-8 border border-[var(--line)] bg-[var(--ivory)] text-center space-y-3">
+            <p className="text-sm font-bold text-[var(--ink)]">
+              Custom manufacturing available for {def.name}
             </p>
-            <p className="text-xs text-neutral-600">
-              Contact our SIDCO Coimbatore factory desk for custom orders and bulk quotations.
+            <p className="text-xs text-[var(--muted)] max-w-lg mx-auto">
+              Standard catalogue items for this category are currently being updated. Submit your dimensions, quantities, or drawings for a factory-direct custom quotation.
             </p>
-            <Link
-              href="/contact"
-              className="inline-block px-4 py-2 rounded-lg bg-[#111111] text-white text-xs font-bold"
-            >
-              Contact Factory
-            </Link>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <Link href="/request-project-quote" className="sanra-button sanra-button--rust">
+                Request Custom Quote
+              </Link>
+              <Link href="/products" className="sanra-button sanra-button--outline">
+                Browse Active Catalogue
+              </Link>
+            </div>
           </div>
         )}
 

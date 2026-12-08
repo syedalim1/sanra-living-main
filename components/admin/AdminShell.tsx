@@ -38,7 +38,7 @@ const NAV_ITEMS = [
   { label: "Projects", href: "/admin/projects", icon: Images },
   { label: "Website CMS", href: "/admin/cms", icon: FileText },
   { label: "Knowledge Centre", href: "/admin/knowledge", icon: BookOpen },
-  { label: "Media", href: "/admin/media", icon: Camera },
+  { label: "Website Visuals", href: "/admin/media", icon: Camera },
   { label: "SEO", href: "/admin/seo", icon: Search },
   { label: "Settings", href: "/admin/options", icon: Settings },
   { label: "Audit History", href: "/admin/audit", icon: History },

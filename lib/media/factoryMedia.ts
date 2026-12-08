@@ -56,7 +56,7 @@ export function getFactoryMediaSet() {
     ),
     welding: resolveFactoryAsset(
       "/images/factory/welding-jigs.webp",
-      "/images/concepts/tig-welding.webp",
+      "/images/concepts/metal-fabrication-welding-process.webp",
       "Jig-aligned steel welding and frame assembly at SIDCO Coimbatore",
       "Representative TIG welding process — not an actual SANRA workshop photograph"
     ),

@@ -244,22 +244,63 @@ export default function ArchitectsInteriorDesignersPage() {
         </div>
       </section>
 
-      {/* 2. Factory-Direct Partnership Model */}
+      {/* 2. Factory-Direct Partnership Model + Visual Collaboration Strip */}
       <section className="sanra-section" aria-labelledby="partnership-heading">
-        <div className="sanra-container sanra-grid-2">
-          <div>
-            <p className="sanra-label">02 · Partnership Model</p>
-            <h2 id="partnership-heading" className="sanra-h2 mt-2">
-              Factory-direct execution. Zero design competition.
-            </h2>
+        <div className="sanra-container space-y-12">
+          <div className="sanra-grid-2">
+            <div>
+              <p className="sanra-label">02 · Partnership Model</p>
+              <h2 id="partnership-heading" className="sanra-h2 mt-2">
+                Factory-direct execution. Zero design competition.
+              </h2>
+            </div>
+            <div className="space-y-4 text-sm text-[var(--muted)] leading-relaxed">
+              <p>
+                Architects and interior design firms need a fabrication partner who respects section proportions, finish consistency, and site schedules—without acting as a competing design agency.
+              </p>
+              <p>
+                SANRA LIVING, manufactured by Indian Make Steel Industries at SIDCO Industrial Estate, Coimbatore, operates strictly as a production and fabrication partner. You bring the design intent; we handle material fabrication, surface finishing, and factory dispatch.
+              </p>
+            </div>
           </div>
-          <div className="space-y-4 text-sm text-[var(--muted)] leading-relaxed">
-            <p>
-              Architects and interior design firms need a fabrication partner who respects section proportions, finish consistency, and site schedules—without acting as a competing design agency.
-            </p>
-            <p>
-              SANRA LIVING, manufactured by Indian Make Steel Industries at SIDCO Industrial Estate, Coimbatore, operates strictly as a production and fabrication partner. You bring the design intent; we handle material fabrication, surface finishing, and factory dispatch.
-            </p>
+
+          <div className="sanra-grid-4">
+            <ProjectCard
+              imageSrc="/images/concepts/architectural-drawings.webp"
+              imageAlt="Illustrative architectural drawings and elevation documentation"
+              eyebrow="Drawings & BOQ"
+              title="Elevation & CAD Review"
+              meta="Translate 2D/3D studio drawings into fabricable shop tolerances"
+              href="#trade-enquiry"
+              isIllustrative
+            />
+            <ProjectCard
+              imageSrc="/images/concepts/brushed-stainless-steel-finish.webp"
+              imageAlt="Illustrative brushed stainless steel finish palette"
+              eyebrow="Material Palettes"
+              title="Finish & Swatch Evaluation"
+              meta="MS powder coats, brushed/polished SS, granite & timber pairings"
+              href="/materials-and-finishes"
+              isIllustrative
+            />
+            <ProjectCard
+              imageSrc="/images/concepts/metal-joinery-detail.webp"
+              imageAlt="Illustrative welded architectural steel joinery detail"
+              eyebrow="Metalwork Details"
+              title="Clean Welded Joinery"
+              meta="Tubular and box-section frame detailing for visible interiors"
+              href="/services/architectural-interior-metalwork"
+              isIllustrative
+            />
+            <ProjectCard
+              imageSrc="/images/concepts/fabrication-jig-assembly.webp"
+              imageAlt="Representative fabrication workshop and jig assembly"
+              eyebrow="Collaboration"
+              title="Repeatable Batch Production"
+              meta="Jigged assembly for hospitality, retail, and OEM rollouts"
+              href="/manufacturing"
+              isIllustrative
+            />
           </div>
         </div>
       </section>
@@ -380,11 +421,11 @@ export default function ArchitectsInteriorDesignersPage() {
             <div className="border-t border-[var(--line)] pt-5">
               <p className="sanra-label">09 · Drawing &amp; BOQ Submission</p>
               <p className="mt-2 text-sm text-[var(--muted)] leading-relaxed">
-                Share links to PDF elevations, CAD/DWG/SketchUp files, or room schedules in the enquiry form below—or download our{" "}
+                Share links to PDF elevations, CAD/DWG/SketchUp files, or room schedules in the enquiry form below—or{" "}
                 <Link href="/b2b#cad" className="underline underline-offset-4 text-[var(--ink)]">
-                  3D CAD reference models
+                  request CAD references
                 </Link>
-                .
+                {" "}from our trade desk.
               </p>
             </div>
 
@@ -429,7 +470,7 @@ export default function ArchitectsInteriorDesignersPage() {
 
           <div className="sanra-grid-2">
             <ProjectCard
-              imageSrc="/images/concepts/steel-glass-partition.webp"
+              imageSrc="/images/concepts/architectural-steel-glass-partition.webp"
               imageAlt="Illustrative architectural steel and glass partition divider"
               eyebrow="Illustrative Reference · Interior Metalwork"
               title="Architectural Steel &amp; Glass Partition Framing"

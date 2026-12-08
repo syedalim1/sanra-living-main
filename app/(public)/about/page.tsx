@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import EditorialPageHeader from "@/components/public/EditorialPageHeader";
@@ -63,21 +64,34 @@ export default function AboutPage() {
 
       {/* Brand & Manufacturer Relationship */}
       <section className="sanra-section" aria-labelledby="identity-heading">
-        <div className="sanra-container sanra-grid-2">
-          <div>
+        <div className="sanra-container sanra-grid-2 items-center">
+          <div className="space-y-4">
             <p className="sanra-label">Company Identity</p>
             <h2 id="identity-heading" className="sanra-h2 mt-2">
               Manufacturing behind the brand.
             </h2>
-          </div>
-          <div className="space-y-4 text-sm text-[var(--muted)] leading-relaxed">
-            <p>
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
               <strong className="text-[var(--ink)]">{company.manufacturer}</strong> is the manufacturing company behind <strong className="text-[var(--ink)]">{company.brand}</strong>. Located at {company.address}, our unit builds Mild Steel and Stainless Steel furniture, custom frames, and architectural metalwork directly for trade and commercial buyers.
             </p>
-            <p>
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
               We operate strictly as a <strong className="text-[var(--ink)]">manufacturing and fabrication partner</strong>—not a full-service interior design company. Architects, interior designers, project contractors, builders, hospitality operators, institutions, and furniture brands work directly with our factory desk.
             </p>
           </div>
+
+          <figure className="sanra-media-frame">
+            <div className="relative aspect-[4/3] w-full">
+              <Image
+                src="/images/concepts/arch-interior-hero.webp"
+                alt="Illustrative architectural interior metalwork and custom furniture concept"
+                fill
+                sizes="(max-width: 760px) 94vw, 46vw"
+                className="object-cover"
+              />
+              <span className="sanra-illustrative-tag absolute bottom-2.5 left-2.5">
+                Illustrative Concept
+              </span>
+            </div>
+          </figure>
         </div>
       </section>
 

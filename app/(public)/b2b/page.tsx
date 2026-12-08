@@ -54,8 +54,8 @@ const WHY_CARDS = [
   },
   {
     icon: ShieldCheck,
-    title: "Steel pipe options",
-    body: "Material choices with a 3-Yr welding warranty on qualifying MS frames.",
+    title: "Product-specific warranty",
+    body: "Warranty terms stated per product and issued on each official certificate.",
   },
   {
     icon: Package,
@@ -98,17 +98,24 @@ export default async function B2BPage() {
               One factory desk for samples, room estimates, bulk pricing and CAD
               references. Built in SIDCO Coimbatore for projects across India.
             </p>
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link
+                href="/request-project-quote"
+                className="sanra-button sanra-button--paper"
+              >
+                Submit Drawings / Project Quote
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
               <a
                 href="#sample"
-                className="sanra-button sanra-button--paper"
+                className="sanra-button sanra-button--rust"
               >
                 Request Sample
                 <ArrowRight className="w-3.5 h-3.5" />
               </a>
               <a
                 href="#bulk"
-                className="sanra-button sanra-button--rust"
+                className="sanra-button sanra-button--outline border-[#4f5452] text-white hover:bg-[#2b2e2d]"
               >
                 Build Bulk Quote
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -171,9 +178,17 @@ export default async function B2BPage() {
 
         <section id="cad" className="scroll-mt-24 pb-10 md:pb-12">
           <SectionHeading
-            badge="CAD Library"
-            title="Free 3D CAD / SketchUp Models"
-            subtitle="Use our models as a design starting point for your drawings and layouts."
+            badge="CAD References"
+            title={
+              cadFiles.length > 0
+                ? "Free 3D CAD / SketchUp Models"
+                : "Request CAD References"
+            }
+            subtitle={
+              cadFiles.length > 0
+                ? "Use our models as a design starting point for your drawings and layouts."
+                : "Share your product or custom frame requirements to request CAD reference files from our factory desk."
+            }
             align="left"
           />
           <div className="mt-6">
