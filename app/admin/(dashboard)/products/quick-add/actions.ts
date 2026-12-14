@@ -18,12 +18,20 @@ export interface QuickAddResult {
   error?: string;
 }
 
+const LEVEL_CODES: Record<"ECONOMY" | "STANDARD" | "HEAVY_DUTY", string> = {
+  ECONOMY: "EC",
+  STANDARD: "ST",
+  HEAVY_DUTY: "HD",
+};
+
 const PricingRowSchema = z.object({
   frame_material: z.enum(["MS", "SS"]),
+  build_level: z.enum(["ECONOMY", "STANDARD", "HEAVY_DUTY"]).default("STANDARD"),
   surface_id: z.string().uuid().nullable(),
   surface_code: z.string().min(1),
   size_code: z.string().min(1),
   size_label: z.string().min(1),
+  pricing_mode: z.enum(["MANUAL", "AUTO"]).default("MANUAL"),
   manufacturing_cost: z.number().min(0).max(10_000_000).nullable(),
   price_override_ex_gst: z.number().min(0).max(10_000_000).nullable(),
 });
@@ -73,15 +81,15 @@ export async function quickCreateProductAction(
 
   // Validate that published products have at least one valid price
   if (d.publish) {
-    const hasPrice = d.rows.some(
-      (r) =>
-        (r.manufacturing_cost != null && r.manufacturing_cost > 0) ||
-        (r.price_override_ex_gst != null && r.price_override_ex_gst > 0)
+    const hasPrice = d.rows.some((r) =>
+      r.pricing_mode === "MANUAL"
+        ? r.price_override_ex_gst != null && r.price_override_ex_gst > 0
+        : r.manufacturing_cost != null && r.manufacturing_cost > 0
     );
     if (!hasPrice) {
       return {
         ok: false,
-        error: "Enter a manufacturing cost or selling price for at least one combination before publishing.",
+        error: "Enter a valid selling price (Manual mode) or manufacturing cost (Auto mode) for at least one configuration before publishing.",
       };
     }
   }
@@ -164,7 +172,7 @@ export async function quickCreateProductAction(
 
     // Fetch build categories and pricing profiles
     const [catsRes, profilesRes] = await Promise.all([
-      db.from("build_categories").select("id, frame_material, level").eq("is_active", true).eq("level", "STANDARD"),
+      db.from("build_categories").select("id, frame_material, level").eq("is_active", true).in("level", ["ECONOMY", "STANDARD", "HEAVY_DUTY"]),
       db.from("pricing_profiles").select("id, code, name, channel, default_margin_pct, is_active").eq("is_active", true),
     ]);
 
@@ -174,21 +182,26 @@ export async function quickCreateProductAction(
 
     const variantRows = [];
     for (const row of d.rows) {
-      const cat = catsRes.data.find((c) => c.frame_material === row.frame_material);
+      const cat = catsRes.data.find(
+        (c) => c.frame_material === row.frame_material && c.level === row.build_level
+      );
       if (!cat) {
-        return { ok: false, error: `Standard build category for ${row.frame_material} is unavailable.` };
+        return { ok: false, error: `${row.build_level} build category for ${row.frame_material} is unavailable.` };
       }
+      const levelCode = LEVEL_CODES[row.build_level];
       const profileId =
         d.pricing_profile_id ||
         suggestPricingProfile(profilesRes.data, row.frame_material, d.product_type);
       const dims = parseSizeDimensions(row.size_code);
+      const effectiveProfileId =
+        row.pricing_mode === "MANUAL" && !row.manufacturing_cost ? null : profileId;
 
       variantRows.push({
-        variant_code: `${d.sku}-${row.frame_material}-ST-${row.surface_code}-${row.size_code.toUpperCase()}`,
+        variant_code: `${d.sku}-${row.frame_material}-${levelCode}-${row.surface_code}-${row.size_code.toUpperCase()}`,
         frame_material: row.frame_material,
         build_category_id: cat.id,
         surface_option_id: row.surface_id,
-        pricing_profile_id: profileId,
+        pricing_profile_id: effectiveProfileId,
         size_code: row.size_code,
         size_label: row.size_label,
         length_ft: dims.length_ft,
@@ -217,16 +230,21 @@ export async function quickCreateProductAction(
     // so admin_publish_catalog_product does not reject the product for incomplete variants.
     if (createdVariants && createdVariants.length > 0) {
       for (const row of d.rows) {
-        const expectedCode = `${d.sku}-${row.frame_material}-ST-${row.surface_code}-${row.size_code.toUpperCase()}`;
+        const levelCode = LEVEL_CODES[row.build_level];
+        const expectedCode = `${d.sku}-${row.frame_material}-${levelCode}-${row.surface_code}-${row.size_code.toUpperCase()}`;
         const match = createdVariants.find((v) => v.variant_code === expectedCode);
         if (!match) continue;
 
         const hasRowPrice =
-          (row.manufacturing_cost != null && row.manufacturing_cost > 0) ||
-          (row.price_override_ex_gst != null && row.price_override_ex_gst > 0);
+          row.pricing_mode === "MANUAL"
+            ? row.price_override_ex_gst != null && row.price_override_ex_gst > 0
+            : row.manufacturing_cost != null && row.manufacturing_cost > 0;
         const profileId =
           d.pricing_profile_id ||
           suggestPricingProfile(profilesRes.data, row.frame_material, d.product_type);
+        const manualPrice = row.pricing_mode === "MANUAL" ? row.price_override_ex_gst : null;
+        const effectiveProfileId =
+          row.pricing_mode === "MANUAL" && !row.manufacturing_cost ? null : profileId;
 
         await db.rpc("admin_save_catalog_variant_costs", {
           p_id: createdProductId,
@@ -237,8 +255,8 @@ export async function quickCreateProductAction(
           },
           p_pricing: {
             manufacturing_cost: row.manufacturing_cost,
-            pricing_profile_id: profileId,
-            price_override_ex_gst: row.price_override_ex_gst,
+            pricing_profile_id: effectiveProfileId,
+            price_override_ex_gst: manualPrice,
           },
           p_expected: { variant: match.updated_at, pricing: null },
           p_actor: session.email,

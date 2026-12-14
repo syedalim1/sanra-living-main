@@ -26,7 +26,7 @@ export default async function QuickAddProductPage() {
       .order("sort_order"),
     db
       .from("pricing_profiles")
-      .select("id, name, default_margin_pct")
+      .select("id, name, default_margin_pct, margin_type, rounding_rule")
       .eq("is_active", true)
       .order("name"),
     db.from("products").select("sku"),
@@ -45,6 +45,8 @@ export default async function QuickAddProductPage() {
     id: p.id as string,
     name: p.name as string,
     default_margin_pct: p.default_margin_pct != null ? Number(p.default_margin_pct) : null,
+    margin_type: (p.margin_type as string | null) ?? "MARKUP_ON_COST",
+    rounding_rule: (p.rounding_rule as string | null) ?? "UP_10",
   }));
 
   const existingSkus = (skusRes.data ?? []).map((r) => String(r.sku).toUpperCase());

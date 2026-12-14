@@ -610,7 +610,7 @@ function GalleryEditor({
       )}
 
       <label className="block min-w-0 text-xs font-semibold text-neutral-700">
-        Add photos (up to 8 images, compressed &amp; watermarked immediately in parallel)
+        Add photos (up to 8 images, compressed &amp; optimized automatically)
         <input
           ref={inputRef}
           type="file"
@@ -681,7 +681,9 @@ export default function ProductForm({
   const [materialTags, setMaterialTags] = useState(
     product?.material_tags ?? [...initialAvailableMaterials]
   );
-  const [warranty, setWarranty] = useState(normalizeWarranty(product?.warranty_text));
+  const [warranty, setWarranty] = useState(
+    normalizeWarranty(product?.warranty_text) || "Structural steel frame warranty against manufacturing defects."
+  );
   const [warrantyYears, setWarrantyYears] = useState<string>(
     product?.warranty_years != null ? String(product.warranty_years) : ""
   );
@@ -814,21 +816,35 @@ export default function ProductForm({
               {PRODUCT_CATEGORY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <label className="block text-sm font-semibold">
-            Product type
-            <select name="product_type" value={productType} onChange={(event) => setProductType(event.target.value)} className={editorInput}>
-              {!PRODUCT_TYPES.some((type) => type === initialType) && <option>{initialType}</option>}
-              {PRODUCT_TYPES.map((type) => <option key={type} value={type}>{PRODUCT_TYPE_LABELS[type]}</option>)}
-            </select>
-          </label>
+          <div>
+            <span className="block text-sm font-semibold">Available frame materials</span>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {(["MS", "SS"] as const).map((mat) => {
+                const checked = availableMaterials.includes(mat);
+                return (
+                  <label key={mat} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm has-checked:border-neutral-900 has-checked:bg-neutral-50">
+                    <input
+                      type="checkbox"
+                      name="available_frame_materials"
+                      value={mat}
+                      checked={checked}
+                      onChange={(e) => toggleAvailableMaterial(mat, e.target.checked)}
+                      className="size-4 accent-black"
+                    />
+                    {FRAME_MATERIAL_LABELS[mat]}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
           <label className="block text-sm font-semibold sm:col-span-2">
             Catalog description
-            <textarea name="short_description" rows={3} maxLength={2000} defaultValue={product?.short_description ?? ""} className={editorInput} />
+            <textarea name="short_description" rows={2} maxLength={2000} defaultValue={product?.short_description ?? ""} placeholder="Short, clear customer-facing description" className={editorInput} />
           </label>
         </div>
       </EditorSection>
 
-      <EditorSection id="photos" title="Material-specific product photos" description="Uploaded catalog photos receive an automatic SANRA LIVING watermark. Never duplicate an image across materials.">
+      <EditorSection id="photos" title="Product photos" description="Upload clean product photos. Catalog images are optimized automatically without adding a website watermark.">
         {product?.image_review_required && (
           <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             <AlertTriangle className="size-4 shrink-0 mt-0.5" />
@@ -891,16 +907,9 @@ export default function ProductForm({
           )}
         </div>
 
-        <details
-          className="mt-4 rounded-xl border border-neutral-200 p-3 sm:p-4 space-y-4"
-          open={Boolean(
-            (product?.ms_gallery_images?.length ?? 0) > 0 ||
-            (product?.ss_gallery_images?.length ?? 0) > 0 ||
-            (product?.gallery_images?.length ?? 0) > 0
-          )}
-        >
+        <details className="mt-4 rounded-xl border border-neutral-200 p-3 sm:p-4 space-y-4">
           <summary className="cursor-pointer text-sm font-semibold">
-            Material galleries, common gallery &amp; surface photos
+            Optional additional galleries &amp; surface photos
           </summary>
 
           <div className="mt-4 space-y-4">
@@ -960,204 +969,192 @@ export default function ProductForm({
         </details>
       </EditorSection>
 
-      <EditorSection id="dimensions" title="Dimensions and materials" description="Leave dimension fields empty if not applicable. Changing units converts values automatically.">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-          {([
-            ["length", "base_length_value", "length_unit"],
-            ["width", "base_width_value", "width_unit"],
-            ["height", "base_height_value", "height_unit"],
-          ] as const).map(([key, valueName, unitName]) => (
-            <div key={key} className="min-w-0">
-              <label htmlFor={`dim-${key}`} className="block text-sm font-semibold text-neutral-800">
-                {dimLabels[key]} <span className="font-normal text-neutral-500">(optional)</span>
-              </label>
-              <div className="mt-1 flex gap-1.5">
-                <input
-                  id={`dim-${key}`}
-                  name={valueName}
-                  type="number"
-                  step="any"
-                  min="0.01"
-                  value={dimValues[key]}
-                  onChange={(e) => {
-                    setDimValues((curr) => ({ ...curr, [key]: e.target.value }));
-                    setIsDirty(true);
-                  }}
-                  placeholder="Optional"
-                  className={`${editorInput} mt-0 flex-1 min-w-0`}
-                />
-                <select
-                  name={unitName}
-                  aria-label={`${dimLabels[key]} unit`}
-                  value={dimUnits[key]}
-                  onChange={(e) => handleUnitChange(key, e.target.value as DimensionUnit)}
-                  className={`${editorInput} mt-0 w-20 shrink-0`}
-                >
-                  {DIMENSION_UNITS.map((u) => (
-                    <option key={u.value} value={u.value}>{u.label}</option>
-                  ))}
-                </select>
+      <details className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 sm:px-5">
+        <summary className="cursor-pointer py-1 text-sm font-semibold">
+          Advanced product settings (dimensions, warranty, sort order &amp; technical options)
+        </summary>
+        <div className="mt-4 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            {([
+              ["length", "base_length_value", "length_unit"],
+              ["width", "base_width_value", "width_unit"],
+              ["height", "base_height_value", "height_unit"],
+            ] as const).map(([key, valueName, unitName]) => (
+              <div key={key} className="min-w-0">
+                <label htmlFor={`dim-${key}`} className="block text-sm font-semibold text-neutral-800">
+                  {dimLabels[key]} <span className="font-normal text-neutral-500">(optional)</span>
+                </label>
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    id={`dim-${key}`}
+                    name={valueName}
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    value={dimValues[key]}
+                    onChange={(e) => {
+                      setDimValues((curr) => ({ ...curr, [key]: e.target.value }));
+                      setIsDirty(true);
+                    }}
+                    placeholder="Optional"
+                    className={`${editorInput} mt-0 flex-1 min-w-0`}
+                  />
+                  <select
+                    name={unitName}
+                    aria-label={`${dimLabels[key]} unit`}
+                    value={dimUnits[key]}
+                    onChange={(e) => handleUnitChange(key, e.target.value as DimensionUnit)}
+                    className={`${editorInput} mt-0 w-20 shrink-0`}
+                  >
+                    {DIMENSION_UNITS.map((u) => (
+                      <option key={u.value} value={u.value}>{u.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <fieldset className="min-w-0">
-            <legend className="mb-1.5 text-sm font-semibold">Available frame materials</legend>
-            <div className="flex flex-wrap gap-2">
-              {(["MS", "SS"] as const).map((mat) => {
-                const checked = availableMaterials.includes(mat);
-                return (
-                  <label key={mat} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm has-checked:border-neutral-900 has-checked:bg-neutral-50">
-                    <input
-                      type="checkbox"
-                      name="available_frame_materials"
-                      value={mat}
-                      checked={checked}
-                      onChange={(e) => toggleAvailableMaterial(mat, e.target.checked)}
-                      className="size-4 accent-black"
-                    />
-                    {FRAME_MATERIAL_LABELS[mat]}
-                  </label>
-                );
-              })}
-            </div>
-            <p className="mt-1 text-xs text-neutral-500">Select MS only, SS only, or both. Syncs with catalog tags and variant generation.</p>
-          </fieldset>
-
-          {availableMaterials.length > 1 ? (
-            <label className="text-sm font-semibold">
-              Default frame material
-              <select
-                name="frame_material"
-                value={frameMaterial}
-                onChange={(event) => {
-                  setFrameMaterial(event.target.value === "SS" ? "SS" : "MS");
-                  setIsDirty(true);
-                }}
-                className={editorInput}
-              >
-                {availableMaterials.map((mat) => (
-                  <option key={mat} value={mat}>{FRAME_MATERIAL_LABELS[mat]}</option>
-                ))}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-semibold">
+              Product type (internal engine)
+              <select name="product_type" value={productType} onChange={(event) => setProductType(event.target.value)} className={editorInput}>
+                {!PRODUCT_TYPES.some((type) => type === initialType) && <option>{initialType}</option>}
+                {PRODUCT_TYPES.map((type) => <option key={type} value={type}>{PRODUCT_TYPE_LABELS[type]}</option>)}
               </select>
             </label>
-          ) : (
-            <input type="hidden" name="frame_material" value={availableMaterials[0]} />
+
+            {availableMaterials.length > 1 ? (
+              <label className="text-sm font-semibold">
+                Default frame material
+                <select
+                  name="frame_material"
+                  value={frameMaterial}
+                  onChange={(event) => {
+                    setFrameMaterial(event.target.value === "SS" ? "SS" : "MS");
+                    setIsDirty(true);
+                  }}
+                  className={editorInput}
+                >
+                  {availableMaterials.map((mat) => (
+                    <option key={mat} value={mat}>{FRAME_MATERIAL_LABELS[mat]}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <input type="hidden" name="frame_material" value={availableMaterials[0]} />
+            )}
+
+            <label className="text-sm font-semibold">
+              Warranty badge label
+              <input name="warranty_text" value={warranty} onChange={(event) => setWarranty(event.target.value)} required minLength={2} maxLength={240} placeholder="e.g. 5-Yr Structural Weld Warranty" className={editorInput} />
+            </label>
+            <label className="text-sm font-semibold">
+              Warranty period (years)
+              <input name="warranty_years" type="number" min={0} max={50} step={1} value={warrantyYears} onChange={(event) => setWarrantyYears(event.target.value)} placeholder="e.g. 5 or 10" className={editorInput} />
+            </label>
+            <label className="text-sm font-semibold sm:col-span-2">
+              Warranty certificate terms (product-specific)
+              <textarea name="warranty_terms" rows={2} maxLength={800} defaultValue={product?.warranty_terms ?? ""} placeholder="Optional custom warranty terms printed on the digital warranty certificate for orders containing this product." className={editorInput} />
+            </label>
+            <fieldset className="min-w-0">
+              <legend className="mb-1 text-sm font-semibold">Catalog material tags (auto-synced with configurations)</legend>
+              <div className="flex flex-wrap gap-2">
+                {[...new Set([...MATERIAL_TAGS, ...materialTags])].map((tag) => {
+                  const isFrameTag = tag === "MS" || tag === "SS";
+                  return (
+                    <label key={tag} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm">
+                      <input
+                        type="checkbox"
+                        name="material_tags"
+                        value={tag}
+                        checked={materialTags.includes(tag)}
+                        disabled={isFrameTag}
+                        onChange={(event) => setMaterialTags((current) => event.target.checked ? [...current, tag] : current.filter((value) => value !== tag))}
+                        className="size-4 accent-black disabled:opacity-60"
+                      />
+                      {tag}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            {showTopCategories && (
+              <fieldset>
+                <legend className="mb-1 text-sm font-semibold">Available tabletops (legacy filter)</legend>
+                <div className="flex flex-wrap gap-2">
+                  {TOP_CATEGORIES.map((value) => (
+                    <label key={value} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm">
+                      <input
+                        type="checkbox"
+                        name="allowed_top_categories"
+                        value={value}
+                        checked={allowedTopCategories.includes(value)}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setAllowedTopCategories((prev) =>
+                            checked ? [...new Set([...prev, value])] : prev.filter((item) => item !== value)
+                          );
+                        }}
+                        className="size-4 accent-black"
+                      />
+                      {TOP_CATEGORY_LABELS[value]}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            <label className="text-sm font-semibold">
+              Catalog sort order
+              <input name="sort_order" type="number" min="0" max="100000" defaultValue={product?.sort_order ?? 100} className={editorInput} />
+            </label>
+            <div className="flex items-end pb-2">
+              <label className="inline-flex items-center gap-2 text-sm font-medium">
+                <input name="is_knockdown_available" type="checkbox" defaultChecked={product?.is_knockdown_available ?? false} className="size-4 accent-black" />
+                Offer flat-pack
+              </label>
+            </div>
+          </div>
+
+          {isCombo && (
+            <div className="grid gap-4 border-t border-neutral-100 pt-4 sm:grid-cols-3">
+              <label className="text-sm font-semibold">
+                Set configuration
+                <input name="set_configuration" maxLength={160} defaultValue={String(combo.set_configuration ?? "")} placeholder="1 table + 4 chairs" className={editorInput} />
+              </label>
+              <label className="text-sm font-semibold">
+                Seating type
+                <input name="seating_type" maxLength={160} defaultValue={String(combo.seating_type ?? "")} className={editorInput} />
+              </label>
+              <label className="text-sm font-semibold">
+                Chair quantity
+                <input name="chair_quantity" type="number" min="0" max="1000" defaultValue={Number(combo.chair_quantity ?? 0)} className={editorInput} />
+              </label>
+            </div>
           )}
 
-          <label className="text-sm font-semibold">
-            Warranty badge label
-            <input name="warranty_text" value={warranty} onChange={(event) => setWarranty(event.target.value)} required minLength={2} maxLength={240} placeholder="e.g. 5-Yr Structural Weld Warranty" className={editorInput} />
-          </label>
-          <label className="text-sm font-semibold">
-            Warranty period (years)
-            <input name="warranty_years" type="number" min={0} max={50} step={1} value={warrantyYears} onChange={(event) => setWarrantyYears(event.target.value)} placeholder="e.g. 5 or 10" className={editorInput} />
-          </label>
-          <label className="text-sm font-semibold sm:col-span-2">
-            Warranty certificate terms (product-specific)
-            <textarea name="warranty_terms" rows={2} maxLength={800} defaultValue={product?.warranty_terms ?? ""} placeholder="Optional custom warranty terms printed on the digital warranty certificate for orders containing this product." className={editorInput} />
-          </label>
-          <fieldset className="min-w-0">
-            <legend className="mb-1 text-sm font-semibold">Catalog material tags</legend>
-            <div className="flex flex-wrap gap-2">
-              {[...new Set([...MATERIAL_TAGS, ...materialTags])].map((tag) => {
-                const isFrameTag = tag === "MS" || tag === "SS";
-                return (
-                  <label key={tag} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm">
-                    <input
-                      type="checkbox"
-                      name="material_tags"
-                      value={tag}
-                      checked={materialTags.includes(tag)}
-                      disabled={isFrameTag}
-                      onChange={(event) => setMaterialTags((current) => event.target.checked ? [...current, tag] : current.filter((value) => value !== tag))}
-                      className="size-4 accent-black disabled:opacity-60"
-                    />
-                    {tag}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-          {showTopCategories && (
-            <fieldset>
-              <legend className="mb-1 text-sm font-semibold">Available tabletops</legend>
-              <div className="flex flex-wrap gap-2">
-                {TOP_CATEGORIES.map((value) => (
-                  <label key={value} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm">
-                    <input
-                      type="checkbox"
-                      name="allowed_top_categories"
-                      value={value}
-                      checked={allowedTopCategories.includes(value)}
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setAllowedTopCategories((prev) =>
-                          checked ? [...new Set([...prev, value])] : prev.filter((item) => item !== value)
-                        );
-                      }}
-                      className="size-4 accent-black"
-                    />
-                    {TOP_CATEGORY_LABELS[value]}
+          {product && pricing && (
+            <div className="space-y-3 border-t border-neutral-100 pt-4">
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" name="edit_legacy_prices" checked={editLegacy} onChange={(event) => setEditLegacy(event.target.checked)} className="size-4 accent-black" />
+                Edit legacy prices and specifications
+              </label>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {LEGACY_PRICES.map(([field, label]) => (
+                  <label key={field} className="text-sm">
+                    {label}
+                    <input name={field} disabled={!editLegacy} type="number" min="0" max="100000000" step="0.01" placeholder={pricing[field]?.toString() ?? "Unset"} className={editorInput} />
                   </label>
                 ))}
               </div>
-            </fieldset>
+              <label className="block text-sm">
+                Internal pipe specification
+                <input name="pipe_spec" maxLength={160} disabled={!editLegacy} placeholder={pricing.pipe_spec ?? "Unset"} className={editorInput} />
+              </label>
+              {editLegacy && <p className="text-xs text-neutral-600">Leave a field blank to keep its current value.</p>}
+            </div>
           )}
         </div>
-        <label className="mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-medium">
-          <input name="is_knockdown_available" type="checkbox" defaultChecked={product?.is_knockdown_available ?? false} className="size-4 accent-black" />
-          Offer flat-pack
-        </label>
-        {isCombo && (
-          <div className="mt-4 grid gap-4 border-t border-neutral-100 pt-4 sm:grid-cols-3">
-            <label className="text-sm font-semibold">
-              Set configuration
-              <input name="set_configuration" maxLength={160} defaultValue={String(combo.set_configuration ?? "")} placeholder="1 table + 4 chairs" className={editorInput} />
-            </label>
-            <label className="text-sm font-semibold">
-              Seating type
-              <input name="seating_type" maxLength={160} defaultValue={String(combo.seating_type ?? "")} className={editorInput} />
-            </label>
-            <label className="text-sm font-semibold">
-              Chair quantity
-              <input name="chair_quantity" type="number" min="0" max="1000" defaultValue={Number(combo.chair_quantity ?? 0)} className={editorInput} />
-            </label>
-          </div>
-        )}
-      </EditorSection>
-
-      <details className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 sm:px-5">
-        <summary className="cursor-pointer py-1 text-sm font-semibold">Advanced product settings</summary>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-semibold">
-            Catalog sort order
-            <input name="sort_order" type="number" min="0" max="100000" defaultValue={product?.sort_order ?? 100} className={editorInput} />
-          </label>
-        </div>
-        {product && pricing && (
-          <div className="mt-4 space-y-3 border-t border-neutral-100 pt-4">
-            <label className="flex items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" name="edit_legacy_prices" checked={editLegacy} onChange={(event) => setEditLegacy(event.target.checked)} className="size-4 accent-black" />
-              Edit legacy prices and specifications
-            </label>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {LEGACY_PRICES.map(([field, label]) => (
-                <label key={field} className="text-sm">
-                  {label}
-                  <input name={field} disabled={!editLegacy} type="number" min="0" max="100000000" step="0.01" placeholder={pricing[field]?.toString() ?? "Unset"} className={editorInput} />
-                </label>
-              ))}
-            </div>
-            <label className="block text-sm">
-              Internal pipe specification
-              <input name="pipe_spec" maxLength={160} disabled={!editLegacy} placeholder={pricing.pipe_spec ?? "Unset"} className={editorInput} />
-            </label>
-            {editLegacy && <p className="text-xs text-neutral-600">Leave a field blank to keep its current value.</p>}
-          </div>
-        )}
       </details>
 
       <div className="flex flex-col items-stretch gap-2 rounded-2xl border border-neutral-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">

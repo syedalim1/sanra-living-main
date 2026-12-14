@@ -522,10 +522,15 @@ export default async function AdminProductPage({ params, searchParams }: Product
   }
 
   const sections = [
-    ["information", "Information"],
-    ["photos", "Photos"],
-    ["dimensions", "Dimensions and materials"],
-    ...(product ? [["variants", "Variants"], ["costing", "Costing"], ["publication", "SEO and publication"]] : []),
+    ["information", "1. Product Info"],
+    ["photos", "2. Photos"],
+    ...(product
+      ? [
+          ["configurations", "3. Configurations & Prices"],
+          ["publication", "4. Save & Publish"],
+          ["advanced", "Advanced Settings"],
+        ]
+      : []),
   ];
   const dimensions = product
     ? formatDimensionsSummary({
@@ -582,54 +587,61 @@ export default async function AdminProductPage({ params, searchParams }: Product
               material_family,
               applicable_product_types,
             }))}
-            profiles={adminProfiles.map(({ id, name }) => ({ id, name }))}
+            profiles={adminProfiles.map(({ id, name, default_margin_pct, margin_type, rounding_rule }) => ({
+              id,
+              name,
+              default_margin_pct,
+              margin_type,
+              rounding_rule,
+            }))}
           />
 
-          <EditorSection id="publication" title="SEO and publication">
+          <EditorSection id="publication" title="Save and publish">
             <ProductLifecycleActions product={product} checklist={checklist} />
-            <details className="mt-4 rounded-xl border border-neutral-200 p-3 sm:p-4">
-              <summary className="cursor-pointer py-1 text-sm font-semibold">Search and social metadata</summary>
-              <ProductSeoPanel
-                productId={product.id}
-                productName={product.name}
-                category={product.category}
-                dimensionsLabel={dimensions}
-                seo={productSeo}
-              />
-            </details>
           </EditorSection>
 
-          <details className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 sm:px-5">
-            <summary className="cursor-pointer py-1 text-sm font-semibold">Advanced catalog tools</summary>
-            <div className="mt-3 space-y-4">
-          <VariantManager
-            productId={product.id}
-            variants={variants}
-            topOptions={topOptions}
-            materialOptions={materialOptions}
-            frameOptions={frameOptions}
-            sizeOptions={sizeOptions}
-          />
+          <details id="advanced" className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 sm:px-5">
+            <summary className="cursor-pointer py-1 text-sm font-semibold">Advanced Settings (SEO, Swatches, Visual Variants &amp; Availability)</summary>
+            <div className="mt-4 space-y-6">
+              <div className="rounded-xl border border-neutral-200 p-4">
+                <h3 className="text-sm font-bold text-neutral-900 mb-2">SEO &amp; Social Metadata</h3>
+                <ProductSeoPanel
+                  productId={product.id}
+                  productName={product.name}
+                  category={product.category}
+                  dimensionsLabel={dimensions}
+                  seo={productSeo}
+                />
+              </div>
 
-          <SwatchManager options={swatchOptions} />
+              <VariantManager
+                productId={product.id}
+                variants={variants}
+                topOptions={topOptions}
+                materialOptions={materialOptions}
+                frameOptions={frameOptions}
+                sizeOptions={sizeOptions}
+              />
 
-          <ProductOptionsAvailability
-            productId={product.id}
-            productType={engineProductType ?? product.product_type}
-            groups={availabilityGroups}
-            options={allOptions
-              .filter(
-                (option) =>
-                  option.option_code !== "FRAME_ONLY" &&
-                  !option.option_code.startsWith("SHEET_")
-              )
-              .map((option) => ({
-                option_group: option.option_group,
-                option_code: option.option_code,
-                label_en: option.label_en,
-              }))}
-            disabledCodes={disabledOptionCodes}
-          />
+              <SwatchManager options={swatchOptions} />
+
+              <ProductOptionsAvailability
+                productId={product.id}
+                productType={engineProductType ?? product.product_type}
+                groups={availabilityGroups}
+                options={allOptions
+                  .filter(
+                    (option) =>
+                      option.option_code !== "FRAME_ONLY" &&
+                      !option.option_code.startsWith("SHEET_")
+                  )
+                  .map((option) => ({
+                    option_group: option.option_group,
+                    option_code: option.option_code,
+                    label_en: option.label_en,
+                  }))}
+                disabledCodes={disabledOptionCodes}
+              />
             </div>
           </details>
         </>

@@ -8,6 +8,8 @@ import { NonNegativeMoney, parseBoolean } from "@/lib/admin/validation";
 import { suggestPricingProfile, surfaceAppliesToModel } from "@/lib/admin/variantSetup";
 import { fromFeet, isDimensionUnit, toFeet, type DimensionUnit } from "@/lib/dimensions";
 import { createServerClient } from "@/lib/supabase/server";
+import { writeAudit } from "@/lib/admin/audit";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export interface VariantAdminActionState {
   ok?: boolean;
@@ -179,6 +181,7 @@ export async function generateProductVariantsAction(
 const RowCostSchema = z.object({
   variant_id: uuid,
   product_id: uuid,
+  pricing_mode: z.enum(["MANUAL", "AUTO"]).optional(),
   manufacturing_cost: money.nullable(),
   pricing_profile_id: uuid.nullable(),
   price_override_ex_gst: money.nullable(),
@@ -198,6 +201,7 @@ export async function saveVariantCostingRowAction(
   const parsed = RowCostSchema.safeParse({
     variant_id: formData.get("variant_id"),
     product_id: formData.get("product_id"),
+    pricing_mode: textOrNull(formData.get("pricing_mode")) ?? undefined,
     manufacturing_cost: textOrNull(formData.get("manufacturing_cost")),
     pricing_profile_id: textOrNull(formData.get("pricing_profile_id")),
     price_override_ex_gst: textOrNull(formData.get("price_override_ex_gst")),
@@ -208,8 +212,9 @@ export async function saveVariantCostingRowAction(
     variant_revision: formData.get("variant_revision"),
     pricing_revision: textOrNull(formData.get("pricing_revision")),
   });
-  if (!parsed.success) return { ok: false, error: "Check cost, profile and lead time values." };
+  if (!parsed.success) return { ok: false, error: "Check price, cost, and availability values." };
   const d = parsed.data;
+  const effectiveOverride = d.pricing_mode === "AUTO" ? null : d.price_override_ex_gst;
 
   try {
     const db = createServerClient();
@@ -220,19 +225,20 @@ export async function saveVariantCostingRowAction(
       p_pricing: {
         manufacturing_cost: d.manufacturing_cost,
         pricing_profile_id: d.pricing_profile_id,
-        price_override_ex_gst: d.price_override_ex_gst,
+        price_override_ex_gst: effectiveOverride,
         min_selling_price: d.min_selling_price,
       },
       p_expected: { variant: d.variant_revision, pricing: d.pricing_revision },
       p_actor: session.email,
     });
     if (error || data !== 1) {
-      return { ok: false, error: catalogWriteError(error, "Unable to save variant costing.") };
+      return { ok: false, error: catalogWriteError(error, "Unable to save configuration.") };
     }
+    await syncProductMaterialMetadata(db, d.product_id);
     refreshCatalogProduct(d.product_id);
-    return { ok: true, message: "Variant saved." };
+    return { ok: true, message: "Configuration saved." };
   } catch {
-    return { ok: false, error: "Unable to save variant costing." };
+    return { ok: false, error: "Unable to save configuration." };
   }
 }
 
@@ -336,6 +342,7 @@ export async function toggleProductPublishAction(
 
 const BatchPriceItemSchema = z.object({
   variant_id: uuid,
+  pricing_mode: z.enum(["MANUAL", "AUTO"]).optional(),
   manufacturing_cost: money.nullable(),
   pricing_profile_id: uuid.nullable(),
   price_override_ex_gst: money.nullable(),
@@ -344,6 +351,77 @@ const BatchPriceItemSchema = z.object({
   variant_revision: z.iso.datetime({ offset: true }),
   pricing_revision: z.iso.datetime({ offset: true }).nullable(),
 });
+
+async function syncProductMaterialMetadata(
+  db: SupabaseClient,
+  productId: string
+): Promise<void> {
+  const [prodRes, variantsRes, surfacesRes] = await Promise.all([
+    db
+      .from("products")
+      .select("frame_material, available_frame_materials, material_tags, allowed_top_categories, product_type")
+      .eq("id", productId)
+      .maybeSingle(),
+    db
+      .from("product_variants")
+      .select("frame_material, surface_option_id")
+      .eq("product_id", productId)
+      .eq("is_active", true),
+    db.from("surface_options").select("id, material_family, code"),
+  ]);
+
+  if (prodRes.error || !prodRes.data || variantsRes.error || !variantsRes.data?.length) {
+    return;
+  }
+
+  const activeMats = [
+    ...new Set(
+      variantsRes.data
+        .map((v) => v.frame_material as string)
+        .filter((m): m is "MS" | "SS" => m === "MS" || m === "SS")
+    ),
+  ];
+  if (activeMats.length === 0) return;
+
+  const surfById = new Map((surfacesRes.data ?? []).map((s) => [s.id as string, s]));
+  const derivedFamilies = new Set<string>();
+  for (const v of variantsRes.data) {
+    if (!v.surface_option_id) continue;
+    const surf = surfById.get(v.surface_option_id as string);
+    if (!surf) continue;
+    if (surf.material_family === "WOOD") derivedFamilies.add("WOOD");
+    if (surf.material_family === "STONE") derivedFamilies.add("GRANITE");
+    if (surf.code === "PLYWOOD") derivedFamilies.add("PLYWOOD");
+  }
+
+  const nextFrameMaterial = activeMats.includes(prodRes.data.frame_material)
+    ? prodRes.data.frame_material
+    : activeMats[0];
+  const nextTags = [...new Set([...activeMats, ...derivedFamilies])];
+
+  const isTableLike =
+    prodRes.data.product_type === "TABLE" ||
+    prodRes.data.product_type === "CHAIR_TABLE_SET" ||
+    prodRes.data.product_type === "BENCH_DESK";
+  const nextTopCategories = isTableLike
+    ? [
+        ...(derivedFamilies.has("WOOD") || derivedFamilies.has("PLYWOOD") ? ["WOOD"] : []),
+        ...(derivedFamilies.has("GRANITE") ? ["STONE"] : []),
+      ]
+    : prodRes.data.allowed_top_categories;
+
+  await db
+    .from("products")
+    .update({
+      available_frame_materials: activeMats,
+      frame_material: nextFrameMaterial,
+      material_tags: nextTags,
+      ...(isTableLike && nextTopCategories.length > 0
+        ? { allowed_top_categories: nextTopCategories }
+        : {}),
+    })
+    .eq("id", productId);
+}
 
 export async function saveBatchVariantPricesAction(
   productId: string,
@@ -362,6 +440,8 @@ export async function saveBatchVariantPricesAction(
     const db = createServerClient();
     let savedCount = 0;
     for (const item of parsedItems.data) {
+      const overridePrice =
+        item.pricing_mode === "AUTO" ? null : item.price_override_ex_gst;
       const { data, error } = await db.rpc("admin_save_catalog_variant_costs", {
         p_id: productId,
         p_ids: [item.variant_id],
@@ -369,7 +449,7 @@ export async function saveBatchVariantPricesAction(
         p_pricing: {
           manufacturing_cost: item.manufacturing_cost,
           pricing_profile_id: item.pricing_profile_id,
-          price_override_ex_gst: item.price_override_ex_gst,
+          price_override_ex_gst: overridePrice,
         },
         p_expected: { variant: item.variant_revision, pricing: item.pricing_revision },
         p_actor: session.email,
@@ -382,9 +462,233 @@ export async function saveBatchVariantPricesAction(
       }
       savedCount += 1;
     }
+    await syncProductMaterialMetadata(db, productId);
     refreshCatalogProduct(productId);
-    return { ok: true, message: `Saved all ${savedCount} variant prices.` };
+    return { ok: true, message: `Saved all ${savedCount} configurations.` };
   } catch {
     return { ok: false, error: "Unable to save batch variant prices." };
+  }
+}
+
+const AddSingleConfigSchema = z.object({
+  product_id: uuid,
+  frame_material: z.enum(["MS", "SS"]),
+  build_level: z.enum(["ECONOMY", "STANDARD", "HEAVY_DUTY"]),
+  surface_option_id: uuid.nullable(),
+  size_code: size,
+  size_unit: z.enum(["ft", "in", "cm", "mm"]).default("ft"),
+  pricing_mode: z.enum(["MANUAL", "AUTO"]).default("MANUAL"),
+  manufacturing_cost: money.nullable(),
+  pricing_profile_id: uuid.nullable(),
+  manual_selling_price: money.nullable(),
+  availability: availability.default("MADE_TO_ORDER"),
+  status: z.enum(["DRAFT", "PUBLISHED"]).default("PUBLISHED"),
+});
+
+export async function addSingleConfigurationAction(
+  input: z.infer<typeof AddSingleConfigSchema>
+): Promise<VariantAdminActionState> {
+  const session = await requireAdmin();
+  const parsed = AddSingleConfigSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check configuration fields." };
+  }
+  const d = parsed.data;
+
+  if (d.pricing_mode === "MANUAL" && (d.manual_selling_price == null || d.manual_selling_price <= 0)) {
+    return { ok: false, error: "Enter a final selling price greater than 0." };
+  }
+  if (d.pricing_mode === "AUTO" && (d.manufacturing_cost == null || d.manufacturing_cost <= 0)) {
+    return { ok: false, error: "Enter a manufacturing cost greater than 0 for automatic pricing." };
+  }
+
+  try {
+    const db = createServerClient();
+    const [prodRes, catsRes, surfacesRes, profilesRes, existingRes] = await Promise.all([
+      db
+        .from("products")
+        .select("id, sku, category, product_type, base_length_ft, base_width_ft, allowed_top_categories")
+        .eq("id", d.product_id)
+        .maybeSingle(),
+      db
+        .from("build_categories")
+        .select("id, frame_material, level")
+        .eq("is_active", true),
+      db
+        .from("surface_options")
+        .select("id, code, kind, material_family, applicable_product_types")
+        .eq("is_active", true),
+      db
+        .from("pricing_profiles")
+        .select("id, code, name, channel, default_margin_pct, is_active")
+        .eq("is_active", true),
+      db
+        .from("product_variants")
+        .select("id, frame_material, build_category_id, surface_option_id, size_code")
+        .eq("product_id", d.product_id)
+        .eq("is_active", true),
+    ]);
+
+    if (prodRes.error || !prodRes.data) {
+      return { ok: false, error: "Product not found." };
+    }
+    const model = prodRes.data;
+    const cat = (catsRes.data ?? []).find(
+      (c) => c.frame_material === d.frame_material && c.level === d.build_level
+    );
+    if (!cat) {
+      return { ok: false, error: `Build category ${d.frame_material} ${d.build_level} is unavailable.` };
+    }
+
+    const selectedSurface = d.surface_option_id
+      ? (surfacesRes.data ?? []).find((s) => s.id === d.surface_option_id)
+      : null;
+    if (d.surface_option_id && !selectedSurface) {
+      return { ok: false, error: "Selected seat or tabletop material is invalid." };
+    }
+
+    const applicableSurfaces = (surfacesRes.data ?? []).filter((s) =>
+      surfaceAppliesToModel(s, model.product_type, model.allowed_top_categories ?? [], model.category)
+    );
+    if (applicableSurfaces.length > 0 && !selectedSurface) {
+      return { ok: false, error: "Select a seat or tabletop material." };
+    }
+
+    const dims = variantSize(d.size_code, model, d.size_unit);
+    const duplicate = (existingRes.data ?? []).find(
+      (v) =>
+        v.frame_material === d.frame_material &&
+        v.build_category_id === cat.id &&
+        (v.surface_option_id ?? null) === (selectedSurface?.id ?? null) &&
+        v.size_code.toUpperCase() === dims.size_code.toUpperCase()
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: "This exact configuration already exists. Edit its price directly in the table.",
+      };
+    }
+
+    const levelCode = { HEAVY_DUTY: "HD", ECONOMY: "EC", STANDARD: "ST" }[d.build_level];
+    const profileId =
+      d.pricing_profile_id ||
+      suggestPricingProfile(profilesRes.data ?? [], d.frame_material, model.product_type);
+
+    const variantCode = `${model.sku}-${d.frame_material}-${levelCode}-${selectedSurface?.code ?? "STD"}-${dims.size_code.toUpperCase()}`;
+
+    const { error: genError } = await db.rpc("admin_generate_catalog_variants", {
+      p_id: d.product_id,
+      p_rows: [
+        {
+          variant_code: variantCode,
+          frame_material: d.frame_material,
+          build_category_id: cat.id,
+          surface_option_id: selectedSurface?.id ?? null,
+          pricing_profile_id: profileId,
+          ...dims,
+        },
+      ],
+      p_replace: false,
+      p_actor: session.email,
+    });
+
+    if (genError) {
+      return { ok: false, error: catalogWriteError(genError, "Unable to add configuration.") };
+    }
+
+    const { data: createdVar } = await db
+      .from("product_variants")
+      .select("id, updated_at")
+      .eq("product_id", d.product_id)
+      .eq("variant_code", variantCode)
+      .maybeSingle();
+
+    if (!createdVar) {
+      return { ok: false, error: "Configuration created, but could not load variant row for pricing." };
+    }
+
+    const { error: costError } = await db.rpc("admin_save_catalog_variant_costs", {
+      p_id: d.product_id,
+      p_ids: [createdVar.id],
+      p_details: {
+        availability: d.availability,
+        status: d.status,
+      },
+      p_pricing: {
+        manufacturing_cost: d.manufacturing_cost,
+        pricing_profile_id: profileId,
+        price_override_ex_gst:
+          d.pricing_mode === "MANUAL" ? d.manual_selling_price : null,
+      },
+      p_expected: { variant: createdVar.updated_at, pricing: null },
+      p_actor: session.email,
+    });
+
+    if (costError) {
+      return { ok: false, error: catalogWriteError(costError, "Configuration added, but pricing failed.") };
+    }
+
+    await syncProductMaterialMetadata(db, d.product_id);
+    refreshCatalogProduct(d.product_id);
+    return { ok: true, message: `Added configuration ${variantCode}.` };
+  } catch {
+    return { ok: false, error: "Unable to add configuration." };
+  }
+}
+
+export async function toggleConfigurationEnabledAction(
+  productId: string,
+  variantId: string,
+  enabled: boolean
+): Promise<VariantAdminActionState> {
+  const session = await requireAdmin();
+  if (!uuid.safeParse(productId).success || !uuid.safeParse(variantId).success) {
+    return { ok: false, error: "Invalid configuration identifier." };
+  }
+
+  try {
+    const db = createServerClient();
+    const [prodRes, activeVarsRes] = await Promise.all([
+      db.from("products").select("is_active").eq("id", productId).maybeSingle(),
+      db
+        .from("product_variants")
+        .select("id, status")
+        .eq("product_id", productId)
+        .eq("is_active", true),
+    ]);
+
+    if (!enabled && prodRes.data?.is_active) {
+      const remainingPublished = (activeVarsRes.data ?? []).filter(
+        (v) => v.id !== variantId && v.status === "PUBLISHED"
+      );
+      if (remainingPublished.length === 0) {
+        return {
+          ok: false,
+          error: "Keep at least one published configuration on a live product, or unpublish the product first.",
+        };
+      }
+    }
+
+    const { error } = await db
+      .from("product_variants")
+      .update({ is_active: enabled, updated_at: new Date().toISOString() })
+      .eq("id", variantId)
+      .eq("product_id", productId);
+
+    if (error) {
+      return { ok: false, error: "Unable to update configuration status." };
+    }
+
+    await writeAudit(db, session.email, {
+      action: enabled ? "ENABLE_CONFIGURATION" : "DISABLE_CONFIGURATION",
+      target_table: "product_variants",
+      target_id: variantId,
+      summary: `${enabled ? "Enabled" : "Disabled"} configuration on product ${productId}`,
+    });
+    await syncProductMaterialMetadata(db, productId);
+    refreshCatalogProduct(productId);
+    return { ok: true, message: enabled ? "Configuration enabled." : "Configuration disabled." };
+  } catch {
+    return { ok: false, error: "Unable to update configuration status." };
   }
 }

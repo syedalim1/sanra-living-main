@@ -18,6 +18,35 @@ export interface QuickAddPricingProfile {
   id: string;
   name: string;
   default_margin_pct: number | null;
+  margin_type?: string | null;
+  rounding_rule?: string | null;
+}
+
+type QuickBuildLevel = "ECONOMY" | "STANDARD" | "HEAVY_DUTY";
+type QuickPricingMode = "MANUAL" | "AUTO";
+
+const BUILD_LEVEL_LABELS: Record<QuickBuildLevel, string> = {
+  ECONOMY: "Economy",
+  STANDARD: "Standard",
+  HEAVY_DUTY: "Heavy Duty",
+};
+
+function computeQuickAutoPrice(
+  costRupees: number,
+  profile: QuickAddPricingProfile | undefined
+): number | null {
+  if (!Number.isFinite(costRupees) || costRupees <= 0 || !profile) return null;
+  const marginPct = Number(profile.default_margin_pct ?? 25);
+  const marginType = profile.margin_type ?? "MARKUP_ON_COST";
+  const raw =
+    marginType === "GROSS_MARGIN" && marginPct < 100
+      ? costRupees / (1 - marginPct / 100)
+      : costRupees * (1 + marginPct / 100);
+  const rule = profile.rounding_rule ?? "UP_10";
+  if (rule === "UP_10") return Math.ceil(raw / 10) * 10;
+  if (rule === "UP_50") return Math.ceil(raw / 50) * 50;
+  if (rule === "UP_100") return Math.ceil(raw / 100) * 100;
+  return Math.round(raw);
 }
 
 const CATEGORY_TO_TYPE: Record<string, "CHAIR" | "TABLE" | "CHAIR_TABLE_SET"> = {
@@ -186,9 +215,12 @@ export default function QuickAddForm({
   const [selectedSurfaceIds, setSelectedSurfaceIds] = useState<string[]>([]);
   const [selectedSizes, setSelectedSizes] = useState<string[]>(["STANDARD"]);
 
-  const [selectedProfileId, setSelectedProfileId] = useState<string>(
-    profiles[0]?.id ?? ""
-  );
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(() => {
+    const keyword = defaultCategory.toLowerCase().includes("table") ? "table" : "chair";
+    const match = profiles.find((p) => p.name.toLowerCase().includes(keyword));
+    return match?.id ?? profiles[0]?.id ?? "";
+  });
+  const [defaultPricingMode, setDefaultPricingMode] = useState<QuickPricingMode>("MANUAL");
   const [moqQty, setMoqQty] = useState<string>("1");
   const [availability, setAvailability] = useState<"IN_STOCK" | "MADE_TO_ORDER">(
     "MADE_TO_ORDER"
@@ -197,11 +229,13 @@ export default function QuickAddForm({
   // Keyed by `${mat}|${surfaceId || "STD"}|${sizeCode}`
   const [costs, setCosts] = useState<Record<string, string>>({});
   const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [rowModes, setRowModes] = useState<Record<string, QuickPricingMode>>({});
+  const [rowBuildLevels, setRowBuildLevels] = useState<Record<string, QuickBuildLevel>>({});
+  const [excludedKeys, setExcludedKeys] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const selectedProfile = profiles.find((p) => p.id === selectedProfileId);
-  const marginPct = Number(selectedProfile?.default_margin_pct ?? 30);
 
   const combinations = useMemo(() => {
     const surfList =
@@ -266,23 +300,36 @@ export default function QuickAddForm({
     );
   }
 
+  const activeCombinations = useMemo(
+    () => combinations.filter((c) => !excludedKeys.includes(c.key)),
+    [combinations, excludedKeys]
+  );
+
   function handleSubmit(publish: boolean) {
     setError(null);
     if (applicableSurfaces.length > 0 && combinations.length === 0) {
       setError("Select at least one seat or tabletop material before saving.");
       return;
     }
-    const rows = combinations.map((c) => {
+    if (activeCombinations.length === 0) {
+      setError("Keep at least one configuration row before saving.");
+      return;
+    }
+    const rows = activeCombinations.map((c) => {
+      const mode = rowModes[c.key] ?? defaultPricingMode;
+      const buildLevel = rowBuildLevels[c.key] ?? "STANDARD";
       const rawCost = costs[c.key]?.trim();
       const rawOver = overrides[c.key]?.trim();
       return {
         frame_material: c.frame_material,
+        build_level: buildLevel,
         surface_id: c.surface_id,
         surface_code: c.surface_code,
         size_code: c.size_code,
         size_label: c.size_label,
+        pricing_mode: mode,
         manufacturing_cost: rawCost ? Number(rawCost) : null,
-        price_override_ex_gst: rawOver ? Number(rawOver) : null,
+        price_override_ex_gst: mode === "MANUAL" && rawOver ? Number(rawOver) : null,
       };
     });
 
@@ -485,31 +532,57 @@ export default function QuickAddForm({
         )}
       </section>
 
-      {/* Section D — Pricing */}
+      {/* Section D — Configurations & Pricing */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
-              Section D — Pricing
+              Section D — Configurations &amp; Pricing
             </h2>
             <p className="text-xs text-neutral-500 mt-0.5">
-              Enter manufacturing cost (private) to auto-calculate selling price, or enter a direct selling price override.
+              Enter your final public selling price directly (Manual mode, default — cost optional), or switch any row to Auto to compute from manufacturing cost.
             </p>
           </div>
-          {profiles.length > 0 && (
-            <select
-              aria-label="Pricing rule"
-              value={selectedProfileId}
-              onChange={(e) => setSelectedProfileId(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-neutral-300 text-xs font-medium bg-white"
-            >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  Rule: {p.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-neutral-300 bg-neutral-50 p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setDefaultPricingMode("MANUAL")}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  defaultPricingMode === "MANUAL"
+                    ? "bg-neutral-900 text-white"
+                    : "text-neutral-700 hover:text-black"
+                }`}
+              >
+                Manual Price
+              </button>
+              <button
+                type="button"
+                onClick={() => setDefaultPricingMode("AUTO")}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  defaultPricingMode === "AUTO"
+                    ? "bg-neutral-900 text-white"
+                    : "text-neutral-700 hover:text-black"
+                }`}
+              >
+                Auto from Cost
+              </button>
+            </div>
+            {profiles.length > 0 && (
+              <select
+                aria-label="Pricing rule for Auto mode"
+                value={selectedProfileId}
+                onChange={(e) => setSelectedProfileId(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-neutral-300 text-xs font-medium bg-white"
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    Auto Rule: {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
 
         <div className="overflow-x-auto border border-neutral-200 rounded-lg">
@@ -517,54 +590,100 @@ export default function QuickAddForm({
             <thead className="bg-neutral-50 text-[10px] uppercase tracking-wider text-neutral-500">
               <tr>
                 <th className="px-3 py-2.5">Frame</th>
+                <th className="px-3 py-2.5">Build</th>
                 <th className="px-3 py-2.5">Seat / Top</th>
                 {productType !== "CHAIR" && <th className="px-3 py-2.5">Size</th>}
-                <th className="px-3 py-2.5">Mfg Cost (Private ₹)</th>
-                <th className="px-3 py-2.5">Direct Selling Price (Public ₹)</th>
-                <th className="px-3 py-2.5">Est. Public Price</th>
+                <th className="px-3 py-2.5">Pricing Method</th>
+                <th className="px-3 py-2.5">Cost (Private ₹)</th>
+                <th className="px-3 py-2.5">Final Price (₹ ex. GST)</th>
+                <th className="px-2 py-2.5 text-right">Hide</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {combinations.map((c) => {
+              {activeCombinations.map((c) => {
+                const mode = rowModes[c.key] ?? defaultPricingMode;
+                const buildLevel = rowBuildLevels[c.key] ?? "STANDARD";
                 const costVal = Number(costs[c.key] || 0);
-                const overVal = Number(overrides[c.key] || 0);
-                const estPrice =
-                  overVal > 0
-                    ? overVal
-                    : costVal > 0
-                      ? Math.round(costVal * (1 + marginPct / 100))
-                      : null;
+                const autoPrice = computeQuickAutoPrice(costVal, selectedProfile);
                 return (
                   <tr key={c.key}>
                     <td className="px-3 py-2 font-semibold">{c.frame_material}</td>
+                    <td className="px-3 py-2">
+                      <select
+                        aria-label={`Build grade for ${c.key}`}
+                        value={buildLevel}
+                        onChange={(e) =>
+                          setRowBuildLevels((prev) => ({
+                            ...prev,
+                            [c.key]: e.target.value as QuickBuildLevel,
+                          }))
+                        }
+                        className="px-2 py-1 rounded border border-neutral-300 text-xs bg-white"
+                      >
+                        {(["ECONOMY", "STANDARD", "HEAVY_DUTY"] as const).map((lvl) => (
+                          <option key={lvl} value={lvl}>
+                            {BUILD_LEVEL_LABELS[lvl]}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
                     <td className="px-3 py-2">{c.surface_label}</td>
                     {productType !== "CHAIR" && <td className="px-3 py-2">{c.size_label}</td>}
+                    <td className="px-3 py-2">
+                      <select
+                        aria-label={`Pricing method for ${c.key}`}
+                        value={mode}
+                        onChange={(e) =>
+                          setRowModes((prev) => ({
+                            ...prev,
+                            [c.key]: e.target.value as QuickPricingMode,
+                          }))
+                        }
+                        className="px-2 py-1 rounded border border-neutral-300 text-xs bg-white font-medium"
+                      >
+                        <option value="MANUAL">Manual</option>
+                        <option value="AUTO">Auto</option>
+                      </select>
+                    </td>
                     <td className="px-3 py-2">
                       <input
                         type="number"
                         min={0}
-                        placeholder="Cost ₹"
+                        placeholder={mode === "MANUAL" ? "Optional" : "Required ₹"}
                         value={costs[c.key] ?? ""}
                         onChange={(e) =>
                           setCosts((prev) => ({ ...prev, [c.key]: e.target.value }))
                         }
-                        className="w-28 px-2 py-1.5 rounded border border-neutral-300 text-xs"
+                        className="w-24 px-2 py-1.5 rounded border border-neutral-300 text-xs"
                       />
                     </td>
                     <td className="px-3 py-2">
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder="Optional override"
-                        value={overrides[c.key] ?? ""}
-                        onChange={(e) =>
-                          setOverrides((prev) => ({ ...prev, [c.key]: e.target.value }))
-                        }
-                        className="w-32 px-2 py-1.5 rounded border border-neutral-300 text-xs"
-                      />
+                      {mode === "MANUAL" ? (
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="₹ Final price"
+                          value={overrides[c.key] ?? ""}
+                          onChange={(e) =>
+                            setOverrides((prev) => ({ ...prev, [c.key]: e.target.value }))
+                          }
+                          className="w-28 px-2 py-1.5 rounded border border-neutral-900 text-xs font-bold text-neutral-900"
+                        />
+                      ) : (
+                        <span className="font-bold text-neutral-900">
+                          {autoPrice != null ? `Auto: ₹${autoPrice.toLocaleString("en-IN")}` : "Enter cost"}
+                        </span>
+                      )}
                     </td>
-                    <td className="px-3 py-2 font-bold text-neutral-900">
-                      {estPrice != null ? `₹${estPrice.toLocaleString("en-IN")}` : "—"}
+                    <td className="px-2 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setExcludedKeys((prev) => [...prev, c.key])}
+                        title="Remove this configuration"
+                        className="p-1 text-neutral-400 hover:text-red-600 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
                 );
@@ -572,6 +691,19 @@ export default function QuickAddForm({
             </tbody>
           </table>
         </div>
+
+        {excludedKeys.length > 0 && (
+          <div className="flex items-center justify-between text-xs text-neutral-500 pt-1">
+            <span>{excludedKeys.length} combination(s) excluded from creation.</span>
+            <button
+              type="button"
+              onClick={() => setExcludedKeys([])}
+              className="font-semibold text-neutral-800 hover:underline"
+            >
+              Restore all combinations
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Section E — Availability & Final Actions */}

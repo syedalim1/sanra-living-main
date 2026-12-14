@@ -316,9 +316,11 @@ export function evaluateVariantPricing(params: {
     }
   }
 
-  // Minimum margin & minimum selling price protection
+  // Minimum margin & minimum selling price protection.
+  // When an explicit manual final selling price is configured, it takes priority
+  // over cost-based minimum margin floors (while still respecting explicit min_selling_price if set).
   const minMarginFloorPaise =
-    costPaise != null && profile?.min_margin_pct != null
+    !hasManualOverride && costPaise != null && profile?.min_margin_pct != null
       ? computeSellingExGstPaise(
           costPaise,
           profile.margin_type,
@@ -333,7 +335,16 @@ export function evaluateVariantPricing(params: {
     unitExGstPaise = floorPaise;
   }
 
-  const roundingRule: RoundingRule = profile?.rounding_rule ?? "UP_99";
+  // Never round a manually entered final selling price unless a surcharge or % tier modified it.
+  const tierAdjusted = Boolean(
+    tier &&
+      ((tier.model === "DISCOUNT_PCT" && tier.value != null && tier.value > 0) ||
+        (tier.model === "FIXED_UNIT_PRICE" && tier.value != null && tier.value > 0))
+  );
+  const roundingRule: RoundingRule =
+    hasManualOverride && belowMinSurchargePct === 0 && !tierAdjusted
+      ? "NONE"
+      : (profile?.rounding_rule ?? "UP_99");
   const preRoundInr =
     gstMode === "INCLUSIVE"
       ? fromPaise(Math.round((unitExGstPaise * (100 + gstRate)) / 100))
