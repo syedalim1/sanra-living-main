@@ -9,6 +9,8 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { writeAudit } from "@/lib/admin/audit";
 import { catalogWriteError, refreshCatalogProduct, setCatalogPublication } from "@/lib/admin/productWorkflow";
+import { PRODUCT_TYPES } from "@/lib/admin/validation";
+import { buildAutoSeoFields, generateAutoProductDescription } from "@/lib/catalogCategories";
 import { invalidatePricingCaches } from "@/lib/pricing/costImport";
 import { suggestPricingProfile } from "@/lib/admin/variantSetup";
 import { PRODUCT_PLACEHOLDER } from "@/lib/admin/product-types";
@@ -39,7 +41,8 @@ const PricingRowSchema = z.object({
 const QuickAddSchema = z.object({
   name: z.string().trim().min(2, "Enter a product name.").max(140),
   category: z.string().trim().min(2, "Select a category."),
-  product_type: z.enum(["CHAIR", "TABLE", "CHAIR_TABLE_SET"]),
+  product_type: z.enum(PRODUCT_TYPES),
+  short_description: z.string().trim().max(2000).optional(),
   sku: z
     .string()
     .trim()
@@ -116,12 +119,22 @@ export async function quickCreateProductAction(
       d.ss_main_image_url ||
       PRODUCT_PLACEHOLDER;
 
-    const autoDescription = `${d.name} manufactured by SANRA LIVING (Indian Make Steel Industries, Coimbatore) for commercial and residential use.`;
+    const autoDescription =
+      d.short_description && d.short_description.trim().length > 0
+        ? d.short_description.trim()
+        : generateAutoProductDescription({
+            name: d.name,
+            category: d.category,
+            availableMaterials: d.frame_materials,
+          });
 
     const firstSizedRow = d.rows
       .map((r) => parseSizeDimensions(r.size_code))
       .find((dims) => dims.length_ft != null && dims.width_ft != null);
-    const requiresTableDims = d.product_type !== "CHAIR";
+    const requiresTableDims =
+      d.product_type === "TABLE" ||
+      d.product_type === "CHAIR_TABLE_SET" ||
+      d.product_type === "BENCH_DESK";
     const baseLengthFt = requiresTableDims ? (firstSizedRow?.length_ft ?? 4) : null;
     const baseWidthFt = requiresTableDims ? (firstSizedRow?.width_ft ?? 2) : null;
     const baseHeightFt = requiresTableDims ? 2.5 : null;
@@ -152,7 +165,7 @@ export async function quickCreateProductAction(
         warranty_text: "Structural steel frame warranty against manufacturing defects.",
         is_knockdown_available: false,
         sort_order: 100,
-        allowed_top_categories: d.product_type === "CHAIR" ? [] : ["WOOD", "STONE"],
+        allowed_top_categories: requiresTableDims ? ["WOOD", "STONE"] : [],
         material_tags: d.frame_materials,
         use_cases: [],
       },
@@ -265,13 +278,11 @@ export async function quickCreateProductAction(
     }
 
     // Auto-generate SEO metadata
+    const autoSeo = buildAutoSeoFields({ name: d.name, category: d.category });
     await db.rpc("admin_save_catalog_seo", {
       p_seo: {
         product_id: createdProductId,
-        seo_title: `${d.name} | ${d.category} | SANRA LIVING`,
-        meta_description: `${d.name} manufactured in Coimbatore by SANRA LIVING (Indian Make Steel Industries). Factory-direct pricing and bulk orders.`,
-        product_h1: d.name,
-        image_alt_text: `${d.name} — factory-direct steel furniture by SANRA LIVING`,
+        ...autoSeo,
         og_image_url: null,
       },
       p_actor: session.email,

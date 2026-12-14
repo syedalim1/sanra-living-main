@@ -6,6 +6,8 @@ import { Plus, Search, Upload } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
+import { canonicalizeCategoryName } from "@/lib/catalogCategories";
+import { getCatalogCategories } from "@/lib/catalogCategoriesServer";
 import ProductsTable from "@/app/admin/(dashboard)/products/ProductsTable";
 import type { AdminProduct } from "@/lib/admin/product-types";
 
@@ -49,9 +51,10 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
     );
   }
 
-  const [productResult, priceMap] = await Promise.all([
+  const [productResult, priceMap, categories] = await Promise.all([
     queryBuilder,
     getCachedFromPrices(),
+    getCatalogCategories(),
   ]);
 
   if (productResult.error) {
@@ -65,7 +68,7 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
     id: row.id,
     sku: row.sku,
     name: row.name,
-    category: row.category,
+    category: canonicalizeCategoryName(row.category, categories),
     product_type: row.product_type,
     base_length_ft: row.base_length_ft != null ? Number(row.base_length_ft) : null,
     base_width_ft: row.base_width_ft != null ? Number(row.base_width_ft) : null,
