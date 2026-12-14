@@ -27,6 +27,8 @@ import { FALLBACK_OPTIONS } from "@/lib/configuratorOptions";
 import { PRODUCT_PLACEHOLDER } from "@/lib/admin/product-types";
 import { suggestPricingProfile } from "@/lib/admin/variantSetup";
 import { EditorSection } from "./EditorSection";
+import { canonicalizeCategoryName } from "@/lib/catalogCategories";
+import { getCatalogCategories } from "@/lib/catalogCategoriesServer";
 import { isProductType } from "@/lib/productTypeConfig";
 import { formatDimensionsSummary, normalizeDimensionUnits } from "@/lib/dimensions";
 import type {
@@ -57,6 +59,14 @@ export default async function AdminProductPage({ params, searchParams }: Product
 
   if (!isNew && !UUID_RE.test(id)) {
     notFound();
+  }
+
+  const allCategories = await getCatalogCategories();
+  const activeCategories = allCategories.filter((c) => c.is_active);
+  let existingSkus: string[] = [];
+  if (isNew) {
+    const skuRes = await db.from("products").select("sku");
+    existingSkus = (skuRes.data ?? []).map((r) => String(r.sku).toUpperCase());
   }
 
   let product: AdminProduct | null = null;
@@ -198,7 +208,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
       id: row.id,
       sku: row.sku,
       name: row.name,
-      category: row.category,
+      category: canonicalizeCategoryName(row.category, allCategories),
       product_type: row.product_type,
       base_length_ft: row.base_length_ft != null ? Number(row.base_length_ft) : null,
       base_width_ft: row.base_width_ft != null ? Number(row.base_width_ft) : null,
@@ -503,6 +513,11 @@ export default async function AdminProductPage({ params, searchParams }: Product
       };
     });
 
+    const activeVariantsByMaterial = {
+      MS: econRows.filter((v) => v.frame_material === "MS").length,
+      SS: econRows.filter((v) => v.frame_material === "SS").length,
+    };
+
     const enabledMaterials = product.available_frame_materials ?? [product.frame_material === "SS" ? "SS" : "MS"];
     const missingPhotoMaterials: Array<"MS" | "SS"> = [];
     if (enabledMaterials.includes("MS") && (!product.ms_main_image_url || product.ms_main_image_url === PRODUCT_PLACEHOLDER)) {
@@ -542,6 +557,11 @@ export default async function AdminProductPage({ params, searchParams }: Product
       }) ?? "Dimensions optional / not set"
     : "";
 
+  const activeVariantsByMaterialForForm = {
+    MS: adminEconomicVariants.filter((v) => v.frame_material === "MS").length,
+    SS: adminEconomicVariants.filter((v) => v.frame_material === "SS").length,
+  };
+
   return (
     <div className="min-w-0 space-y-4 pb-12 text-neutral-900">
       <header className="rounded-2xl border border-neutral-200 bg-white px-4 py-4 shadow-xs sm:px-6 sm:py-5">
@@ -564,7 +584,14 @@ export default async function AdminProductPage({ params, searchParams }: Product
         </nav>
       </header>
 
-      <ProductForm key={typeof created === "string" ? created : id} product={product} pricing={pricing} />
+      <ProductForm
+        key={typeof created === "string" ? created : id}
+        product={product}
+        pricing={pricing}
+        categories={activeCategories}
+        existingSkus={existingSkus}
+        activeVariantsByMaterial={activeVariantsByMaterialForForm}
+      />
 
       {product && checklist && (
         <>
