@@ -128,7 +128,12 @@ const getCachedCatalogBase = unstable_cache(
       .eq("is_active", true)
       .order("sort_order", { ascending: true });
 
-    const products = (!error && data ? data : []).filter(
+    if (error) {
+      console.error("[publicCatalogService] products query failed:", error.message);
+      throw new Error("Unable to load public products catalog.");
+    }
+
+    const products = (data ?? []).filter(
       (product) =>
         typeof product.category === "string" &&
         CORE_CATEGORIES.has(product.category.trim().toLowerCase())
@@ -169,7 +174,7 @@ const getCachedCatalogBase = unstable_cache(
     ]);
 
     return {
-      revision: `rev-${Date.now()}-${products.length}`,
+      revision: `rev4-${Date.now()}-${products.length}`,
       products: products as Array<CatalogRow & { created_at?: string | null }>,
       variants: (pvRes.data ?? []) as Array<{
         product_id: string;
@@ -188,7 +193,7 @@ const getCachedCatalogBase = unstable_cache(
       }>,
     };
   },
-  ["sanra-public-products-catalog"],
+  ["sanra-public-products-catalog-v4"],
   { revalidate: 60, tags: ["sanra-public-catalog"] }
 );
 
@@ -204,7 +209,10 @@ export const getPublicCatalogSnapshot = cache(
     try {
       const [base, priceMap] = await Promise.all([
         getCachedCatalogBase(),
-        getCachedFromPrices(),
+        getCachedFromPrices().catch((err) => {
+          console.error("[publicCatalogService] getCachedFromPrices failed:", err);
+          return {} as Record<string, number | null>;
+        }),
       ]);
 
       const variantMaterialsMap = new Map<string, Set<"SS" | "MS">>();

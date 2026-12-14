@@ -17,6 +17,7 @@ import { resolveMaterialGallery, resolveVariantImage } from "@/lib/media/materia
 import {
   formatMaterialLabel,
   resolveMaterialConsistentTitle,
+  simplifyProductName,
 } from "@/lib/materialDisplay";
 import type { PublicProductVariant } from "@/lib/variants/types";
 import type { PublicBuildCategory } from "@/lib/buildCategory";
@@ -146,6 +147,37 @@ export default function VariantConfigurator({
     return nonUnavailable.length > 0 ? nonUnavailable : variants;
   }, [variants, initialSchedules, initialPrices, defaultQty]);
 
+  // Determine the advertised starting-price configuration (lowest valid priced
+  // selectable variant at defaultQty) so the product page matches the catalogue card.
+  const startingPriceVariant = useMemo(() => {
+    const scope =
+      initialMaterial && validVariants.some((v) => v.frame_material === initialMaterial)
+        ? validVariants.filter((v) => v.frame_material === initialMaterial)
+        : validVariants;
+    const hasRealSurface = scope.some((v) => v.surface_label && v.surface_label !== "Standard");
+    const candidates = hasRealSurface
+      ? scope.filter((v) => v.surface_label && v.surface_label !== "Standard")
+      : scope;
+
+    let best: PublicProductVariant | null = null;
+    let bestPrice = Infinity;
+    for (const v of candidates) {
+      const sched = initialSchedules?.[v.id];
+      const evalRes = sched
+        ? evaluatePublicScheduleAtQuantity(sched, defaultQty, sched.expires_at - 1)
+        : initialPrices?.[v.id];
+      const unitPrice =
+        evalRes && !evalRes.requires_quote && evalRes.unit_price != null && evalRes.unit_price > 0
+          ? evalRes.unit_price
+          : null;
+      if (unitPrice != null && unitPrice < bestPrice) {
+        bestPrice = unitPrice;
+        best = v;
+      }
+    }
+    return best ?? candidates[0] ?? validVariants[0] ?? null;
+  }, [validVariants, initialMaterial, initialSchedules, initialPrices, defaultQty]);
+
   const materials = useMemo(
     () =>
       (["SS", "MS"] as const).filter((mat) =>
@@ -156,10 +188,13 @@ export default function VariantConfigurator({
 
   const defaultMaterial = useMemo<"SS" | "MS">(() => {
     if (initialMaterial && materials.includes(initialMaterial)) return initialMaterial;
+    if (startingPriceVariant && materials.includes(startingPriceVariant.frame_material)) {
+      return startingPriceVariant.frame_material;
+    }
     const prodDefault = product.frame_material === "SS" ? "SS" : "MS";
     if (materials.includes(prodDefault)) return prodDefault;
     return materials[0] ?? "MS";
-  }, [initialMaterial, materials, product.frame_material]);
+  }, [initialMaterial, startingPriceVariant, materials, product.frame_material]);
 
   const [selectedMaterial, setSelectedMaterial] = useState<"SS" | "MS">(defaultMaterial);
 
@@ -174,11 +209,15 @@ export default function VariantConfigurator({
       const label = v.surface_label ?? "Standard";
       if (!seen.has(label)) seen.set(label, v.surface_option_id ?? "");
     }
-    return [...seen.keys()];
+    const all = [...seen.keys()];
+    const real = all.filter((s) => s !== "Standard");
+    return real.length > 0 ? real : all;
   }, [materialVariants]);
 
   const [selectedSurface, setSelectedSurface] = useState<string>(
-    surfaces[0] ?? "Standard"
+    startingPriceVariant?.surface_label && surfaces.includes(startingPriceVariant.surface_label)
+      ? startingPriceVariant.surface_label
+      : (surfaces[0] ?? "Standard")
   );
   const effectiveSurface = surfaces.includes(selectedSurface)
     ? selectedSurface
@@ -201,7 +240,9 @@ export default function VariantConfigurator({
   }, [surfaceVariants]);
 
   const [selectedSize, setSelectedSize] = useState<string>(
-    sizes[0]?.code ?? "STANDARD"
+    startingPriceVariant?.size_code && sizes.some((s) => s.code === startingPriceVariant.size_code)
+      ? startingPriceVariant.size_code
+      : (sizes[0]?.code ?? "STANDARD")
   );
   const effectiveSize = sizes.some((s) => s.code === selectedSize)
     ? selectedSize
@@ -220,6 +261,10 @@ export default function VariantConfigurator({
   }, [sizeVariants]);
 
   const defaultBuild: PublicBuildCategory =
+    (startingPriceVariant &&
+    buildOptions.some((b) => b.label === startingPriceVariant.build_category_label)
+      ? startingPriceVariant.build_category_label
+      : undefined) ??
     buildOptions.find((b) => b.label === "Standard")?.label ??
     buildOptions[0]?.label ??
     "Standard";
@@ -462,8 +507,9 @@ export default function VariantConfigurator({
     setTimeout(() => setAddedToList(false), 2500);
   }
 
+  const shortTitle = simplifyProductName(product.seo_h1 || product.name, materials);
   const displayTitle = resolveMaterialConsistentTitle(
-    product.seo_h1 || product.name,
+    shortTitle,
     selectedMaterial
   );
   const materialLabel = formatMaterialLabel(selectedMaterial);

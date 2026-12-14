@@ -112,7 +112,6 @@ export async function quickCreateProductAction(
         gallery_images: d.additional_images,
         short_description: autoDescription,
         warranty_text: "Structural steel frame warranty against manufacturing defects.",
-        moq_qty: d.moq_qty,
         is_active: false,
         is_knockdown_available: false,
         allowed_top_categories: d.product_type === "CHAIR" ? [] : ["WOOD", "STONE"],

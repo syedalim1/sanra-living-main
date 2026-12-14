@@ -15,7 +15,6 @@ interface RawProductData {
   id: string;
   product_type: string;
   allowed_top_categories: string[] | unknown;
-  moq_qty?: number | null;
 }
 
 interface RawPricingRule {
@@ -103,75 +102,144 @@ function roundUpToClean99(val: number): number {
   return Math.ceil((val - 99) / 100) * 100 + 99;
 }
 
+async function fetchAllPublishedVariants() {
+  const pageSize = 1000;
+  type Row = {
+    id: string;
+    product_id: string;
+    variant_code: string;
+    availability: string;
+    lead_time_days: number | null;
+    size_code: string;
+    surface_option_id: string | null;
+  };
+  const all: Row[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabaseServer
+      .from("product_variants")
+      .select("id, product_id, variant_code, availability, lead_time_days, size_code, surface_option_id")
+      .eq("is_active", true)
+      .eq("status", "PUBLISHED")
+      .range(from, from + pageSize - 1);
+    if (error) return { data: [] as Row[], error };
+    const rows = (data ?? []) as Row[];
+    all.push(...rows);
+    if (rows.length < pageSize) return { data: all, error: null };
+  }
+}
+
+async function fetchAllVariantPricingPrivate() {
+  const pageSize = 1000;
+  type Row = {
+    variant_id: string;
+    manufacturing_cost: number | string | null;
+    cost_source: string;
+    cost_effective_from: string | null;
+    pricing_profile_id: string | null;
+    price_override_ex_gst: number | string | null;
+    price_override_inc_gst: number | string | null;
+    min_selling_price: number | string | null;
+    internal_notes: string | null;
+    updated_by: string | null;
+    updated_at: string;
+  };
+  const all: Row[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabaseServer
+      .from("variant_pricing_private")
+      .select(
+        "variant_id, manufacturing_cost, cost_source, cost_effective_from, pricing_profile_id, price_override_ex_gst, price_override_inc_gst, min_selling_price, internal_notes, updated_by, updated_at"
+      )
+      .range(from, from + pageSize - 1);
+    if (error) return { data: [] as Row[], error };
+    const rows = (data ?? []) as Row[];
+    all.push(...rows);
+    if (rows.length < pageSize) return { data: all, error: null };
+  }
+}
+
 /**
  * Internal calculation of from_price for all products.
  * Never leaks intermediate factors (pipe weight, labor, overhead, margin, rates).
  * Returns a map of productId -> from_price (or null if rates/rules are missing).
  */
 async function computeAllFromPricesInternal(): Promise<Record<string, number | null>> {
-  try {
-    // 1. Fetch all required pricing datasets in parallel (no N+1 waterfalls).
-    const [
-      productsRes,
-      rulesRes,
-      materialsRes,
-      globalRowsRes,
-      optionPriceRowsRes,
-      publishedVariantsRes,
-      profilesRes,
-      bulkRulesRes,
-      tiersRes,
-    ] = await Promise.all([
-      supabaseServer
-        .from("products")
-        .select("id, product_type, allowed_top_categories, moq_qty"),
-      supabaseServer
-        .from("product_pricing_rules")
-        .select(
-          "product_id, base_pipe_weight_18g_kg, top_area_sqft, consumables_cost, labor_cost, overhead_pct, retail_margin_pct, direct_price, granite_top_price, wood_top_price"
-        ),
-      supabaseServer
-        .from("material_rates")
-        .select("material_code, category, cost_per_unit"),
-      supabaseServer
-        .from("pricing_globals")
-        .select("key, numeric_value"),
-      supabaseServer
-        .from("option_pricing")
-        .select("option_code, metal_cost_multiplier, flat_addon"),
-      supabaseServer
-        .from("product_variants")
-        .select("id, product_id, variant_code, availability, lead_time_days, size_code")
-        .eq("is_active", true)
-        .eq("status", "PUBLISHED"),
-      supabaseServer
-        .from("pricing_profiles")
-        .select(
-          "id, code, name, channel, margin_type, default_margin_pct, min_margin_pct, rounding_rule, gst_rate, gst_mode, is_active"
-        )
-        .eq("is_active", true),
-      supabaseServer
-        .from("bulk_rules")
-        .select(
-          "id, product_type, min_qty, below_min_action, below_min_value, special_quote_qty, special_quote_action, scope, is_active"
-        )
-        .eq("is_active", true),
-      supabaseServer
-        .from("pricing_tiers")
-        .select("id, scope, product_type, product_id, variant_id, min_qty, max_qty, model, value, priority, is_active")
-        .eq("is_active", true),
-    ]);
+  // 1. Fetch all required pricing datasets in parallel (no N+1 waterfalls).
+  // Paginate large tables (>1000 rows) so PostgREST default limits never truncate variants/prices.
+  const [
+    productsRes,
+    rulesRes,
+    materialsRes,
+    globalRowsRes,
+    optionPriceRowsRes,
+    publishedVariantsRes,
+    vpRowsRes,
+    profilesRes,
+    bulkRulesRes,
+    tiersRes,
+  ] = await Promise.all([
+    supabaseServer
+      .from("products")
+      .select("id, product_type, allowed_top_categories"),
+    supabaseServer
+      .from("product_pricing_rules")
+      .select(
+        "product_id, base_pipe_weight_18g_kg, top_area_sqft, consumables_cost, labor_cost, overhead_pct, retail_margin_pct, direct_price, granite_top_price, wood_top_price"
+      ),
+    supabaseServer
+      .from("material_rates")
+      .select("material_code, category, cost_per_unit"),
+    supabaseServer
+      .from("pricing_globals")
+      .select("key, numeric_value"),
+    supabaseServer
+      .from("option_pricing")
+      .select("option_code, metal_cost_multiplier, flat_addon"),
+    fetchAllPublishedVariants(),
+    fetchAllVariantPricingPrivate(),
+    supabaseServer
+      .from("pricing_profiles")
+      .select(
+        "id, code, name, channel, margin_type, default_margin_pct, min_margin_pct, rounding_rule, gst_rate, gst_mode, is_active"
+      )
+      .eq("is_active", true),
+    supabaseServer
+      .from("bulk_rules")
+      .select(
+        "id, product_type, min_qty, below_min_action, below_min_value, special_quote_qty, special_quote_action, scope, is_active"
+      )
+      .eq("is_active", true),
+    supabaseServer
+      .from("pricing_tiers")
+      .select("id, scope, product_type, product_id, variant_id, min_qty, max_qty, model, value, priority, is_active")
+      .eq("is_active", true),
+  ]);
 
-    const products = productsRes.data;
-    const rules = rulesRes.data;
-    const materials = materialsRes.data;
+  if (productsRes.error) {
+    console.error("[fromPrice] products query failed:", productsRes.error.message);
+    throw new Error(`fromPrice products query failed: ${productsRes.error.message}`);
+  }
+  if (publishedVariantsRes.error) {
+    console.error("[fromPrice] product_variants query failed:", publishedVariantsRes.error.message);
+    throw new Error(`fromPrice product_variants query failed: ${publishedVariantsRes.error.message}`);
+  }
+  if (vpRowsRes.error) {
+    console.error("[fromPrice] variant_pricing_private query failed:", vpRowsRes.error.message);
+    throw new Error(`fromPrice variant_pricing_private query failed: ${vpRowsRes.error.message}`);
+  }
+  if (profilesRes.error || bulkRulesRes.error) {
+    const msg = profilesRes.error?.message || bulkRulesRes.error?.message || "Pricing rule lookup failed";
+    console.error("[fromPrice] pricing metadata query failed:", msg);
+    throw new Error(`fromPrice metadata query failed: ${msg}`);
+  }
 
-    if (productsRes.error || !products || products.length === 0) {
-      return {};
-    }
-    if (rulesRes.error || !rules || materialsRes.error || !materials) {
-      return {};
-    }
+  const products = productsRes.data ?? [];
+  const rules = rulesRes.data ?? [];
+  const materials = materialsRes.data ?? [];
+
+  if (products.length === 0) {
+    return {};
+  }
 
     const globals = new Map<string, number>();
     for (const row of globalRowsRes.data ?? []) {
@@ -229,13 +297,7 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
     const publishedVariants = publishedVariantsRes.data ?? [];
     const migratedProductIds = new Set<string>();
     if (publishedVariants.length > 0) {
-      const variantIds = publishedVariants.map((v) => v.id as string);
-      const { data: vpRows } = await supabaseServer
-        .from("variant_pricing_private")
-        .select(
-          "variant_id, manufacturing_cost, cost_source, cost_effective_from, pricing_profile_id, price_override_ex_gst, price_override_inc_gst, min_selling_price, internal_notes, updated_by, updated_at"
-        )
-        .in("variant_id", variantIds);
+      const vpRows = vpRowsRes.data;
 
       const productById = new Map((products as RawProductData[]).map((p) => [p.id, p]));
       const profileMap = new Map<string, PrivatePricingProfile>(
@@ -331,12 +393,12 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
             availability: v.availability as VariantAvailability,
             lead_time_days: v.lead_time_days != null ? Number(v.lead_time_days) : null,
             size_code: v.size_code as string,
+            surface_option_id: (v as { surface_option_id?: string | null }).surface_option_id ?? null,
           })),
           vpByVariantId,
           profileMap,
           bulkRule,
           tiers: productTiers,
-          productMoqQty: prod?.moq_qty != null ? Number(prod.moq_qty) : null,
         });
       }
     }
@@ -558,10 +620,6 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
     }
 
     return results;
-  } catch {
-    // Fail safe, never crash
-    return {};
-  }
 }
 
 /**
@@ -572,8 +630,8 @@ export const getCachedFromPrices = unstable_cache(
   async () => {
     return await computeAllFromPricesInternal();
   },
-  ["sanra-products-from-prices"],
-  { revalidate: 300, tags: ["sanra-from-prices"] }
+  ["sanra-products-from-prices-v4"],
+  { revalidate: 300, tags: ["sanra-from-prices", "sanra-public-catalog"] }
 );
 
 /**

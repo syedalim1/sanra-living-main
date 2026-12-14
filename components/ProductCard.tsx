@@ -7,6 +7,7 @@ import { resolveMaterialMainImage } from "@/lib/media/materialImages";
 import {
   formatMaterialLabel,
   resolveMaterialConsistentTitle,
+  simplifyProductName,
 } from "@/lib/materialDisplay";
 import type { CatalogProduct } from "@/lib/catalog/filterCatalog";
 import WatermarkedImage from "./WatermarkedImage";
@@ -46,9 +47,10 @@ const ProductCard = memo(function ProductCard({
     imageReviewRequired: product.image_review_required,
   });
 
+  const shortName = simplifyProductName(product.name, materials);
   const displayName = preferredMaterial
-    ? resolveMaterialConsistentTitle(product.name, selectedMaterial)
-    : product.name;
+    ? resolveMaterialConsistentTitle(shortName, selectedMaterial)
+    : shortName;
 
   const baseHref = productPath(product.sku);
   const href = preferredMaterial ? `${baseHref}?material=${selectedMaterial}` : baseHref;
@@ -76,8 +78,15 @@ const ProductCard = memo(function ProductCard({
             <strong>
               {product.from_price == null
                 ? "Request Quote"
-                : `From ₹${product.from_price.toLocaleString("en-IN")} + GST`}
+                : `From ₹${product.from_price.toLocaleString("en-IN")}`}
             </strong>
+            {product.from_price != null && (
+              <span className="block text-[11px] text-[var(--muted)] font-normal mt-0.5">
+                {product.moq_qty != null && product.moq_qty > 1
+                  ? `GST extra · Min ${product.moq_qty} pcs`
+                  : "GST extra"}
+              </span>
+            )}
           </div>
           <Link
             href={href}

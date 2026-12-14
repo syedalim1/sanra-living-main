@@ -14,6 +14,7 @@ export interface StartingPriceVariantInput {
   availability: VariantAvailability;
   lead_time_days: number | null;
   size_code: string;
+  surface_option_id?: string | null;
 }
 
 /**
@@ -31,44 +32,50 @@ export function evaluateProductStartingPrice(params: {
 }): number | null {
   const { variants, vpByVariantId, profileMap, bulkRule, tiers, productMoqQty } = params;
 
-  const bulkMin =
-    bulkRule && bulkRule.min_qty > 1 && bulkRule.below_min_action !== "SURCHARGE_PCT"
-      ? bulkRule.min_qty
-      : 1;
+  const bulkMin = bulkRule && bulkRule.min_qty > 1 ? bulkRule.min_qty : 1;
   const prodMin = productMoqQty != null && productMoqQty > 1 ? productMoqQty : 1;
   const defaultQty = Math.max(bulkMin, prodMin);
 
-  let minPrice: number | null = null;
+  const evalList = (list: StartingPriceVariantInput[]): number | null => {
+    let minPrice: number | null = null;
+    for (const v of list) {
+      const vp = vpByVariantId.get(v.id);
+      if (!vp || vp.cost_source === "LEGACY_OVERRIDE") continue;
 
-  for (const v of variants) {
-    const vp = vpByVariantId.get(v.id);
-    if (!vp || vp.cost_source === "LEGACY_OVERRIDE") continue;
+      const profile = vp.pricing_profile_id
+        ? (profileMap.get(vp.pricing_profile_id) ?? null)
+        : null;
 
-    const profile = vp.pricing_profile_id
-      ? (profileMap.get(vp.pricing_profile_id) ?? null)
-      : null;
+      const variantTiers = tiers.filter(
+        (t) => t.variant_id === v.id || t.variant_id == null
+      );
 
-    const variantTiers = tiers.filter(
-      (t) => t.variant_id === v.id || t.variant_id == null
-    );
+      const res = evaluateVariantPricing({
+        variantId: v.id,
+        variantCode: v.variant_code,
+        availability: v.availability,
+        leadTimeDays: v.lead_time_days,
+        sizeCode: v.size_code,
+        quantity: defaultQty,
+        pricing: vp,
+        profile,
+        bulkRule,
+        tiers: variantTiers,
+      });
 
-    const res = evaluateVariantPricing({
-      variantId: v.id,
-      variantCode: v.variant_code,
-      availability: v.availability,
-      leadTimeDays: v.lead_time_days,
-      sizeCode: v.size_code,
-      quantity: defaultQty,
-      pricing: vp,
-      profile,
-      bulkRule,
-      tiers: variantTiers,
-    });
-
-    if (!res.requires_quote && res.unit_price != null && res.unit_price > 0) {
-      minPrice = minPrice == null ? res.unit_price : Math.min(minPrice, res.unit_price);
+      if (!res.requires_quote && res.unit_price != null && res.unit_price > 0) {
+        minPrice = minPrice == null ? res.unit_price : Math.min(minPrice, res.unit_price);
+      }
     }
+    return minPrice;
+  };
+
+  // Prefer material-specific variants (matching VariantConfigurator) when available
+  const materialSpecific = variants.filter((v) => v.surface_option_id != null);
+  if (materialSpecific.length > 0) {
+    const specificPrice = evalList(materialSpecific);
+    if (specificPrice != null) return specificPrice;
   }
 
-  return minPrice;
+  return evalList(variants);
 }

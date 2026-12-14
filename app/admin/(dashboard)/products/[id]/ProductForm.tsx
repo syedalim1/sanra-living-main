@@ -68,7 +68,7 @@ const STAGE_LABELS: Record<UploadStage, string> = {
   preparing: "Preparing…",
   compressing: "Compressing…",
   uploading: "Uploading…",
-  watermarking: "Processing watermark…",
+  watermarking: "Optimizing image…",
   uploaded: "Uploaded",
   failed: "Failed",
   cancelled: "Cancelled",
