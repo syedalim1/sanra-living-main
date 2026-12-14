@@ -606,7 +606,7 @@ export default function QuickAddForm({
           </div>
         )}
 
-        {productType !== "CHAIR" && (
+        {showSizeControls && (
           <div>
             <span className="block text-xs font-semibold text-neutral-700 mb-2">
               Table / Set Sizes
@@ -691,7 +691,7 @@ export default function QuickAddForm({
                 <th className="px-3 py-2.5">Frame</th>
                 <th className="px-3 py-2.5">Build</th>
                 <th className="px-3 py-2.5">Seat / Top</th>
-                {productType !== "CHAIR" && <th className="px-3 py-2.5">Size</th>}
+                {showSizeControls && <th className="px-3 py-2.5">Size</th>}
                 <th className="px-3 py-2.5">Pricing Method</th>
                 <th className="px-3 py-2.5">Cost (Private ₹)</th>
                 <th className="px-3 py-2.5">Final Price (₹ ex. GST)</th>
@@ -727,7 +727,7 @@ export default function QuickAddForm({
                       </select>
                     </td>
                     <td className="px-3 py-2">{c.surface_label}</td>
-                    {productType !== "CHAIR" && <td className="px-3 py-2">{c.size_label}</td>}
+                    {showSizeControls && <td className="px-3 py-2">{c.size_label}</td>}
                     <td className="px-3 py-2">
                       <select
                         aria-label={`Pricing method for ${c.key}`}
