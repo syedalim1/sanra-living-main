@@ -1,0 +1,245 @@
+"use server";
+
+import "server-only";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireAdmin } from "@/lib/admin/auth";
+import { createServerClient } from "@/lib/supabase/server";
+import { writeAudit } from "@/lib/admin/audit";
+import { catalogWriteError, refreshCatalogProduct, setCatalogPublication } from "@/lib/admin/productWorkflow";
+import { invalidatePricingCaches } from "@/lib/pricing/costImport";
+import { suggestPricingProfile } from "@/lib/admin/variantSetup";
+import { PRODUCT_PLACEHOLDER } from "@/lib/admin/product-types";
+
+export interface QuickAddResult {
+  ok?: boolean;
+  error?: string;
+}
+
+const PricingRowSchema = z.object({
+  frame_material: z.enum(["MS", "SS"]),
+  surface_id: z.string().uuid().nullable(),
+  surface_code: z.string().min(1),
+  size_code: z.string().min(1),
+  size_label: z.string().min(1),
+  manufacturing_cost: z.number().min(0).max(10_000_000).nullable(),
+  price_override_ex_gst: z.number().min(0).max(10_000_000).nullable(),
+});
+
+const QuickAddSchema = z.object({
+  name: z.string().trim().min(2, "Enter a product name.").max(140),
+  category: z.string().trim().min(2, "Select a category."),
+  product_type: z.enum(["CHAIR", "TABLE", "CHAIR_TABLE_SET"]),
+  sku: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9-]{3,40}$/, "Model number must be 3–40 uppercase letters, numbers, or hyphens."),
+  frame_materials: z.array(z.enum(["MS", "SS"])).min(1, "Select at least one frame material."),
+  ms_main_image_url: z.string().trim().nullable(),
+  ss_main_image_url: z.string().trim().nullable(),
+  additional_images: z.array(z.string().trim()).max(6),
+  pricing_profile_id: z.string().uuid().nullable(),
+  moq_qty: z.number().int().min(1).max(1000).nullable(),
+  availability: z.enum(["IN_STOCK", "MADE_TO_ORDER"]),
+  publish: z.boolean(),
+  rows: z.array(PricingRowSchema).min(1, "Add at least one pricing combination.").max(60),
+});
+
+export async function quickCreateProductAction(
+  payload: z.infer<typeof QuickAddSchema>
+): Promise<QuickAddResult> {
+  const session = await requireAdmin();
+  const parsed = QuickAddSchema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form fields." };
+  }
+  const d = parsed.data;
+
+  // Validate that published products have at least one valid price
+  if (d.publish) {
+    const hasPrice = d.rows.some(
+      (r) =>
+        (r.manufacturing_cost != null && r.manufacturing_cost > 0) ||
+        (r.price_override_ex_gst != null && r.price_override_ex_gst > 0)
+    );
+    if (!hasPrice) {
+      return {
+        ok: false,
+        error: "Enter a manufacturing cost or selling price for at least one combination before publishing.",
+      };
+    }
+  }
+
+  let createdProductId: string | null = null;
+
+  try {
+    const db = createServerClient();
+
+    // Check duplicate SKU
+    const existingSku = await db
+      .from("products")
+      .select("id")
+      .eq("sku", d.sku)
+      .maybeSingle();
+    if (existingSku.data) {
+      return { ok: false, error: `Model number "${d.sku}" already exists. Use a unique model number.` };
+    }
+
+    const primaryMaterial = d.frame_materials[0];
+    const mainImage =
+      (primaryMaterial === "SS" ? d.ss_main_image_url : d.ms_main_image_url) ||
+      d.ms_main_image_url ||
+      d.ss_main_image_url ||
+      PRODUCT_PLACEHOLDER;
+
+    const autoDescription = `${d.name} manufactured by SANRA LIVING (Indian Make Steel Industries, Coimbatore) for commercial and residential use.`;
+
+    const { data: inserted, error: insertError } = await db
+      .from("products")
+      .insert({
+        sku: d.sku,
+        name: d.name,
+        category: d.category,
+        product_type: d.product_type,
+        frame_material: primaryMaterial,
+        available_frame_materials: d.frame_materials,
+        main_image_url: mainImage,
+        ms_main_image_url: d.ms_main_image_url,
+        ss_main_image_url: d.ss_main_image_url,
+        gallery_images: d.additional_images,
+        short_description: autoDescription,
+        warranty_text: "Structural steel frame warranty against manufacturing defects.",
+        moq_qty: d.moq_qty,
+        is_active: false,
+        is_knockdown_available: false,
+        allowed_top_categories: d.product_type === "CHAIR" ? [] : ["WOOD", "STONE"],
+        material_tags: d.frame_materials,
+      })
+      .select("id")
+      .single();
+
+    if (insertError || !inserted) {
+      return { ok: false, error: catalogWriteError(insertError, "Unable to create product.") };
+    }
+
+    createdProductId = inserted.id;
+
+    // Fetch build categories and pricing profiles
+    const [catsRes, profilesRes] = await Promise.all([
+      db.from("build_categories").select("id, frame_material, level").eq("is_active", true).eq("level", "STANDARD"),
+      db.from("pricing_profiles").select("id, code, name, channel, default_margin_pct, is_active").eq("is_active", true),
+    ]);
+
+    if (catsRes.error || profilesRes.error) {
+      return { ok: false, error: "Product created, but failed to load build categories or pricing profiles." };
+    }
+
+    const variantRows = [];
+    for (const row of d.rows) {
+      const cat = catsRes.data.find((c) => c.frame_material === row.frame_material);
+      if (!cat) {
+        return { ok: false, error: `Standard build category for ${row.frame_material} is unavailable.` };
+      }
+      const profileId =
+        d.pricing_profile_id ||
+        suggestPricingProfile(profilesRes.data, row.frame_material, d.product_type);
+
+      variantRows.push({
+        variant_code: `${d.sku}-${row.frame_material}-ST-${row.surface_code}-${row.size_code.toUpperCase()}`,
+        frame_material: row.frame_material,
+        build_category_id: cat.id,
+        surface_option_id: row.surface_id,
+        pricing_profile_id: profileId,
+        size_code: row.size_code,
+        size_label: row.size_label,
+        length_ft: null,
+        width_ft: null,
+      });
+    }
+
+    const { error: genError } = await db.rpc("admin_generate_catalog_variants", {
+      p_id: createdProductId,
+      p_rows: variantRows,
+      p_replace: false,
+      p_actor: session.email,
+    });
+
+    if (genError) {
+      return { ok: false, error: catalogWriteError(genError, "Product created, but variant generation failed.") };
+    }
+
+    // Fetch created variants to apply costing
+    const { data: createdVariants } = await db
+      .from("product_variants")
+      .select("id, variant_code, updated_at")
+      .eq("product_id", createdProductId);
+
+    if (createdVariants && createdVariants.length > 0) {
+      for (const row of d.rows) {
+        const expectedCode = `${d.sku}-${row.frame_material}-ST-${row.surface_code}-${row.size_code.toUpperCase()}`;
+        const match = createdVariants.find((v) => v.variant_code === expectedCode);
+        if (!match) continue;
+
+        const profileId =
+          d.pricing_profile_id ||
+          suggestPricingProfile(profilesRes.data, row.frame_material, d.product_type);
+
+        await db.rpc("admin_save_catalog_variant_costs", {
+          p_id: createdProductId,
+          p_ids: [match.id],
+          p_details: {
+            availability: d.availability,
+            status: d.publish ? "PUBLISHED" : "DRAFT",
+          },
+          p_pricing: {
+            manufacturing_cost: row.manufacturing_cost,
+            pricing_profile_id: profileId,
+            price_override_ex_gst: row.price_override_ex_gst,
+          },
+          p_expected: { variant: match.updated_at, pricing: null },
+          p_actor: session.email,
+        });
+      }
+    }
+
+    // Auto-generate SEO metadata
+    await db.rpc("admin_save_catalog_seo", {
+      p_seo: {
+        product_id: createdProductId,
+        seo_title: `${d.name} | ${d.category} | SANRA LIVING`,
+        meta_description: `${d.name} manufactured in Coimbatore by SANRA LIVING (Indian Make Steel Industries). Factory-direct pricing and bulk orders.`,
+        product_h1: d.name,
+        image_alt_text: `${d.name} — factory-direct steel furniture by SANRA LIVING`,
+        og_image_url: null,
+      },
+      p_actor: session.email,
+    });
+
+    if (d.publish && createdProductId) {
+      const pubRes = await setCatalogPublication(createdProductId, true, session.email);
+      if (!pubRes.ok) {
+        await writeAudit(db, session.email, {
+          action: "QUICK_ADD_DRAFT_FALLBACK",
+          target_table: "products",
+          target_id: createdProductId,
+          summary: pubRes.error ?? "Saved as draft",
+        });
+      }
+    }
+
+    invalidatePricingCaches();
+    if (createdProductId) {
+      refreshCatalogProduct(createdProductId);
+    }
+    revalidatePath("/admin/products");
+    revalidatePath("/products");
+    revalidatePath("/");
+  } catch {
+    return { ok: false, error: "Unable to create product." };
+  }
+
+  redirect(`/admin/products/${createdProductId}?created=quick`);
+}

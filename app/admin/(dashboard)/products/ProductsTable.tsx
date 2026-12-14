@@ -2,15 +2,17 @@
 
 import { adminImageUrl } from "@/lib/media/paths";
 
-import { useState, useActionState } from "react";
+import { useState, useActionState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Archive, Trash2, PackageOpen, ExternalLink } from "lucide-react";
+import { Loader2, Pencil, Archive, Trash2, PackageOpen, ExternalLink, Copy } from "lucide-react";
 import { productPath } from "@/lib/site";
 import AdminToast, { type ToastKind } from "@/components/admin/Toast";
 import {
   archiveProductAction,
+  bulkSetProductsActiveAction,
   deleteProductAction,
+  duplicateProductAction,
   toggleProductActiveAction,
 } from "@/app/admin/(dashboard)/products/actions";
 import { formatINR } from "@/lib/format";
@@ -150,6 +152,41 @@ function DeleteButton({
   );
 }
 
+function DuplicateButton({
+  product,
+  onResult,
+}: {
+  product: AdminProduct;
+  onResult: (kind: ToastKind, message: string) => void;
+}) {
+  const [state, formAction, pending] = useActionState(
+    async (previous: AdminActionResult, formData: FormData) => {
+      const result = await duplicateProductAction(previous, formData);
+      if (result && !result.ok) {
+        onResult("error", result.error ?? "Unable to duplicate product.");
+      }
+      return result ?? {};
+    },
+    initialState
+  );
+
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="id" value={product.id} />
+      <button
+        type="submit"
+        disabled={pending}
+        title="Duplicate product"
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-neutral-200 text-[10px] font-bold uppercase tracking-wider text-neutral-600 hover:bg-neutral-100 disabled:opacity-40"
+      >
+        {pending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Copy className="w-3 h-3" />}
+        Copy
+      </button>
+      {state.error && <p className="text-[10px] text-red-600 mt-1">{state.error}</p>}
+    </form>
+  );
+}
+
 export default function ProductsTable({
   products,
   query = "",
@@ -163,7 +200,35 @@ export default function ProductsTable({
   totalPages?: number;
   totalCount?: number;
 }) {
+  const router = useRouter();
   const [toast, setToast] = useState<{ kind: ToastKind; message: string } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkPending, startBulkTransition] = useTransition();
+
+  const allSelected = products.length > 0 && selectedIds.length === products.length;
+
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? [] : products.map((p) => p.id));
+  }
+
+  function toggleRow(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function handleBulkPublish(active: boolean) {
+    startBulkTransition(async () => {
+      const res = await bulkSetProductsActiveAction(selectedIds, active);
+      if (res.ok) {
+        setToast({ kind: "success", message: res.message ?? "Updated." });
+        setSelectedIds([]);
+        router.refresh();
+      } else {
+        setToast({ kind: "error", message: res.error ?? "Bulk update failed." });
+      }
+    });
+  }
 
   const pageHref = (page: number) => {
     const params = new URLSearchParams();
@@ -187,11 +252,50 @@ export default function ProductsTable({
 
   return (
     <div className="bg-white rounded-xl border border-neutral-200 overflow-hidden">
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-neutral-900 text-white text-xs">
+          <span className="font-semibold">{selectedIds.length} selected</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkPending}
+              onClick={() => handleBulkPublish(true)}
+              className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold uppercase tracking-wider disabled:opacity-50"
+            >
+              Publish
+            </button>
+            <button
+              type="button"
+              disabled={bulkPending}
+              onClick={() => handleBulkPublish(false)}
+              className="px-3 py-1 rounded bg-neutral-700 hover:bg-neutral-600 text-white text-[11px] font-bold uppercase tracking-wider disabled:opacity-50"
+            >
+              Unpublish
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="px-2.5 py-1 text-neutral-300 hover:text-white text-[11px]"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="bg-neutral-50 text-[10px] uppercase tracking-wider text-neutral-500">
             <tr>
-              <th className="px-4 py-3 font-bold">Image</th>
+              <th className="pl-4 pr-2 py-3 w-8">
+                <input
+                  type="checkbox"
+                  aria-label="Select all products"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  className="size-4 accent-neutral-900"
+                />
+              </th>
+              <th className="px-3 py-3 font-bold">Image</th>
               <th className="px-3 py-3 font-bold">SKU</th>
               <th className="px-3 py-3 font-bold">Name</th>
               <th className="px-3 py-3 font-bold">Type</th>
@@ -203,7 +307,16 @@ export default function ProductsTable({
           <tbody className="divide-y divide-neutral-100">
             {products.map((product) => (
               <tr key={product.id} className={product.is_active ? "bg-white" : "bg-neutral-50/60"}>
-                <td className="px-4 py-3">
+                <td className="pl-4 pr-2 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${product.sku}`}
+                    checked={selectedIds.includes(product.id)}
+                    onChange={() => toggleRow(product.id)}
+                    className="size-4 accent-neutral-900"
+                  />
+                </td>
+                <td className="px-3 py-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={adminImageUrl(product.main_image_url) ?? undefined}
@@ -249,6 +362,10 @@ export default function ProductsTable({
                       <Pencil className="w-3 h-3" />
                       Edit
                     </Link>
+                    <DuplicateButton
+                      product={product}
+                      onResult={(kind, message) => setToast({ kind, message })}
+                    />
                     <ArchiveButton
                       product={product}
                       onResult={(kind, message) => setToast({ kind, message })}

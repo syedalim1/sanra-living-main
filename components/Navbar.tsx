@@ -3,19 +3,17 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, ClipboardList } from "lucide-react";
+import { Menu, X, ClipboardList, MessageSquare } from "lucide-react";
 import Brand from "@/components/public/Brand";
+import { company, whatsappHref } from "@/lib/company";
 import { ENQUIRY_BASKET_EVENT, readEnquiryBasket } from "@/lib/enquiryBasket";
 
 const NAV_LINKS = [
   { href: "/", label: "Home", exact: true },
-  { href: "/services", label: "Services" },
+  { href: "/services", label: "Services", matchFabrication: true },
   { href: "/projects", label: "Projects" },
-  { href: "/architects-interior-designers", label: "Architects & Designers" },
-  { href: "/manufacturing", label: "Manufacturing" },
-  { href: "/materials-and-finishes", label: "Materials & Finishes" },
   { href: "/products", label: "Furniture Catalogue", matchSets: true },
-  { href: "/about", label: "About" },
+  { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact" },
 ];
 
@@ -77,12 +75,13 @@ function NavbarContent({ pathname }: { pathname: string }) {
           data-open={open}
           aria-label="Main navigation"
         >
-          {NAV_LINKS.map(({ href, label, exact, matchSets }) => {
+          {NAV_LINKS.map(({ href, label, exact, matchSets, matchFabrication }) => {
             const active = exact
               ? pathname === href
               : pathname === href ||
                 pathname.startsWith(href + "/") ||
-                Boolean(matchSets && (pathname.startsWith("/sets") || pathname.startsWith("/collections")));
+                Boolean(matchSets && (pathname.startsWith("/sets") || pathname.startsWith("/collections"))) ||
+                Boolean(matchFabrication && pathname.startsWith("/custom-metal-fabrication"));
             return (
               <Link
                 key={href}
@@ -113,6 +112,18 @@ function NavbarContent({ pathname }: { pathname: string }) {
           >
             Discuss Your Project
           </Link>
+          {company.whatsappNumber && (
+            <a
+              href={whatsappHref("Hello SANRA LIVING, I would like to enquire about steel furniture or custom fabrication.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sanra-button sanra-button--outline lg:hidden"
+              onClick={() => setOpenOnPath(null)}
+            >
+              <MessageSquare size={15} aria-hidden="true" />
+              WhatsApp Enquiry
+            </a>
+          )}
         </nav>
       </div>
     </header>

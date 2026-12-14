@@ -1,7 +1,8 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useMemo, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Loader2, Save, WandSparkles } from "lucide-react";
 import type { BuildCategoryLevel, FrameMaterialCode, SurfaceKind, VariantAvailability, VariantStatus } from "@/lib/variants/types";
 import { getAdminSurfaceSectionTitle, surfaceAppliesToModel } from "@/lib/admin/variantSetup";
@@ -10,6 +11,7 @@ import { EditorSection, editorInput, editorPrimary, editorSecondary } from "./Ed
 import {
   bulkUpdateVariantsAction,
   generateProductVariantsAction,
+  saveBatchVariantPricesAction,
   saveVariantCostingRowAction,
   type VariantAdminActionState,
 } from "./variant-actions";
@@ -294,6 +296,7 @@ function CostingRow({ variant: v, productId, profiles, selected, onSelect }: {
   return (
     <form
       action={action}
+      data-costing-row={v.id}
       aria-label={`Costing for ${v.variant_code}`}
       onSubmit={(event) => submitWithoutReset(event, action)}
       className="rounded-xl border border-neutral-200 bg-white p-3 @min-[760px]:rounded-none @min-[760px]:border-x-0 @min-[760px]:border-t-0 @min-[760px]:px-2"
@@ -389,19 +392,55 @@ export default function VariantCostingPanel({ productId, category, productType, 
   dimensions: string;
   defaultDimensionUnit?: DimensionUnit;
 }) {
+  const router = useRouter();
   const [bulkState, bulkAction, pending] = useActionState(bulkUpdateVariantsAction, initialState);
+  const [batchState, setBatchState] = useState<VariantAdminActionState>({});
+  const [batchPending, startBatchTransition] = useTransition();
+  const matrixRef = useRef<HTMLDivElement>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selection = new Set(selectedIds);
   const selected = variants.filter((variant) => selection.has(variant.id));
   const allSelected = selected.length > 0 && selected.length === variants.length;
 
+  function handleSaveAllPrices() {
+    const container = matrixRef.current;
+    if (!container) return;
+    const forms = Array.from(container.querySelectorAll<HTMLFormElement>("form[data-costing-row]"));
+    const items = forms.map((form) => {
+      const fd = new FormData(form);
+      const numOrNull = (val: FormDataEntryValue | null) => {
+        const s = typeof val === "string" ? val.trim() : "";
+        return s ? Number(s) : null;
+      };
+      const strOrNull = (val: FormDataEntryValue | null) => {
+        const s = typeof val === "string" ? val.trim() : "";
+        return s || null;
+      };
+      return {
+        variant_id: String(fd.get("variant_id") ?? ""),
+        manufacturing_cost: numOrNull(fd.get("manufacturing_cost")),
+        pricing_profile_id: strOrNull(fd.get("pricing_profile_id")),
+        price_override_ex_gst: numOrNull(fd.get("price_override_ex_gst")),
+        status: (String(fd.get("status") ?? "DRAFT") as "DRAFT" | "PUBLISHED"),
+        availability: (String(fd.get("availability") ?? "MADE_TO_ORDER") as VariantAvailability),
+        variant_revision: String(fd.get("variant_revision") ?? ""),
+        pricing_revision: strOrNull(fd.get("pricing_revision")),
+      };
+    });
+
+    startBatchTransition(async () => {
+      const res = await saveBatchVariantPricesAction(productId, items);
+      setBatchState(res);
+      if (res.ok) {
+        router.refresh();
+      }
+    });
+  }
+
   return (
     <>
-      <EditorSection id="variants" title="Generate variants" description="Choose the materials, build categories and sizes sold under this model number.">
-        <VariantGenerator {...{ productId, category, productType, allowedTopCategories, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit, variants, surfaces }} />
-      </EditorSection>
-      <EditorSection id="costing" title="Manufacturing costs and selling prices" description="Save a cost and pricing profile to calculate the selling price.">
-        <div className="@container min-w-0 space-y-3">
+      <EditorSection id="costing" title="Manufacturing costs and selling prices" description="Edit costs or direct selling prices in the table below and save all changes together.">
+        <div ref={matrixRef} className="@container min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {variants.length > 0 ? (
               <label className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-neutral-700">
@@ -409,8 +448,22 @@ export default function VariantCostingPanel({ productId, category, productType, 
                 Select all variants
               </label>
             ) : <p className="text-sm text-neutral-600">Generate variants to start costing.</p>}
-            <Link href="/admin/cost-import" className={editorSecondary}>Import costs from CSV</Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {variants.length > 0 && (
+                <button
+                  type="button"
+                  disabled={batchPending}
+                  onClick={handleSaveAllPrices}
+                  className={editorPrimary}
+                >
+                  {batchPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                  {batchPending ? "Saving all…" : "Save All Prices"}
+                </button>
+              )}
+              <Link href="/admin/cost-import" className={editorSecondary}>Import costs from CSV</Link>
+            </div>
           </div>
+          <ActionFeedback state={batchState} />
           {selected.length > 0 && (
             <form action={bulkAction} onSubmit={(event) => submitWithoutReset(event, bulkAction)} className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
               <input type="hidden" name="product_id" value={productId} />
@@ -458,6 +511,14 @@ export default function VariantCostingPanel({ productId, category, productType, 
           )}
         </div>
       </EditorSection>
+      <details id="variants" open={variants.length === 0} className="rounded-xl border border-neutral-200 bg-white p-4">
+        <summary className="cursor-pointer text-sm font-bold text-neutral-900">
+          Generate or Update Variants ({variants.length} existing)
+        </summary>
+        <div className="pt-4">
+          <VariantGenerator {...{ productId, category, productType, allowedTopCategories, primaryMaterial, availableMaterials, materialTags, dimensions, defaultDimensionUnit, variants, surfaces }} />
+        </div>
+      </details>
     </>
   );
 }

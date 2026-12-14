@@ -564,7 +564,7 @@ export async function calculateBatchVariantPrices(input: {
   quantity: number;
   productType?: string;
 }): Promise<Record<string, PublicVariantPriceResult>> {
-  const uniqueIds = [...new Set(input.variantIds.filter(Boolean))].slice(0, 30);
+  const uniqueIds = [...new Set(input.variantIds.filter(Boolean))].slice(0, 120);
   const quantity = Math.max(1, Math.min(10_000, Math.trunc(input.quantity || 1)));
   if (uniqueIds.length === 0) return {};
 
@@ -926,7 +926,7 @@ export async function calculateBatchVariantSchedules(input: {
   productType?: string;
   revision?: string;
 }): Promise<Record<string, PublicVariantPriceSchedule>> {
-  const uniqueIds = [...new Set(input.variantIds.filter(Boolean))].slice(0, 30);
+  const uniqueIds = [...new Set(input.variantIds.filter(Boolean))].slice(0, 120);
   const revision = input.revision || `sched-${Date.now()}`;
   const nowMs = Date.now();
   if (uniqueIds.length === 0) return {};

@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { renderProtectedImage, WATERMARK_MARKER } from "../lib/media/watermark";
@@ -74,7 +74,9 @@ describe("photo protection", () => {
     expect(uploads.map(({ bucket }) => bucket)).toEqual([MEDIA_ORIGINALS_BUCKET, MEDIA_DERIVATIVES_BUCKET, MEDIA_DERIVATIVES_BUCKET]);
     expect(uploads[0].bytes.equals(input)).toBe(true);
     for (const derivative of uploads.slice(1)) {
-      expect((await sharp(derivative.bytes).metadata()).xmp?.includes(WATERMARK_MARKER)).toBe(true);
+      const meta = await sharp(derivative.bytes).metadata();
+      expect(meta.format).toBe("webp");
+      expect(meta.xmp?.includes(WATERMARK_MARKER) ?? false).toBe(false);
     }
   });
 });

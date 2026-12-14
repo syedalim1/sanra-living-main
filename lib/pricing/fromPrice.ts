@@ -2,7 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { calculateTypePrice } from "./typePricing";
-import { evaluateVariantPricing } from "./variantPricingEngine";
+import { evaluateProductStartingPrice } from "./fromPriceHelper";
 import type {
   PrivateBulkRule,
   PrivatePricingProfile,
@@ -15,6 +15,7 @@ interface RawProductData {
   id: string;
   product_type: string;
   allowed_top_categories: string[] | unknown;
+  moq_qty?: number | null;
 }
 
 interface RawPricingRule {
@@ -123,7 +124,7 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
     ] = await Promise.all([
       supabaseServer
         .from("products")
-        .select("id, product_type, allowed_top_categories"),
+        .select("id, product_type, allowed_top_categories, moq_qty"),
       supabaseServer
         .from("product_pricing_rules")
         .select(
@@ -301,41 +302,42 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
         });
       }
 
+      const variantsByProduct = new Map<string, typeof publishedVariants>();
       for (const v of publishedVariants) {
-        const vid = v.id as string;
-        const vp = vpByVariantId.get(vid);
-        if (!vp || vp.cost_source === "LEGACY_OVERRIDE") continue;
-
         const pid = v.product_id as string;
+        const vp = vpByVariantId.get(v.id as string);
+        if (!vp || vp.cost_source === "LEGACY_OVERRIDE") continue;
         migratedProductIds.add(pid);
+        const arr = variantsByProduct.get(pid) ?? [];
+        arr.push(v);
+        variantsByProduct.set(pid, arr);
+      }
+
+      for (const [pid, prodVariants] of variantsByProduct.entries()) {
         const prod = productById.get(pid);
-        const profile = vp.pricing_profile_id ? profileMap.get(vp.pricing_profile_id) ?? null : null;
         const bulkRule = prod?.product_type ? bulkByType.get(prod.product_type) ?? null : null;
-        const tiers = allTiers.filter(
+        const productTiers = allTiers.filter(
           (t) =>
-            t.variant_id === vid ||
             t.product_id === pid ||
-            (prod?.product_type && t.product_type === prod.product_type)
+            (prod?.product_type && t.product_type === prod.product_type) ||
+            prodVariants.some((pv) => pv.id === t.variant_id)
         );
 
-        const res = evaluateVariantPricing({
-          variantId: vid,
-          variantCode: v.variant_code as string,
-          availability: v.availability as VariantAvailability,
-          leadTimeDays: v.lead_time_days != null ? Number(v.lead_time_days) : null,
-          sizeCode: v.size_code as string,
-          quantity: 1,
-          pricing: vp,
-          profile,
+        results[pid] = evaluateProductStartingPrice({
+          variants: prodVariants.map((v) => ({
+            id: v.id as string,
+            product_id: pid,
+            variant_code: v.variant_code as string,
+            availability: v.availability as VariantAvailability,
+            lead_time_days: v.lead_time_days != null ? Number(v.lead_time_days) : null,
+            size_code: v.size_code as string,
+          })),
+          vpByVariantId,
+          profileMap,
           bulkRule,
-          tiers,
+          tiers: productTiers,
+          productMoqQty: prod?.moq_qty != null ? Number(prod.moq_qty) : null,
         });
-        if (!res.requires_quote && res.unit_price != null) {
-          const prev = results[pid];
-          results[pid] = prev == null ? res.unit_price : Math.min(prev, res.unit_price);
-        } else if (!(pid in results)) {
-          results[pid] = null;
-        }
       }
     }
 

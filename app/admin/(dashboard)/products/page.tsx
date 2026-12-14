@@ -112,11 +112,17 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
             Bulk Upload CSV
           </Link>
           <Link
-            href="/admin/products/new"
+            href="/admin/products/quick-add"
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-black text-white text-[11px] font-bold uppercase tracking-wider"
           >
             <Plus className="w-4 h-4" />
-            Add New Product
+            Quick Add Product
+          </Link>
+          <Link
+            href="/admin/products/new"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-800 text-[11px] font-bold uppercase tracking-wider"
+          >
+            Full Editor
           </Link>
         </div>
       </div>

@@ -901,3 +901,25 @@
 
 ## Stage 6: Final Validation & Release Readiness (Reserved)
 - **Status:** Pending (Reserved for final separate phase)
+
+---
+
+## Final Refinement, Architectural Positioning Restoration & Launch Readiness
+- **Date:** 2026-12-14
+- **Status:** Implemented & Validated
+- **Summary:**
+  - **Architectural Positioning (`components/Navbar.tsx`, `app/(public)/page.tsx`)**: Restored `YOUR VISION. OUR FABRICATION.` brand positioning, 6-link navigation (`Home`, `Services`, `Projects`, `Furniture Catalogue`, `About Us`, `Contact`) with `Discuss Your Project` CTA, core fabrication services, audience sectors, verified projects preview, and compact furniture catalogue preview.
+  - **Catalogue `from_price` Root Cause Fix (`lib/pricing/fromPrice.ts`, `lib/pricing/fromPriceHelper.ts`)**: Fixed `computeAllFromPricesInternal()` evaluating migrated `product_variants` at `quantity: 1` instead of the product's effective MOQ (`bulkRule.min_qty` / `product.moq_qty`), which previously caused MOQ-gated products to return `requires_quote: true` (`null`) and display `"Request Quote"` on catalogue cards.
+  - **Valid Option Filtering & Instant Preloading (`components/VariantConfigurator.tsx`, `lib/pricing/variantPricingEngine.ts`)**: Filtered `VariantConfigurator` to expose only active, published, non-quote, priced variants (`validVariants`), increased `calculateBatchVariantSchedules` batch limit from 30 to 120 so all product variants preload on initial page load, and prefetched alternate material photos for instant MS/SS switching.
+  - **Automatic Watermark Disabled for Catalog (`lib/media/watermark.ts`, `lib/media/storage.ts`)**: Added `{ watermark?: boolean }` option to `renderProtectedImage()` and disabled automatic watermark compositing for `profile === "catalog"` while preserving WebP optimization, resizing, EXIF stripping, and private original archival.
+  - **Regression Tests (`tests/launch-refinements.test.ts`)**: Added targeted tests for MOQ starting price calculation, valid variant filtering, 120-variant schedule preloading, catalog watermark disablement, and architectural positioning.
+- **Database Migrations Required:** None.
+- **Date:** 2026-12-14
+- **Status:** Implemented & Validated
+- **Summary:**
+  - **Navigation & Footer (`components/Navbar.tsx`, `components/Footer.tsx`)**: Reduced main navigation to 5 core links (`Home`, `Products`, `Custom Fabrication`, `About Us`, `Contact`), primary CTA `Get a Quote`, mobile WhatsApp enquiry button, and moved secondary links (`Manufacturing`, `Projects`, `Architects & Designers`, `Materials & Finishes`, `Knowledge Centre`) to the footer.
+  - **Homepage (`app/(public)/page.tsx`)**: Streamlined to 6 conversion-focused sections: Hero (*"Factory-Direct Steel Furniture. Built for Your Business."*), 4 Product Categories (`Chairs`, `Stools`, `Tables`, `Dining Sets`), Featured Products, Why SANRA LIVING, Custom Fabrication CTA, and Factory Contact Strip.
+  - **Product Catalogue (`components/ProductCard.tsx`, `components/ProductFilters.tsx`, `components/CatalogExplorer.tsx`)**: Simplified showroom product cards (photo, name, `From ₹X + GST`, `View Product` button) and replaced the heavy sidebar with a compact filter bar (`Search`, `Category`, `Frame Material`, `Sort By`, plus collapsible `More Filters` and mobile filter drawer).
+  - **Customer Product Page (`components/VariantConfigurator.tsx`, `lib/materialDisplay.ts`)**: Simplified to photo, material-consistent title, per-piece price + GST status, conditional Frame Material / Surface / Size controls (hidden when single-option), quantity selector with live total, primary `Get WhatsApp Quote` button with structured enquiry message, optional collapsed `Customize This Product` (build grade), and 3 compact collapsible info sections (`Product Details`, `Dimensions & Specifications`, `Delivery & Warranty`).
+  - **Admin Console (`components/admin/AdminShell.tsx`, `app/admin/(dashboard)/products/ProductsTable.tsx`, `app/admin/(dashboard)/products/actions.ts`, `app/admin/(dashboard)/products/[id]/VariantCostingPanel.tsx`, `app/admin/(dashboard)/products/[id]/variant-actions.ts`, `app/admin/(dashboard)/products/quick-add/*`)**: Simplified primary admin sidebar to 5 core items (`Dashboard`, `Products`, `Enquiries`, `Orders`, `Settings`) with secondary modules under a collapsible `Business Tools` section; added `Quick Add Product` (`/admin/products/quick-add`), bulk publish/unpublish + duplicate product actions in `ProductsTable`, and `Save All Prices` batch saving in `VariantCostingPanel`.
+- **Database Migrations Required:** None (reused existing Supabase schema and RPCs without destructive changes).

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SlidersHorizontal, X, RotateCcw } from "lucide-react";
+import { SlidersHorizontal, X, RotateCcw, Search, ChevronDown } from "lucide-react";
 import { PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
 import type { CatalogFilterState } from "@/lib/catalog/filterCatalog";
 
@@ -72,8 +72,8 @@ export default function ProductFilters({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
 
-  // Current filter state from controlled props (instant client filtering) or URL fallback
   const currentQuery = filters ? (filters.q || "") : (searchParams.get("q") || "");
   const currentCategory = filters ? (filters.category || "") : (searchParams.get("category") || "");
   const currentMaterial = filters ? (filters.material || "") : (searchParams.get("material") || "");
@@ -82,6 +82,7 @@ export default function ProductFilters({
   const currentUse = filters ? (filters.use || "") : (searchParams.get("use") || "");
   const currentBudget = filters ? (filters.budget || "") : (searchParams.get("budget") || "");
   const currentSort = filters ? (filters.sort || "recommended") : (searchParams.get("sort") || "recommended");
+
   const [searchDraft, setSearchDraft] = useState<{ base: string; value: string }>({
     base: currentQuery,
     value: currentQuery,
@@ -89,7 +90,6 @@ export default function ProductFilters({
   const searchInput =
     searchDraft.base === currentQuery ? searchDraft.value : currentQuery;
 
-  // Helper to update filter (client-side when controlled, router.push fallback otherwise)
   const updateFilter = (key: keyof CatalogFilterState, val: string | null) => {
     if (onFilterChange) {
       onFilterChange(key, val);
@@ -123,47 +123,70 @@ export default function ProductFilters({
     (currentBudget ? 1 : 0) +
     (currentSort !== "recommended" ? 1 : 0);
 
-  const renderFilterSections = () => (
-    <div className="space-y-6">
-      {/* 0. Search by name or model number */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          updateFilter("q", searchInput.trim() || null);
-        }}
-        className="space-y-2"
-      >
-        <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500">
-          Search Model / Name
-        </label>
-        <div className="flex gap-1.5">
+  const secondaryFilterCount =
+    (currentTop ? 1 : 0) +
+    (currentSurface ? 1 : 0) +
+    (currentUse ? 1 : 0) +
+    (currentBudget ? 1 : 0);
+
+  return (
+    <div className="space-y-3">
+      {/* Compact Desktop Filter Bar */}
+      <div className="hidden lg:flex flex-wrap items-center gap-3 p-3.5 bg-white border border-[var(--line)]">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateFilter("q", searchInput.trim() || null);
+          }}
+          className="relative flex-1 min-w-[200px]"
+        >
+          <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={searchInput}
-            onChange={(e) =>
-              setSearchDraft({ base: currentQuery, value: e.target.value })
-            }
-            placeholder="e.g. IMS-CF-42 or Cafe"
-            className="w-full text-xs px-2.5 py-2 bg-white border border-neutral-300 rounded-md text-neutral-800 focus:outline-hidden focus:border-black"
+            onChange={(e) => {
+              const val = e.target.value;
+              setSearchDraft({ base: currentQuery, value: val });
+              if (val === "") updateFilter("q", null);
+            }}
+            placeholder="Search chairs, stools, tables..."
+            className="w-full text-xs pl-9 pr-3 py-2.5 bg-[var(--chalk)] border border-[var(--line)] text-[var(--ink)] focus:outline-hidden focus:border-[var(--ink)]"
           />
-          <button
-            type="submit"
-            className="px-3 py-2 rounded-md bg-[#111111] text-white text-xs font-bold"
-          >
-            Go
-          </button>
-        </div>
-      </form>
+        </form>
 
-      {/* 1. Sort Order */}
-      <div>
-        <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
-          Sort By
-        </label>
         <select
+          aria-label="Filter by category"
+          value={currentCategory}
+          onChange={(e) => updateFilter("category", e.target.value || null)}
+          className="text-xs font-medium px-3 py-2.5 bg-white border border-[var(--line)] text-[var(--ink)] focus:outline-hidden focus:border-[var(--ink)]"
+        >
+          <option value="">All Categories</option>
+          {CATEGORY_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by frame material"
+          value={currentMaterial}
+          onChange={(e) => updateFilter("material", e.target.value || null)}
+          className="text-xs font-medium px-3 py-2.5 bg-white border border-[var(--line)] text-[var(--ink)] focus:outline-hidden focus:border-[var(--ink)]"
+        >
+          <option value="">All Frame Materials</option>
+          {FRAME_MATERIAL_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Sort products"
           value={currentSort}
           onChange={(e) => updateFilter("sort", e.target.value)}
-          className="w-full text-xs font-semibold p-2.5 bg-white border border-neutral-300 rounded-md text-neutral-800 focus:outline-hidden focus:border-black"
+          className="text-xs font-medium px-3 py-2.5 bg-white border border-[var(--line)] text-[var(--ink)] focus:outline-hidden focus:border-[var(--ink)]"
         >
           {SORT_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -171,260 +194,284 @@ export default function ProductFilters({
             </option>
           ))}
         </select>
-      </div>
 
-      {/* Surface Material */}
-      <div className="pt-4 border-t border-neutral-200">
-        <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
-          Surface Material
-        </label>
-        <select
-          value={currentSurface}
-          onChange={(e) => updateFilter("surface", e.target.value || null)}
-          className="w-full text-xs font-semibold p-2.5 bg-white border border-neutral-300 rounded-md text-neutral-800 focus:outline-hidden focus:border-black"
+        <button
+          type="button"
+          onClick={() => setShowMoreFilters((v) => !v)}
+          aria-expanded={showMoreFilters}
+          className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium border border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--ink)]"
         >
-          <option value="">All surfaces</option>
-          {SURFACE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          More Filters
+          {secondaryFilterCount > 0 && (
+            <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[var(--ink)] text-white rounded-full">
+              {secondaryFilterCount}
+            </span>
+          )}
+          <ChevronDown
+            className={`w-3.5 h-3.5 transition-transform ${showMoreFilters ? "rotate-180" : ""}`}
+          />
+        </button>
 
-      {/* Industry / Use Case */}
-      <div className="pt-4 border-t border-neutral-200">
-        <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
-          Industry / Use
-        </label>
-        <select
-          value={currentUse}
-          onChange={(e) => updateFilter("use", e.target.value || null)}
-          className="w-full text-xs font-semibold p-2.5 bg-white border border-neutral-300 rounded-md text-neutral-800 focus:outline-hidden focus:border-black"
-        >
-          <option value="">All industries</option>
-          {INDUSTRY_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* 2. Category */}
-      <div className="pt-4 border-t border-neutral-200">
-        <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
-          Category
-        </label>
-        <div className="space-y-1.5">
-          {CATEGORY_OPTIONS.map((cat) => {
-            const isSelected = currentCategory === cat.value;
-            return (
-              <button
-                key={cat.value}
-                type="button"
-                onClick={() => updateFilter("category", isSelected ? null : cat.value)}
-                className={`w-full text-left text-xs py-1.5 px-2.5 rounded transition-colors flex items-center justify-between ${
-                  isSelected
-                    ? "bg-[#111111] text-white font-bold"
-                    : "text-neutral-700 hover:bg-neutral-100 font-medium"
-                }`}
-              >
-                <span>{cat.label}</span>
-                {isSelected && <X className="w-3.5 h-3.5" />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 3. Frame Material */}
-      <div className="pt-4 border-t border-neutral-200">
-        <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
-          Frame Material
-        </label>
-        <div className="space-y-1.5">
-          {FRAME_MATERIAL_OPTIONS.map((mat) => {
-            const isSelected = currentMaterial === mat.value;
-            return (
-              <button
-                key={mat.value}
-                type="button"
-                onClick={() => updateFilter("material", isSelected ? null : mat.value)}
-                className={`w-full text-left text-xs py-1.5 px-2.5 rounded transition-colors flex items-center justify-between ${
-                  isSelected
-                    ? "bg-[#111111] text-white font-bold"
-                    : "text-neutral-700 hover:bg-neutral-100 font-medium"
-                }`}
-              >
-                <span>{mat.label}</span>
-                {isSelected && <X className="w-3.5 h-3.5" />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4. Table Top */}
-      <div className="pt-4 border-t border-neutral-200">
-        <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
-          Table Top
-        </label>
-        <div className="space-y-1.5">
-          {TABLE_TOP_OPTIONS.map((top) => {
-            const isSelected = currentTop === top.value;
-            return (
-              <button
-                key={top.value}
-                type="button"
-                onClick={() => updateFilter("top", isSelected ? null : top.value)}
-                className={`w-full text-left text-xs py-1.5 px-2.5 rounded transition-colors flex items-center justify-between ${
-                  isSelected
-                    ? "bg-[#111111] text-white font-bold"
-                    : "text-neutral-700 hover:bg-neutral-100 font-medium"
-                }`}
-              >
-                <span>{top.label}</span>
-                {isSelected && <X className="w-3.5 h-3.5" />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 5. Budget */}
-      <div className="pt-4 border-t border-neutral-200">
-        <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
-          Budget Range
-        </label>
-        <div className="space-y-1.5">
-          {BUDGET_OPTIONS.map((bud) => {
-            const isSelected = currentBudget === bud.value;
-            return (
-              <button
-                key={bud.value}
-                type="button"
-                onClick={() => updateFilter("budget", isSelected ? null : bud.value)}
-                className={`w-full text-left text-xs py-1.5 px-2.5 rounded transition-colors flex items-center justify-between ${
-                  isSelected
-                    ? "bg-[#111111] text-white font-bold"
-                    : "text-neutral-700 hover:bg-neutral-100 font-medium"
-                }`}
-              >
-                <span>{bud.label}</span>
-                {isSelected && <X className="w-3.5 h-3.5" />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Clear All */}
-      {activeFilterCount > 0 && (
-        <div className="pt-4 border-t border-neutral-200">
+        {activeFilterCount > 0 && (
           <button
             type="button"
             onClick={clearAllFilters}
-            className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-neutral-600 hover:text-black hover:bg-neutral-100 rounded transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Clear All Filters
+            Reset
           </button>
+        )}
+      </div>
+
+      {/* Collapsible Secondary Filters (Desktop) */}
+      {showMoreFilters && (
+        <div className="hidden lg:grid grid-cols-4 gap-3 p-4 bg-[var(--ivory)] border border-[var(--line)]">
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mb-1.5">
+              Table Top
+            </label>
+            <select
+              value={currentTop}
+              onChange={(e) => updateFilter("top", e.target.value || null)}
+              className="w-full text-xs p-2 bg-white border border-[var(--line)] text-[var(--ink)]"
+            >
+              <option value="">Any top</option>
+              {TABLE_TOP_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mb-1.5">
+              Surface Material
+            </label>
+            <select
+              value={currentSurface}
+              onChange={(e) => updateFilter("surface", e.target.value || null)}
+              className="w-full text-xs p-2 bg-white border border-[var(--line)] text-[var(--ink)]"
+            >
+              <option value="">All surfaces</option>
+              {SURFACE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mb-1.5">
+              Industry / Use
+            </label>
+            <select
+              value={currentUse}
+              onChange={(e) => updateFilter("use", e.target.value || null)}
+              className="w-full text-xs p-2 bg-white border border-[var(--line)] text-[var(--ink)]"
+            >
+              <option value="">All industries</option>
+              {INDUSTRY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mb-1.5">
+              Budget
+            </label>
+            <select
+              value={currentBudget}
+              onChange={(e) => updateFilter("budget", e.target.value || null)}
+              className="w-full text-xs p-2 bg-white border border-[var(--line)] text-[var(--ink)]"
+            >
+              <option value="">Any budget</option>
+              {BUDGET_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       )}
-    </div>
-  );
 
-  return (
-    <>
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0">
-        <div className="sticky top-28 bg-[#FFFFFF] border border-neutral-200 rounded-lg p-5 shadow-xs">
-          <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-neutral-200">
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-neutral-800" />
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#111111]">
-                Filters & Refinements
-              </h2>
-            </div>
-            {activeFilterCount > 0 && (
-              <span className="text-[10px] font-black bg-neutral-900 text-white rounded-full w-5 h-5 flex items-center justify-center">
-                {activeFilterCount}
-              </span>
-            )}
-          </div>
-          {renderFilterSections()}
-        </div>
-      </aside>
-
-      {/* Mobile Drawer Trigger Button */}
-      <div className="lg:hidden mb-4">
+      {/* Mobile Compact Search + Filter Button */}
+      <div className="lg:hidden flex items-center gap-2">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateFilter("q", searchInput.trim() || null);
+          }}
+          className="relative flex-1"
+        >
+          <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => {
+              const val = e.target.value;
+              setSearchDraft({ base: currentQuery, value: val });
+              if (val === "") updateFilter("q", null);
+            }}
+            placeholder="Search products..."
+            className="w-full text-xs pl-9 pr-3 py-2.5 bg-white border border-[var(--line)] text-[var(--ink)]"
+          />
+        </form>
         <button
           type="button"
           onClick={() => setMobileDrawerOpen(true)}
-          className="w-full inline-flex items-center justify-between p-3 bg-white border border-neutral-300 rounded-lg text-xs font-bold uppercase tracking-wider text-[#111111] shadow-xs active:bg-neutral-50"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-[var(--line)] text-xs font-semibold text-[var(--ink)] shrink-0"
         >
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4" />
-            <span>Filter Catalog</span>
-          </div>
+          <SlidersHorizontal className="w-4 h-4" />
+          <span>Filters</span>
           {activeFilterCount > 0 && (
-            <span className="text-[10px] font-extrabold bg-[#111111] text-white px-2 py-0.5 rounded-full">
-              {activeFilterCount} Active
+            <span className="text-[10px] font-bold bg-[var(--ink)] text-white px-1.5 py-0.5 rounded-full">
+              {activeFilterCount}
             </span>
           )}
         </button>
       </div>
 
-      {/* Mobile Bottom-Sheet Drawer */}
+      {/* Mobile Filter Drawer */}
       {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
-          {/* Backdrop */}
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setMobileDrawerOpen(false)}
           />
-
-          {/* Drawer Content */}
-          <div className="relative bg-white rounded-t-2xl max-h-[85vh] overflow-y-auto p-6 z-10 shadow-2xl animate-in slide-in-from-bottom duration-300">
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-neutral-200">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="w-4 h-4 text-black" />
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-black">
-                  Filters
-                </h2>
-              </div>
+          <div className="relative bg-white rounded-t-2xl max-h-[85vh] overflow-y-auto p-5 z-10 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-200">
+              <h2 className="text-sm font-bold text-[var(--ink)]">Filter &amp; Sort</h2>
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(false)}
-                className="p-1 rounded-md text-neutral-500 hover:text-black"
+                className="p-1 text-neutral-500 hover:text-black"
                 aria-label="Close filters"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {renderFilterSections()}
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Category</label>
+                <select
+                  value={currentCategory}
+                  onChange={(e) => updateFilter("category", e.target.value || null)}
+                  className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
+                >
+                  <option value="">All Categories</option>
+                  {CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="mt-8 pt-4 border-t border-neutral-200 grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Frame Material</label>
+                <select
+                  value={currentMaterial}
+                  onChange={(e) => updateFilter("material", e.target.value || null)}
+                  className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
+                >
+                  <option value="">All Frame Materials</option>
+                  {FRAME_MATERIAL_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Sort By</label>
+                <select
+                  value={currentSort}
+                  onChange={(e) => updateFilter("sort", e.target.value)}
+                  className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
+                >
+                  {SORT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <details className="border-t border-neutral-200 pt-3">
+                <summary className="text-xs font-semibold text-neutral-700 cursor-pointer">
+                  More Filters (Surface, Industry, Budget)
+                </summary>
+                <div className="space-y-3 mt-3">
+                  <select
+                    value={currentTop}
+                    onChange={(e) => updateFilter("top", e.target.value || null)}
+                    className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
+                  >
+                    <option value="">Any Table Top</option>
+                    {TABLE_TOP_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={currentSurface}
+                    onChange={(e) => updateFilter("surface", e.target.value || null)}
+                    className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
+                  >
+                    <option value="">All Surface Materials</option>
+                    {SURFACE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={currentUse}
+                    onChange={(e) => updateFilter("use", e.target.value || null)}
+                    className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
+                  >
+                    <option value="">All Industries</option>
+                    {INDUSTRY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={currentBudget}
+                    onChange={(e) => updateFilter("budget", e.target.value || null)}
+                    className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
+                  >
+                    <option value="">Any Budget</option>
+                    {BUDGET_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </details>
+            </div>
+
+            <div className="pt-3 border-t border-neutral-200 grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="w-full py-3 px-4 border border-neutral-300 rounded-lg text-xs font-bold uppercase tracking-wider text-neutral-800 hover:bg-neutral-50 text-center"
+                className="py-2.5 px-4 border border-neutral-300 rounded-lg text-xs font-bold text-neutral-800"
               >
-                Clear All
+                Reset
               </button>
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(false)}
-                className="w-full py-3 px-4 bg-[#111111] rounded-lg text-xs font-bold uppercase tracking-wider text-white text-center shadow-xs"
+                className="py-2.5 px-4 bg-[#111111] rounded-lg text-xs font-bold text-white"
               >
-                Apply Filters
+                Show Results
               </button>
             </div>
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

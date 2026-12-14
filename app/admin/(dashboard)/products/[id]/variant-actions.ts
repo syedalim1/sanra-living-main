@@ -323,3 +323,58 @@ export async function toggleProductPublishAction(
   if (!id.success || !active.success) return { ok: false, error: "Invalid publication request." };
   return setCatalogPublication(id.data, active.data === "true", session.email);
 }
+
+const BatchPriceItemSchema = z.object({
+  variant_id: uuid,
+  manufacturing_cost: money.nullable(),
+  pricing_profile_id: uuid.nullable(),
+  price_override_ex_gst: money.nullable(),
+  status: z.enum(["DRAFT", "PUBLISHED"]),
+  availability,
+  variant_revision: z.iso.datetime({ offset: true }),
+  pricing_revision: z.iso.datetime({ offset: true }).nullable(),
+});
+
+export async function saveBatchVariantPricesAction(
+  productId: string,
+  items: Array<z.infer<typeof BatchPriceItemSchema>>
+): Promise<VariantAdminActionState> {
+  const session = await requireAdmin();
+  if (!uuid.safeParse(productId).success) {
+    return { ok: false, error: "Invalid product id." };
+  }
+  const parsedItems = z.array(BatchPriceItemSchema).min(1).max(300).safeParse(items);
+  if (!parsedItems.success) {
+    return { ok: false, error: "Invalid price matrix values." };
+  }
+
+  try {
+    const db = createServerClient();
+    let savedCount = 0;
+    for (const item of parsedItems.data) {
+      const { data, error } = await db.rpc("admin_save_catalog_variant_costs", {
+        p_id: productId,
+        p_ids: [item.variant_id],
+        p_details: { availability: item.availability, status: item.status },
+        p_pricing: {
+          manufacturing_cost: item.manufacturing_cost,
+          pricing_profile_id: item.pricing_profile_id,
+          price_override_ex_gst: item.price_override_ex_gst,
+        },
+        p_expected: { variant: item.variant_revision, pricing: item.pricing_revision },
+        p_actor: session.email,
+      });
+      if (error || data !== 1) {
+        return {
+          ok: false,
+          error: catalogWriteError(error, `Saved ${savedCount} rows before an error occurred.`),
+        };
+      }
+      savedCount += 1;
+    }
+    refreshCatalogProduct(productId);
+    return { ok: true, message: `Saved all ${savedCount} variant prices.` };
+  } catch {
+    return { ok: false, error: "Unable to save batch variant prices." };
+  }
+}

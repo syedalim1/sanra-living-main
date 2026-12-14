@@ -224,9 +224,8 @@ export default function CatalogExplorer({
         <Link href="/sets">Configurable sets</Link>
       </nav>
 
-      {/* Main Content Layout (Sidebar + Grid) */}
-      <div className="flex flex-col lg:flex-row gap-8 mt-6">
-        {/* Desktop Left Sidebar & Mobile Drawer Trigger */}
+      {/* Main Content Layout (Compact Filter Bar + Responsive Grid) */}
+      <div className="space-y-6 mt-6">
         <ProductFilters
           filters={filters}
           onFilterChange={handleFilterChange}
@@ -234,7 +233,7 @@ export default function CatalogExplorer({
         />
 
         {/* Product Grid Area */}
-        <div className="flex-1 min-w-0">
+        <div>
           {/* Active Chips & Total Count */}
           <ActiveChips
             totalCount={totalMatching}
@@ -251,7 +250,7 @@ export default function CatalogExplorer({
           {filteredCatalog.length > 0 ? (
             <>
               <div
-                className="grid grid-cols-1 sm:grid-cols-2 gap-6 md:gap-8"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"
                 onClick={() => {
                   if (typeof window !== "undefined") {
                     saveCatalogNavigationState(

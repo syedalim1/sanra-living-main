@@ -678,7 +678,7 @@ describe("Brand identity, favicon assets & mobile product page layout", () => {
     expect(m.icons?.some((i) => i.sizes === "512x512")).toBe(true);
   });
 
-  it("places VariantConfigurator product description after configurator & enquiry controls with compact title sizing", () => {
+  it("places VariantConfigurator product details after configurator & enquiry controls with compact title sizing", () => {
     const src = readFileSync(
       path.join(process.cwd(), "components/VariantConfigurator.tsx"),
       "utf8"
@@ -686,11 +686,11 @@ describe("Brand identity, favicon assets & mobile product page layout", () => {
     expect(src).toContain("text-[19px] sm:text-[22px] lg:text-[25px] font-bold");
     expect(src).toContain('objectFit="contain"');
     const titleIdx = src.indexOf("<h1");
-    const priceIdx = src.indexOf("5. Selling price and GST summary");
-    const qtyIdx = src.indexOf("5. Quantity");
-    const whatsappBtnIdx = src.indexOf("Request WhatsApp Quote");
-    const descIdx = src.indexOf('id="product-description-heading"');
-    const specsIdx = src.indexOf('id="product-specs-heading"');
+    const priceIdx = src.indexOf("Price per piece");
+    const qtyIdx = src.indexOf("Quantity & Live Total");
+    const whatsappBtnIdx = src.indexOf("Get WhatsApp Quote");
+    const descIdx = src.indexOf("Product Details");
+    const specsIdx = src.indexOf("Dimensions &amp; Specifications");
     const relatedIdx = src.indexOf("Related Products");
 
     expect(titleIdx).toBeGreaterThan(-1);

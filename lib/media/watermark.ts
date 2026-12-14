@@ -129,13 +129,17 @@ async function watermarkSvg(
 export async function renderProtectedImage(
   input: Buffer,
   profile: MediaProfile,
-  logo: Buffer | null = null
+  logo: Buffer | null = null,
+  options: { watermark?: boolean } = {}
 ): Promise<ProtectedImage> {
+  const applyWatermark = options.watermark ?? true;
   const base = sharp(input, { failOn: "error", limitInputPixels: 40_000_000 });
   const meta = await base.metadata();
   const sourceType = formats[meta.format as keyof typeof formats];
   if (!sourceType || (meta.pages ?? 1) > 1) throw new Error("Only still JPG, PNG and WebP images are accepted.");
-  if (meta.xmp?.includes(WATERMARK_MARKER)) throw new Error("This derivative is already watermarked. Use the original to regenerate.");
+  if (applyWatermark && meta.xmp?.includes(WATERMARK_MARKER)) {
+    throw new Error("This derivative is already watermarked. Use the original to regenerate.");
+  }
 
   // Keep the intermediate lossless. Normalize orientation and remove metadata from public bytes.
   const { data, info } = await base.rotate().resize({
@@ -143,36 +147,45 @@ export async function renderProtectedImage(
   }).toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
 
   const { width, height, channels } = info;
-  const image = () => sharp(data, { raw: { width, height, channels } });
-  const centerWidth = Math.max(1, Math.floor(width * .7));
-  const centerHeight = Math.max(1, Math.floor(height * .3));
-  const { channels: stats } = await image().extract({
-    left: Math.floor((width - centerWidth) / 2),
-    top: Math.floor((height - centerHeight) / 2),
-    width: centerWidth,
-    height: centerHeight,
-  }).flatten({ background: "#f2f0eb" }).raw().toBuffer().then((sample) =>
-    sharp(sample, { raw: { width: centerWidth, height: centerHeight, channels: 3 } }).stats()
-  );
-  const luminance = (stats[0].mean * .213 + stats[1].mean * .715 + stats[2].mean * .072) / 255;
+  let outputRaw = data;
+  let outputInfo = info;
 
-  const { data: composited, info: compInfo } = await image()
-    .composite([{ input: await watermarkSvg(width, height, profile, luminance, logo) }])
-    .raw()
-    .toBuffer({ resolveWithObject: true });
+  if (applyWatermark) {
+    const image = () => sharp(data, { raw: { width, height, channels } });
+    const centerWidth = Math.max(1, Math.floor(width * .7));
+    const centerHeight = Math.max(1, Math.floor(height * .3));
+    const { channels: stats } = await image().extract({
+      left: Math.floor((width - centerWidth) / 2),
+      top: Math.floor((height - centerHeight) / 2),
+      width: centerWidth,
+      height: centerHeight,
+    }).flatten({ background: "#f2f0eb" }).raw().toBuffer().then((sample) =>
+      sharp(sample, { raw: { width: centerWidth, height: centerHeight, channels: 3 } }).stats()
+    );
+    const luminance = (stats[0].mean * .213 + stats[1].mean * .715 + stats[2].mean * .072) / 255;
+
+    const composited = await image()
+      .composite([{ input: await watermarkSvg(width, height, profile, luminance, logo) }])
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    outputRaw = composited.data;
+    outputInfo = composited.info;
+  }
 
   const quality = profiles[profile].quality;
-  const encodeFull = () =>
-    sharp(composited, { raw: compInfo })
-      .withXmp(XMP)
+  const encodeFull = () => {
+    const pipeline = sharp(outputRaw, { raw: outputInfo });
+    return (applyWatermark ? pipeline.withXmp(XMP) : pipeline)
       .webp({ quality, effort: 4 })
       .toBuffer();
-  const encodeMobile = () =>
-    sharp(composited, { raw: compInfo })
-      .resize({ width: 640, height: 640, fit: "inside", withoutEnlargement: true })
-      .withXmp(XMP)
+  };
+  const encodeMobile = () => {
+    const pipeline = sharp(outputRaw, { raw: outputInfo })
+      .resize({ width: 640, height: 640, fit: "inside", withoutEnlargement: true });
+    return (applyWatermark ? pipeline.withXmp(XMP) : pipeline)
       .webp({ quality, effort: 4 })
       .toBuffer();
+  };
 
   const [buffer, mobile] =
     Math.max(width, height) > 640

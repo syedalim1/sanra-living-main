@@ -506,6 +506,35 @@ export async function toggleProductActiveAction(
   return setCatalogPublication(id, current !== "true", session.email);
 }
 
+export async function bulkSetProductsActiveAction(
+  ids: string[],
+  active: boolean
+): Promise<AdminActionResult & { message?: string }> {
+  const session = await requireAdmin();
+  const validIds = ids.filter((id) => UUID.safeParse(id).success);
+  if (validIds.length === 0) {
+    return { ok: false, error: "Select at least one product." };
+  }
+  let updated = 0;
+  const errors: string[] = [];
+  for (const id of validIds) {
+    const res = await setCatalogPublication(id, active, session.email);
+    if (res.ok) {
+      updated += 1;
+    } else if (res.error) {
+      errors.push(res.error);
+    }
+  }
+  if (updated === 0 && errors.length > 0) {
+    return { ok: false, error: errors[0] };
+  }
+  revalidateCatalog();
+  return {
+    ok: true,
+    message: `${updated} product${updated === 1 ? "" : "s"} ${active ? "published" : "unpublished"}.${errors.length > 0 ? ` (${errors.length} skipped: ${errors[0]})` : ""}`,
+  };
+}
+
 export async function archiveProductAction(
   _prevState: AdminActionResult,
   formData: FormData

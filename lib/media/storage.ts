@@ -87,7 +87,13 @@ export async function archiveAndRender(
 ) {
   if (!isOriginalKey(key)) throw new Error("Invalid image key.");
   validateImageSize(bytes.length);
-  const image = await renderProtectedImage(bytes, profile, logo === undefined ? await readWatermarkLogo(db) : logo);
+  const applyWatermark = profile !== "catalog";
+  const image = await renderProtectedImage(
+    bytes,
+    profile,
+    !applyWatermark ? null : logo === undefined ? await readWatermarkLogo(db) : logo,
+    { watermark: applyWatermark }
+  );
   await archiveOriginal(db, key, bytes, image.sourceType);
   return image;
 }
@@ -101,7 +107,13 @@ export async function storeProtectedMedia(
 ) {
   if (!isMediaKey(key)) throw new Error("Invalid protected image key.");
   validateImageSize(bytes.length);
-  const image = await renderProtectedImage(bytes, profile, logo === undefined ? await readWatermarkLogo(db) : logo);
+  const applyWatermark = profile !== "catalog";
+  const image = await renderProtectedImage(
+    bytes,
+    profile,
+    !applyWatermark ? null : logo === undefined ? await readWatermarkLogo(db) : logo,
+    { watermark: applyWatermark }
+  );
   try {
     await Promise.all([
       archiveOriginal(db, key, bytes, image.sourceType),
@@ -121,8 +133,12 @@ export async function regenerateMedia(db: SupabaseClient, key: string, profile: 
   if (!isMediaKey(key)) throw new Error("Invalid protected image key.");
   const original = await db.storage.from(MEDIA_ORIGINALS_BUCKET).download(key);
   if (!original.data) throw new Error("A clean private original is required for regeneration.");
+  const applyWatermark = profile !== "catalog";
   const image = await renderProtectedImage(
-    Buffer.from(await original.data.arrayBuffer()), profile, logo === undefined ? await readWatermarkLogo(db) : logo
+    Buffer.from(await original.data.arrayBuffer()),
+    profile,
+    !applyWatermark ? null : logo === undefined ? await readWatermarkLogo(db) : logo,
+    { watermark: applyWatermark }
   );
   await writeDerivatives(db, key, image, true);
 }

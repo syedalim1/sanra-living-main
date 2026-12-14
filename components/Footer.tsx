@@ -3,30 +3,29 @@ import Brand from "@/components/public/Brand";
 import { company, SOCIAL, whatsappHref } from "@/lib/company";
 
 const capabilityLinks = [
-  ["/services", "Architectural Metalwork & Fabrication"],
+  ["/services", "Custom Fabrication"],
+  ["/manufacturing", "Manufacturing"],
+  ["/projects", "Projects"],
   ["/architects-interior-designers", "Architects & Designers"],
-  ["/manufacturing", "Manufacturing & SIDCO Facility"],
   ["/materials-and-finishes", "Materials & Finishes"],
-  ["/projects", "Completed Projects"],
-  ["/b2b", "Trade Portal & Bulk Tools"],
+  ["/knowledge", "Knowledge Centre"],
 ];
 
 const catalogueLinks = [
-  ["/products", "Full Furniture Catalogue"],
-  ["/collections/steel-chairs", "Steel Chairs"],
-  ["/collections/steel-tables", "Steel Tables"],
-  ["/collections/granite-dining-tables", "Granite Dining Tables"],
-  ["/collections/dining-sets", "Dining Sets"],
+  ["/products", "All Products"],
+  ["/products?category=SS+%26+MS+Chairs", "Chairs"],
+  ["/products?q=Stool", "Stools"],
+  ["/products?category=SS+%26+MS+Tables", "Tables"],
+  ["/products?category=SS+%26+MS+Chair+%26+Table+Sets", "Dining Sets"],
   ["/sets", "Configurable Sets"],
 ];
 
 const serviceLinks = [
-  ["/about", "About Indian Make Steel Industries"],
-  ["/industries/restaurants", "Hospitality & Restaurants"],
-  ["/industries/industrial-canteens", "Industrial Canteens"],
+  ["/about", "About Us"],
+  ["/contact", "Contact"],
+  ["/request-project-quote", "Get a Quote"],
   ["/enquiry", "Enquiry List"],
   ["/track", "Track Order"],
-  ["/contact", "Contact & Factory Directions"],
 ];
 
 export default function Footer() {
