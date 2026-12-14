@@ -346,6 +346,13 @@ export default function QuickAddForm({
                 const nextCat = e.target.value;
                 setCategory(nextCat);
                 if (!skuEdited) setSku(suggestSku(nextCat));
+                const nextType = CATEGORY_TO_TYPE[nextCat] ?? "CHAIR";
+                const matchKeyword =
+                  nextType === "TABLE" ? "TABLE" : nextType === "CHAIR_TABLE_SET" ? "SET" : "CHAIR";
+                const matchedProfile = profiles.find((p) =>
+                  p.name.toUpperCase().includes(matchKeyword)
+                );
+                if (matchedProfile) setSelectedProfileId(matchedProfile.id);
               }}
               className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm bg-white"
             >

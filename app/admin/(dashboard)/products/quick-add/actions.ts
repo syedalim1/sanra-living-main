@@ -48,6 +48,19 @@ const QuickAddSchema = z.object({
   rows: z.array(PricingRowSchema).min(1, "Add at least one pricing combination.").max(60),
 });
 
+function parseSizeDimensions(sizeCode: string): {
+  length_ft: number | null;
+  width_ft: number | null;
+} {
+  const m = sizeCode.trim().match(/^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/i);
+  if (!m) return { length_ft: null, width_ft: null };
+  const l = Number(m[1]);
+  const w = Number(m[2]);
+  return Number.isFinite(l) && l > 0 && Number.isFinite(w) && w > 0
+    ? { length_ft: l, width_ft: w }
+    : { length_ft: null, width_ft: null };
+}
+
 export async function quickCreateProductAction(
   payload: z.infer<typeof QuickAddSchema>
 ): Promise<QuickAddResult> {
@@ -97,34 +110,57 @@ export async function quickCreateProductAction(
 
     const autoDescription = `${d.name} manufactured by SANRA LIVING (Indian Make Steel Industries, Coimbatore) for commercial and residential use.`;
 
-    const { data: inserted, error: insertError } = await db
-      .from("products")
-      .insert({
+    const firstSizedRow = d.rows
+      .map((r) => parseSizeDimensions(r.size_code))
+      .find((dims) => dims.length_ft != null && dims.width_ft != null);
+    const requiresTableDims = d.product_type !== "CHAIR";
+    const baseLengthFt = requiresTableDims ? (firstSizedRow?.length_ft ?? 4) : null;
+    const baseWidthFt = requiresTableDims ? (firstSizedRow?.width_ft ?? 2) : null;
+    const baseHeightFt = requiresTableDims ? 2.5 : null;
+
+    const { data: savedId, error: saveError } = await db.rpc("admin_save_catalog_product", {
+      p_id: null,
+      p_patch: {
         sku: d.sku,
         name: d.name,
         category: d.category,
         product_type: d.product_type,
+        base_length_ft: baseLengthFt,
+        base_width_ft: baseWidthFt,
+        base_height_ft: baseHeightFt,
+        dimension_units: { length: "ft", width: "ft", height: "ft" },
         frame_material: primaryMaterial,
         available_frame_materials: d.frame_materials,
         main_image_url: mainImage,
         ms_main_image_url: d.ms_main_image_url,
         ss_main_image_url: d.ss_main_image_url,
+        top_category_images: {},
         gallery_images: d.additional_images,
+        ms_gallery_images: [],
+        ss_gallery_images: [],
+        image_review_required: false,
+        hover_blueprint_img: null,
         short_description: autoDescription,
         warranty_text: "Structural steel frame warranty against manufacturing defects.",
-        is_active: false,
         is_knockdown_available: false,
+        sort_order: 100,
         allowed_top_categories: d.product_type === "CHAIR" ? [] : ["WOOD", "STONE"],
         material_tags: d.frame_materials,
-      })
-      .select("id")
-      .single();
+        use_cases: [],
+      },
+      p_legacy: {},
+      p_actor: session.email,
+    });
 
-    if (insertError || !inserted) {
-      return { ok: false, error: catalogWriteError(insertError, "Unable to create product.") };
+    if (saveError || typeof savedId !== "string") {
+      console.error("[quickCreateProductAction] admin_save_catalog_product failed:", saveError);
+      return {
+        ok: false,
+        error: catalogWriteError(saveError, saveError?.message || "Unable to create product."),
+      };
     }
 
-    createdProductId = inserted.id;
+    createdProductId = savedId;
 
     // Fetch build categories and pricing profiles
     const [catsRes, profilesRes] = await Promise.all([
@@ -145,6 +181,7 @@ export async function quickCreateProductAction(
       const profileId =
         d.pricing_profile_id ||
         suggestPricingProfile(profilesRes.data, row.frame_material, d.product_type);
+      const dims = parseSizeDimensions(row.size_code);
 
       variantRows.push({
         variant_code: `${d.sku}-${row.frame_material}-ST-${row.surface_code}-${row.size_code.toUpperCase()}`,
@@ -154,8 +191,8 @@ export async function quickCreateProductAction(
         pricing_profile_id: profileId,
         size_code: row.size_code,
         size_label: row.size_label,
-        length_ft: null,
-        width_ft: null,
+        length_ft: dims.length_ft,
+        width_ft: dims.width_ft,
       });
     }
 
@@ -176,12 +213,17 @@ export async function quickCreateProductAction(
       .select("id, variant_code, updated_at")
       .eq("product_id", createdProductId);
 
+    // Publish only variants that actually have a price entered; leave unpriced rows as DRAFT
+    // so admin_publish_catalog_product does not reject the product for incomplete variants.
     if (createdVariants && createdVariants.length > 0) {
       for (const row of d.rows) {
         const expectedCode = `${d.sku}-${row.frame_material}-ST-${row.surface_code}-${row.size_code.toUpperCase()}`;
         const match = createdVariants.find((v) => v.variant_code === expectedCode);
         if (!match) continue;
 
+        const hasRowPrice =
+          (row.manufacturing_cost != null && row.manufacturing_cost > 0) ||
+          (row.price_override_ex_gst != null && row.price_override_ex_gst > 0);
         const profileId =
           d.pricing_profile_id ||
           suggestPricingProfile(profilesRes.data, row.frame_material, d.product_type);
@@ -191,7 +233,7 @@ export async function quickCreateProductAction(
           p_ids: [match.id],
           p_details: {
             availability: d.availability,
-            status: d.publish ? "PUBLISHED" : "DRAFT",
+            status: d.publish && hasRowPrice ? "PUBLISHED" : "DRAFT",
           },
           p_pricing: {
             manufacturing_cost: row.manufacturing_cost,
@@ -236,8 +278,12 @@ export async function quickCreateProductAction(
     revalidatePath("/admin/products");
     revalidatePath("/products");
     revalidatePath("/");
-  } catch {
-    return { ok: false, error: "Unable to create product." };
+  } catch (err) {
+    console.error("[quickCreateProductAction] unexpected error:", err);
+    return {
+      ok: false,
+      error: err instanceof Error && err.message ? err.message : "Unable to create product.",
+    };
   }
 
   redirect(`/admin/products/${createdProductId}?created=quick`);
