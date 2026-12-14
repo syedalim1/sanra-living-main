@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { calculateTypePrice } from "./typePricing";
 import { evaluateProductStartingPrice } from "./fromPriceHelper";
 import type {
+  CostSource,
   PrivateBulkRule,
   PrivatePricingProfile,
   PrivatePricingTier,
@@ -352,7 +353,7 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
         vpByVariantId.set(r.variant_id as string, {
           variant_id: r.variant_id as string,
           manufacturing_cost: r.manufacturing_cost != null ? Number(r.manufacturing_cost) : null,
-          cost_source: r.cost_source,
+          cost_source: (r.cost_source ?? "UNSET") as CostSource,
           cost_effective_from: r.cost_effective_from ?? null,
           pricing_profile_id: r.pricing_profile_id ?? null,
           price_override_ex_gst: r.price_override_ex_gst != null ? Number(r.price_override_ex_gst) : null,

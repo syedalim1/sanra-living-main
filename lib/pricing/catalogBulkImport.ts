@@ -2,7 +2,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PRODUCT_TYPES, SKU_PATTERN } from "@/lib/admin/validation";
 import { PRODUCT_PLACEHOLDER } from "@/lib/admin/product-types";
-import { PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
+import {
+  DEFAULT_CATALOG_CATEGORIES,
+  findCategoryConfig,
+} from "@/lib/catalogCategories";
 import type { BuildCategoryLevel, FrameMaterialCode, VariantAvailability } from "@/lib/variants/types";
 
 export interface CatalogBulkCsvRow {
@@ -57,7 +60,11 @@ const VALID_AVAILABILITIES = new Set<VariantAvailability>([
   "QUOTE_ONLY",
   "UNAVAILABLE",
 ]);
-const VALID_CATEGORIES = new Set<string>(PRODUCT_CATEGORY_OPTIONS.map((c) => c.value));
+const VALID_CATEGORIES = new Set<string>(
+  DEFAULT_CATALOG_CATEGORIES.flatMap((c) => [c.name, ...(c.aliases ?? [])]).map((s) =>
+    s.toLowerCase()
+  )
+);
 const SIZE_CODE_RE = /^(STANDARD|CUSTOM|\d{1,3}(?:\.\d{1,2})?X\d{1,3}(?:\.\d{1,2})?)$/;
 
 function stripFormulaPrefix(value: string): string {
@@ -208,7 +215,7 @@ export async function previewCatalogBulkCsv(
       error = `Duplicate SKU ${sku} in this CSV.`;
     } else if (name.length < 2 || name.length > 160) {
       error = "Product name must be 2–160 characters.";
-    } else if (!VALID_CATEGORIES.has(category)) {
+    } else if (!VALID_CATEGORIES.has(category.toLowerCase()) && !findCategoryConfig(category)) {
       error = `Unknown category "${category}".`;
     } else if (!VALID_PRODUCT_TYPES.has(productType)) {
       error = `Unknown product_type "${productType}".`;

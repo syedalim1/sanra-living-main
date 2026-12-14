@@ -602,18 +602,14 @@ export default function VariantCostingPanel({
     [variants, hasMaterialVariants, showLegacyDefault]
   );
 
-  const [liveCategory, setLiveCategory] = useState(category);
-  const [liveProductType, setLiveProductType] = useState(productType);
-  const [liveAllowedTopCategories, setLiveAllowedTopCategories] = useState(allowedTopCategories);
-  const [liveAvailableMaterials, setLiveAvailableMaterials] =
-    useState<FrameMaterialCode[]>(availableMaterials);
-
-  useEffect(() => {
-    setLiveCategory(category);
-    setLiveProductType(productType);
-    setLiveAllowedTopCategories(allowedTopCategories);
-    setLiveAvailableMaterials(availableMaterials);
-  }, [category, productType, allowedTopCategories, availableMaterials]);
+  const propsBaseKey = `${productId}:${category}:${productType}:${allowedTopCategories.join(",")}:${availableMaterials.join(",")}`;
+  const [editorCtx, setEditorCtx] = useState<{
+    baseKey: string;
+    category?: string;
+    productType?: string;
+    allowedTopCategories?: string[];
+    availableMaterials?: FrameMaterialCode[];
+  } | null>(null);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -626,18 +622,26 @@ export default function VariantCostingPanel({
         }>
       ).detail;
       if (!detail) return;
-      if (detail.category) setLiveCategory(detail.category);
-      if (detail.productType) setLiveProductType(detail.productType);
-      if (Array.isArray(detail.allowedTopCategories)) {
-        setLiveAllowedTopCategories(detail.allowedTopCategories);
-      }
-      if (Array.isArray(detail.availableMaterials) && detail.availableMaterials.length > 0) {
-        setLiveAvailableMaterials(detail.availableMaterials);
-      }
+      setEditorCtx({
+        baseKey: propsBaseKey,
+        category: detail.category,
+        productType: detail.productType,
+        allowedTopCategories: detail.allowedTopCategories,
+        availableMaterials: detail.availableMaterials,
+      });
     };
     window.addEventListener("sanra:product-editor-context", handler);
     return () => window.removeEventListener("sanra:product-editor-context", handler);
-  }, []);
+  }, [propsBaseKey]);
+
+  const activeCtx = editorCtx && editorCtx.baseKey === propsBaseKey ? editorCtx : null;
+  const liveCategory = activeCtx?.category ?? category;
+  const liveProductType = activeCtx?.productType ?? productType;
+  const liveAllowedTopCategories = activeCtx?.allowedTopCategories ?? allowedTopCategories;
+  const liveAvailableMaterials =
+    activeCtx?.availableMaterials && activeCtx.availableMaterials.length > 0
+      ? activeCtx.availableMaterials
+      : availableMaterials;
 
   // Add Configuration form state
   const applicableSurfaces = useMemo(

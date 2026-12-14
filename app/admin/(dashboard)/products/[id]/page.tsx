@@ -513,11 +513,6 @@ export default async function AdminProductPage({ params, searchParams }: Product
       };
     });
 
-    const activeVariantsByMaterial = {
-      MS: econRows.filter((v) => v.frame_material === "MS").length,
-      SS: econRows.filter((v) => v.frame_material === "SS").length,
-    };
-
     const enabledMaterials = product.available_frame_materials ?? [product.frame_material === "SS" ? "SS" : "MS"];
     const missingPhotoMaterials: Array<"MS" | "SS"> = [];
     if (enabledMaterials.includes("MS") && (!product.ms_main_image_url || product.ms_main_image_url === PRODUCT_PLACEHOLDER)) {

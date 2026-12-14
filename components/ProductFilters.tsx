@@ -368,7 +368,7 @@ export default function ProductFilters({
                   className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
                 >
                   <option value="">All Categories</option>
-                  {CATEGORY_OPTIONS.map((opt) => (
+                  {categoryOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>

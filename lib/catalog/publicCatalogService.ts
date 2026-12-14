@@ -267,6 +267,7 @@ export const getPublicCatalogSnapshot = cache(
       }
 
       const products = base.products.map((p) => {
+        const mats = variantMaterialsMap.get(p.id);
         const variantMats = mats && mats.size > 0 ? [...mats] : [];
         const productMats = Array.isArray(p.available_frame_materials)
           ? p.available_frame_materials.filter(

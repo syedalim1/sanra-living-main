@@ -300,7 +300,7 @@ export default function QuickAddForm({
       }
     }
     return list;
-  }, [frameMaterials, selectedSurfaceIds, applicableSurfaces, productType, selectedSizes]);
+  }, [frameMaterials, selectedSurfaceIds, applicableSurfaces, showSizeControls, selectedSizes]);
 
   function toggleMaterial(mat: "MS" | "SS") {
     const next = frameMaterials.includes(mat)

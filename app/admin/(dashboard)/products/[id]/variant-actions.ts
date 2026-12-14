@@ -232,13 +232,13 @@ export async function saveVariantCostingRowAction(
       p_actor: session.email,
     });
     if (error || data !== 1) {
-      return { ok: false, error: catalogWriteError(error, "Unable to save configuration.") };
+      return { ok: false, error: catalogWriteError(error, "Unable to save variant costing.") };
     }
-    await syncProductMaterialMetadata(db, d.product_id, { addedMaterial: d.frame_material });
+    await syncProductMaterialMetadata(db, d.product_id);
     refreshCatalogProduct(d.product_id);
     return { ok: true, message: "Configuration saved." };
   } catch {
-    return { ok: false, error: "Unable to save configuration." };
+    return { ok: false, error: "Unable to save variant costing." };
   }
 }
 

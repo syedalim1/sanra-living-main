@@ -72,33 +72,37 @@ export function parseStoredCatalogCategories(raw: unknown): CatalogCategoryConfi
   return parsed.sort((a, b) => a.sort_order - b.sort_order);
 }
 
-const getCachedCategoriesInternal = unstable_cache(
-  async (): Promise<CatalogCategoryConfig[]> => {
-    try {
-      const { data, error } = await supabaseServer
-        .from("cms_sections")
-        .select("published_json, draft_json")
-        .eq("section_key", CATALOG_CATEGORIES_SECTION_KEY)
-        .maybeSingle();
+async function fetchCatalogCategoriesUncached(): Promise<CatalogCategoryConfig[]> {
+  try {
+    const { data, error } = await supabaseServer
+      .from("cms_sections")
+      .select("published_json, draft_json")
+      .eq("section_key", CATALOG_CATEGORIES_SECTION_KEY)
+      .maybeSingle();
 
-      if (error || !data) {
-        return DEFAULT_CATALOG_CATEGORIES;
-      }
-      return parseStoredCatalogCategories(data.published_json ?? data.draft_json);
-    } catch {
+    if (error || !data) {
       return DEFAULT_CATALOG_CATEGORIES;
     }
-  },
-  ["sanra-catalog-categories-v1"],
-  { revalidate: 120, tags: [CATALOG_CATEGORIES_CACHE_TAG, "sanra-public-catalog"] }
-);
+    return parseStoredCatalogCategories(data.published_json ?? data.draft_json);
+  } catch {
+    return DEFAULT_CATALOG_CATEGORIES;
+  }
+}
 
 export async function getCatalogCategories(): Promise<CatalogCategoryConfig[]> {
-  return getCachedCategoriesInternal();
+  if (typeof unstable_cache === "function") {
+    const fn = unstable_cache(
+      fetchCatalogCategoriesUncached,
+      ["sanra-catalog-categories-v1"],
+      { revalidate: 120, tags: [CATALOG_CATEGORIES_CACHE_TAG, "sanra-public-catalog"] }
+    );
+    return fn();
+  }
+  return fetchCatalogCategoriesUncached();
 }
 
 export async function getActiveCatalogCategories(): Promise<CatalogCategoryConfig[]> {
-  const all = await getCachedCategoriesInternal();
+  const all = await getCatalogCategories();
   const active = all.filter((c) => c.is_active);
   return active.length > 0 ? active : DEFAULT_CATALOG_CATEGORIES;
 }
