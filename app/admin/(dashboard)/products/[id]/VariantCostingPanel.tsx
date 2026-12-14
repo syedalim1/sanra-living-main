@@ -602,18 +602,64 @@ export default function VariantCostingPanel({
     [variants, hasMaterialVariants, showLegacyDefault]
   );
 
+  const [liveCategory, setLiveCategory] = useState(category);
+  const [liveProductType, setLiveProductType] = useState(productType);
+  const [liveAllowedTopCategories, setLiveAllowedTopCategories] = useState(allowedTopCategories);
+  const [liveAvailableMaterials, setLiveAvailableMaterials] =
+    useState<FrameMaterialCode[]>(availableMaterials);
+
+  useEffect(() => {
+    setLiveCategory(category);
+    setLiveProductType(productType);
+    setLiveAllowedTopCategories(allowedTopCategories);
+    setLiveAvailableMaterials(availableMaterials);
+  }, [category, productType, allowedTopCategories, availableMaterials]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          category?: string;
+          productType?: string;
+          allowedTopCategories?: string[];
+          availableMaterials?: FrameMaterialCode[];
+        }>
+      ).detail;
+      if (!detail) return;
+      if (detail.category) setLiveCategory(detail.category);
+      if (detail.productType) setLiveProductType(detail.productType);
+      if (Array.isArray(detail.allowedTopCategories)) {
+        setLiveAllowedTopCategories(detail.allowedTopCategories);
+      }
+      if (Array.isArray(detail.availableMaterials) && detail.availableMaterials.length > 0) {
+        setLiveAvailableMaterials(detail.availableMaterials);
+      }
+    };
+    window.addEventListener("sanra:product-editor-context", handler);
+    return () => window.removeEventListener("sanra:product-editor-context", handler);
+  }, []);
+
   // Add Configuration form state
   const applicableSurfaces = useMemo(
     () =>
       surfaces.filter((s) =>
-        surfaceAppliesToModel(s, productType, allowedTopCategories, category)
+        surfaceAppliesToModel(s, liveProductType, liveAllowedTopCategories, liveCategory)
       ),
-    [surfaces, productType, allowedTopCategories, category]
+    [surfaces, liveProductType, liveAllowedTopCategories, liveCategory]
   );
-  const isTableOrSet = productType === "TABLE" || productType === "CHAIR_TABLE_SET";
+  const isTableOrSet =
+    liveProductType === "TABLE" ||
+    liveProductType === "CHAIR_TABLE_SET" ||
+    liveProductType === "BENCH_DESK" ||
+    liveProductType === "CUSTOM";
 
   const [showAddForm, setShowAddForm] = useState(visibleVariants.length === 0);
-  const [newFrame, setNewFrame] = useState<"MS" | "SS">(primaryMaterial);
+  const [newFrame, setNewFrame] = useState<"MS" | "SS">(
+    liveAvailableMaterials.includes(primaryMaterial) ? primaryMaterial : liveAvailableMaterials[0] ?? "MS"
+  );
+  const effectiveNewFrame = liveAvailableMaterials.includes(newFrame)
+    ? newFrame
+    : liveAvailableMaterials[0] ?? "MS";
   const [newBuild, setNewBuild] = useState<BuildCategoryLevel>("STANDARD");
   const [newSurfaceId, setNewSurfaceId] = useState<string>(applicableSurfaces[0]?.id ?? "");
   const [newSizeCode, setNewSizeCode] = useState<string>(isTableOrSet ? "3x2" : "STANDARD");
@@ -672,7 +718,7 @@ export default function VariantCostingPanel({
     startAddTransition(async () => {
       const res = await addSingleConfigurationAction({
         product_id: productId,
-        frame_material: newFrame,
+        frame_material: effectiveNewFrame,
         build_level: newBuild,
         surface_option_id: applicableSurfaces.length > 0 ? (newSurfaceId || null) : null,
         size_code: resolvedSize || "STANDARD",
@@ -804,9 +850,9 @@ export default function VariantCostingPanel({
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="text-xs font-semibold text-neutral-700">
                 Frame Material
-                <select value={newFrame} onChange={(e) => setNewFrame(e.target.value as "MS" | "SS")} className={editorInput}>
-                  <option value="MS">Mild Steel (MS)</option>
-                  <option value="SS">Stainless Steel (SS)</option>
+                <select value={effectiveNewFrame} onChange={(e) => setNewFrame(e.target.value as "MS" | "SS")} className={editorInput}>
+                  {liveAvailableMaterials.includes("MS") && <option value="MS">Mild Steel (MS)</option>}
+                  {liveAvailableMaterials.includes("SS") && <option value="SS">Stainless Steel (SS)</option>}
                 </select>
               </label>
 
@@ -821,7 +867,7 @@ export default function VariantCostingPanel({
 
               {applicableSurfaces.length > 0 && (
                 <label className="text-xs font-semibold text-neutral-700">
-                  {productType === "CHAIR" ? "Seat Material" : "Tabletop Material"}
+                  {liveProductType === "CHAIR" ? "Seat Material" : "Tabletop / Surface Material"}
                   <select value={newSurfaceId} onChange={(e) => setNewSurfaceId(e.target.value)} className={editorInput}>
                     {applicableSurfaces.map((s) => (
                       <option key={s.id} value={s.id}>{s.label}</option>
@@ -1008,11 +1054,11 @@ export default function VariantCostingPanel({
             <VariantGenerator
               {...{
                 productId,
-                category,
-                productType,
-                allowedTopCategories,
+                category: liveCategory,
+                productType: liveProductType,
+                allowedTopCategories: liveAllowedTopCategories,
                 primaryMaterial,
-                availableMaterials,
+                availableMaterials: liveAvailableMaterials,
                 materialTags,
                 dimensions,
                 defaultDimensionUnit,

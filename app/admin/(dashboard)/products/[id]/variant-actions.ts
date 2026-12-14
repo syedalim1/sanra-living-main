@@ -234,7 +234,7 @@ export async function saveVariantCostingRowAction(
     if (error || data !== 1) {
       return { ok: false, error: catalogWriteError(error, "Unable to save configuration.") };
     }
-    await syncProductMaterialMetadata(db, d.product_id);
+    await syncProductMaterialMetadata(db, d.product_id, { addedMaterial: d.frame_material });
     refreshCatalogProduct(d.product_id);
     return { ok: true, message: "Configuration saved." };
   } catch {
@@ -354,7 +354,8 @@ const BatchPriceItemSchema = z.object({
 
 async function syncProductMaterialMetadata(
   db: SupabaseClient,
-  productId: string
+  productId: string,
+  options?: { addedMaterial?: "MS" | "SS" }
 ): Promise<void> {
   const [prodRes, variantsRes, surfacesRes] = await Promise.all([
     db
@@ -383,6 +384,18 @@ async function syncProductMaterialMetadata(
   ];
   if (activeMats.length === 0) return;
 
+  const explicitMats = Array.isArray(prodRes.data.available_frame_materials)
+    ? (prodRes.data.available_frame_materials as string[]).filter(
+        (m): m is "MS" | "SS" => m === "MS" || m === "SS"
+      )
+    : [];
+  const nextFrameMaterials: Array<"MS" | "SS"> =
+    explicitMats.length > 0
+      ? options?.addedMaterial
+        ? [...new Set([...explicitMats, options.addedMaterial])]
+        : explicitMats
+      : activeMats;
+
   const surfById = new Map((surfacesRes.data ?? []).map((s) => [s.id as string, s]));
   const derivedFamilies = new Set<string>();
   for (const v of variantsRes.data) {
@@ -394,10 +407,10 @@ async function syncProductMaterialMetadata(
     if (surf.code === "PLYWOOD") derivedFamilies.add("PLYWOOD");
   }
 
-  const nextFrameMaterial = activeMats.includes(prodRes.data.frame_material)
+  const nextFrameMaterial = nextFrameMaterials.includes(prodRes.data.frame_material)
     ? prodRes.data.frame_material
-    : activeMats[0];
-  const nextTags = [...new Set([...activeMats, ...derivedFamilies])];
+    : nextFrameMaterials[0];
+  const nextTags = [...new Set([...nextFrameMaterials, ...derivedFamilies])];
 
   const isTableLike =
     prodRes.data.product_type === "TABLE" ||
@@ -413,7 +426,7 @@ async function syncProductMaterialMetadata(
   await db
     .from("products")
     .update({
-      available_frame_materials: activeMats,
+      available_frame_materials: nextFrameMaterials,
       frame_material: nextFrameMaterial,
       material_tags: nextTags,
       ...(isTableLike && nextTopCategories.length > 0
@@ -628,7 +641,7 @@ export async function addSingleConfigurationAction(
       return { ok: false, error: catalogWriteError(costError, "Configuration added, but pricing failed.") };
     }
 
-    await syncProductMaterialMetadata(db, d.product_id);
+    await syncProductMaterialMetadata(db, d.product_id, { addedMaterial: d.frame_material });
     refreshCatalogProduct(d.product_id);
     return { ok: true, message: `Added configuration ${variantCode}.` };
   } catch {
