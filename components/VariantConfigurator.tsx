@@ -45,6 +45,7 @@ export interface VariantConfiguratorProduct {
   base_height_ft: number | null;
   dimension_units?: Partial<DimensionUnitsMap> | null;
   frame_material?: string | null;
+  available_frame_materials?: Array<"MS" | "SS">;
   main_image_url: string;
   ms_main_image_url?: string | null;
   ss_main_image_url?: string | null;
@@ -119,11 +120,18 @@ export default function VariantConfigurator({
   // Exclude obsolete generic Default/Standard surface variants whenever real material-specific
   // variants exist for the product.
   const validVariants = useMemo(() => {
+    const allowedMats = product.available_frame_materials;
+    const materialFiltered =
+      allowedMats && allowedMats.length > 0
+        ? variants.filter((v) => allowedMats.includes(v.frame_material))
+        : variants;
+    const basePool = materialFiltered.length > 0 ? materialFiltered : variants;
+
     const hasPreloaded =
       (initialSchedules && Object.keys(initialSchedules).length > 0) ||
       (initialPrices && Object.keys(initialPrices).length > 0);
 
-    const priced = variants.filter((v) => {
+    const priced = basePool.filter((v) => {
       if (v.availability === "UNAVAILABLE" || v.availability === "QUOTE_ONLY") {
         return false;
       }
@@ -148,13 +156,13 @@ export default function VariantConfigurator({
       priced.length > 0
         ? priced
         : (() => {
-            const nonUnavailable = variants.filter((v) => v.availability !== "UNAVAILABLE");
-            return nonUnavailable.length > 0 ? nonUnavailable : variants;
+            const nonUnavailable = basePool.filter((v) => v.availability !== "UNAVAILABLE");
+            return nonUnavailable.length > 0 ? nonUnavailable : basePool;
           })();
 
     const hasRealSurfaces = pool.some((v) => !isGenericSurfaceVariant(v));
     return hasRealSurfaces ? pool.filter((v) => !isGenericSurfaceVariant(v)) : pool;
-  }, [variants, initialSchedules, initialPrices, defaultQty]);
+  }, [variants, product.available_frame_materials, initialSchedules, initialPrices, defaultQty]);
 
   // Determine the advertised starting-price configuration (lowest valid priced
   // selectable variant at defaultQty) so the product page matches the catalogue card.

@@ -14,7 +14,11 @@ import {
   type PublicVariantPriceSchedule,
 } from "@/lib/pricing/publicSchedule";
 import { calculateSetPrice } from "@/lib/pricing/setPrice";
-import { PRODUCT_CATEGORIES } from "@/lib/catalogCategories";
+import {
+  canonicalizeCategoryName,
+  getCategoryMatchValues,
+} from "@/lib/catalogCategories";
+import { getCatalogCategories } from "@/lib/catalogCategoriesServer";
 import { normalizeDimensionUnits, type DimensionUnitsMap } from "@/lib/dimensions";
 import { publicImageUrl } from "@/lib/media/paths";
 import { getPublicVariantsForProduct } from "@/lib/variants/publicCatalog";
@@ -40,10 +44,6 @@ import type { CatalogProduct } from "./filterCatalog";
 
 const HAS_SUPABASE = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-);
-
-const CORE_CATEGORIES = new Set(
-  PRODUCT_CATEGORIES.map((category) => category.trim().toLowerCase())
 );
 
 interface CatalogRow {
@@ -120,24 +120,45 @@ const FALLBACK_PRODUCTS: CatalogProduct[] = [
 
 const getCachedCatalogBase = unstable_cache(
   async () => {
-    const { data, error } = await supabaseServer
-      .from("products")
-      .select(
-        "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, frame_material, available_frame_materials, main_image_url, ms_main_image_url, ss_main_image_url, ms_gallery_images, ss_gallery_images, image_review_required, hover_blueprint_img, use_cases, material_tags, sort_order, created_at"
-      )
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true });
+    const [categories, prodRes] = await Promise.all([
+      getCatalogCategories(),
+      supabaseServer
+        .from("products")
+        .select(
+          "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, frame_material, available_frame_materials, main_image_url, ms_main_image_url, ss_main_image_url, ms_gallery_images, ss_gallery_images, image_review_required, hover_blueprint_img, use_cases, material_tags, sort_order, created_at"
+        )
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true }),
+    ]);
+
+    const { data, error } = prodRes;
 
     if (error) {
       console.error("[publicCatalogService] products query failed:", error.message);
       throw new Error("Unable to load public products catalog.");
     }
 
-    const products = (data ?? []).filter(
-      (product) =>
-        typeof product.category === "string" &&
-        CORE_CATEGORIES.has(product.category.trim().toLowerCase())
+    const inactiveNames = new Set(
+      categories
+        .filter((c) => !c.is_active)
+        .flatMap((c) => [c.name, ...(c.aliases ?? [])])
+        .map((s) => s.trim().toLowerCase())
     );
+    const activeNames = new Set(
+      categories
+        .filter((c) => c.is_active)
+        .flatMap((c) => [c.name, ...(c.aliases ?? [])])
+        .map((s) => s.trim().toLowerCase())
+    );
+
+    const products = (data ?? []).filter((product) => {
+      if (typeof product.category !== "string") return false;
+      const lower = product.category.trim().toLowerCase();
+      if (activeNames.has(lower)) return true;
+      if (inactiveNames.has(lower)) return false;
+      // Allow uncategorized/custom categories that aren't explicitly deactivated.
+      return Boolean(lower);
+    });
 
     if (products.length === 0) {
       return {
@@ -191,10 +212,11 @@ const getCachedCatalogBase = unstable_cache(
         product_type: string;
         min_qty: number;
       }>,
+      categories,
     };
   },
   ["sanra-public-products-catalog-v4"],
-  { revalidate: 60, tags: ["sanra-public-catalog"] }
+  { revalidate: 60, tags: ["sanra-public-catalog", "sanra-catalog-categories"] }
 );
 
 /**
@@ -245,23 +267,31 @@ export const getPublicCatalogSnapshot = cache(
       }
 
       const products = base.products.map((p) => {
-        const mats = variantMaterialsMap.get(p.id);
+        const variantMats = mats && mats.size > 0 ? [...mats] : [];
         const productMats = Array.isArray(p.available_frame_materials)
           ? p.available_frame_materials.filter(
               (m): m is "SS" | "MS" => m === "SS" || m === "MS"
             )
           : [];
         const combinedMats: Array<"SS" | "MS"> =
-          mats && mats.size > 0
-            ? [...mats]
-            : productMats.length > 0
-            ? productMats
-            : p.frame_material === "SS"
-            ? ["SS"]
-            : ["MS"];
+          productMats.length > 0 && variantMats.length > 0
+            ? (() => {
+                const filtered = variantMats.filter((m) => productMats.includes(m));
+                return filtered.length > 0 ? filtered : productMats;
+              })()
+            : variantMats.length > 0
+              ? variantMats
+              : productMats.length > 0
+                ? productMats
+                : p.frame_material === "SS"
+                  ? ["SS"]
+                  : ["MS"];
         const builds = variantBuildsMap.get(p.id);
         const surfs = variantSurfacesMap.get(p.id);
-        const defaultMat: "MS" | "SS" = p.frame_material === "SS" ? "SS" : "MS";
+        const defaultMat: "MS" | "SS" =
+          p.frame_material === "SS" && combinedMats.includes("SS")
+            ? "SS"
+            : combinedMats[0] ?? "MS";
 
         const msGalleryFirst = Array.isArray(p.ms_gallery_images)
           ? publicImageUrl(p.ms_gallery_images[0])
@@ -280,7 +310,7 @@ export const getPublicCatalogSnapshot = cache(
           id: p.id,
           sku: p.sku,
           name: p.name,
-          category: p.category,
+          category: canonicalizeCategoryName(p.category, base.categories),
           product_type: p.product_type,
           base_length_ft: p.base_length_ft != null ? Number(p.base_length_ft) : null,
           base_width_ft: p.base_width_ft != null ? Number(p.base_width_ft) : null,
@@ -474,16 +504,25 @@ export const getCachedProductRecordBySku = cache(async (upperSku: string) => {
 
       if (!prodData) return null;
 
-      const { data: seoRow } = await supabaseServer
-        .from("product_seo")
-        .select("seo_title, meta_description, product_h1, image_alt_text, og_image_url")
-        .eq("product_id", prodData.id)
-        .maybeSingle();
+      const [seoRes, categories] = await Promise.all([
+        supabaseServer
+          .from("product_seo")
+          .select("seo_title, meta_description, product_h1, image_alt_text, og_image_url")
+          .eq("product_id", prodData.id)
+          .maybeSingle(),
+        getCatalogCategories(),
+      ]);
 
-      return { prodData, seoRow };
+      return {
+        prodData: {
+          ...prodData,
+          category: canonicalizeCategoryName(prodData.category, categories),
+        },
+        seoRow: seoRes.data,
+      };
     },
     ["sanra-product-by-sku", upperSku],
-    { revalidate: 60, tags: ["sanra-public-catalog"] }
+    { revalidate: 60, tags: ["sanra-public-catalog", "sanra-catalog-categories"] }
   );
   return fn();
 });
@@ -493,6 +532,8 @@ export const getCachedProductPageExtras = cache(
     if (!HAS_SUPABASE) return null;
     const fn = unstable_cache(
       async () => {
+        const categories = await getCatalogCategories();
+        const categoryMatches = getCategoryMatchValues(category, categories);
         const [vRes, availRes, bulkRes, relRes, setLinksRes] = await Promise.all([
           supabaseServer
             .from("product_visual_variants")
@@ -511,7 +552,7 @@ export const getCachedProductPageExtras = cache(
           supabaseServer
             .from("products")
             .select("id, sku, name, category")
-            .eq("category", category)
+            .in("category", categoryMatches.length > 0 ? categoryMatches : [category])
             .eq("is_active", true)
             .neq("id", productId)
             .limit(3),

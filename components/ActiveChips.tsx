@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import { labelForUseCase } from "@/lib/useCases";
+import { canonicalizeCategoryName } from "@/lib/catalogCategories";
 import type { CatalogFilterState } from "@/lib/catalog/filterCatalog";
 
 interface ActiveChipsProps {
@@ -44,7 +45,7 @@ export default function ActiveChips({
   const chips: { key: string; label: string }[] = [];
 
   if (q) chips.push({ key: "q", label: `Search: ${q}` });
-  if (category) chips.push({ key: "category", label: `Category: ${category}` });
+  if (category) chips.push({ key: "category", label: `Category: ${canonicalizeCategoryName(category)}` });
   if (use) chips.push({ key: "use", label: `Use: ${labelForUseCase(use)}` });
   if (material) {
     const matLabel =

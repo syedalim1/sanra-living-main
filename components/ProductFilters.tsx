@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SlidersHorizontal, X, RotateCcw, Search, ChevronDown } from "lucide-react";
-import { PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
+import { canonicalizeCategoryName, PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
 import type { CatalogFilterState } from "@/lib/catalog/filterCatalog";
 
 interface FilterOption {
@@ -11,7 +11,7 @@ interface FilterOption {
   label: string;
 }
 
-const CATEGORY_OPTIONS: FilterOption[] = PRODUCT_CATEGORY_OPTIONS.map((option) => ({
+const DEFAULT_CATEGORY_OPTIONS: FilterOption[] = PRODUCT_CATEGORY_OPTIONS.map((option) => ({
   value: option.value,
   label: option.label,
 }));
@@ -60,12 +60,14 @@ const SORT_OPTIONS: FilterOption[] = [
 
 interface ProductFiltersProps {
   filters?: CatalogFilterState;
+  categoryOptions?: FilterOption[];
   onFilterChange?: (key: keyof CatalogFilterState, val: string | null) => void;
   onResetAll?: () => void;
 }
 
 export default function ProductFilters({
   filters,
+  categoryOptions = DEFAULT_CATEGORY_OPTIONS,
   onFilterChange,
   onResetAll,
 }: ProductFiltersProps = {}) {
@@ -75,7 +77,8 @@ export default function ProductFilters({
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   const currentQuery = filters ? (filters.q || "") : (searchParams.get("q") || "");
-  const currentCategory = filters ? (filters.category || "") : (searchParams.get("category") || "");
+  const rawCategory = filters ? (filters.category || "") : (searchParams.get("category") || "");
+  const currentCategory = rawCategory ? canonicalizeCategoryName(rawCategory) : "";
   const currentMaterial = filters ? (filters.material || "") : (searchParams.get("material") || "");
   const currentTop = filters ? (filters.top || "") : (searchParams.get("top") || "");
   const currentSurface = filters ? (filters.surface || "") : (searchParams.get("surface") || "");
@@ -161,7 +164,7 @@ export default function ProductFilters({
           className="text-xs font-medium px-3 py-2.5 bg-white border border-[var(--line)] text-[var(--ink)] focus:outline-hidden focus:border-[var(--ink)]"
         >
           <option value="">All Categories</option>
-          {CATEGORY_OPTIONS.map((opt) => (
+          {categoryOptions.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>

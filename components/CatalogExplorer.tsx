@@ -11,7 +11,7 @@ import {
   type CatalogFilterState,
   type CatalogProduct,
 } from "@/lib/catalog/filterCatalog";
-import { PRODUCT_CATEGORIES } from "@/lib/catalogCategories";
+import { canonicalizeCategoryName, PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
 import { whatsappHref } from "@/lib/company";
 import {
   getClientCatalogCache,
@@ -27,9 +27,8 @@ interface CatalogExplorerProps {
   initialRevision?: string;
   initialFilters: CatalogFilterState;
   initialLimit: number;
+  categoryOptions?: Array<{ value: string; label: string }>;
 }
-
-const COLLECTION_LABELS = ["Chairs", "Tables", "Dining sets"];
 
 function parseFiltersFromSearch(search: string): {
   filters: CatalogFilterState;
@@ -75,6 +74,7 @@ export default function CatalogExplorer({
   initialRevision,
   initialFilters,
   initialLimit,
+  categoryOptions = PRODUCT_CATEGORY_OPTIONS,
 }: CatalogExplorerProps) {
   const [fullCatalog, setFullCatalog] = useState<CatalogProduct[] | null>(null);
   const [filters, setFilters] = useState<CatalogFilterState>(initialFilters);
@@ -205,22 +205,24 @@ export default function CatalogExplorer({
         >
           All products
         </Link>
-        {PRODUCT_CATEGORIES.map((collection, index) => (
-          <Link
-            key={collection}
-            href={`/products?${new URLSearchParams({ category: collection })}`}
-            onClick={(e) => {
-              e.preventDefault();
-              handleFilterChange(
-                "category",
-                filters.category === collection ? null : collection
-              );
-            }}
-            aria-current={filters.category === collection ? "page" : undefined}
-          >
-            {COLLECTION_LABELS[index]}
-          </Link>
-        ))}
+        {categoryOptions.map((cat) => {
+          const isCurrent =
+            Boolean(filters.category) &&
+            canonicalizeCategoryName(filters.category).toLowerCase() === cat.value.toLowerCase();
+          return (
+            <Link
+              key={cat.value}
+              href={`/products?${new URLSearchParams({ category: cat.value })}`}
+              onClick={(e) => {
+                e.preventDefault();
+                handleFilterChange("category", isCurrent ? null : cat.value);
+              }}
+              aria-current={isCurrent ? "page" : undefined}
+            >
+              {cat.label}
+            </Link>
+          );
+        })}
         <Link href="/sets">Configurable sets</Link>
       </nav>
 
@@ -228,6 +230,7 @@ export default function CatalogExplorer({
       <div className="space-y-6 mt-6">
         <ProductFilters
           filters={filters}
+          categoryOptions={categoryOptions}
           onFilterChange={handleFilterChange}
           onResetAll={handleResetAll}
         />

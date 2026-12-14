@@ -1,3 +1,4 @@
+import { canonicalizeCategoryName } from "@/lib/catalogCategories";
 import type { DimensionUnitsMap } from "@/lib/dimensions";
 
 export interface CatalogProduct {
@@ -66,8 +67,13 @@ export function filterAndSortCatalog(
   }
 
   if (filters.category) {
-    const catLower = filters.category.toLowerCase();
-    result = result.filter((p) => p.category.toLowerCase() === catLower);
+    const rawLower = filters.category.trim().toLowerCase();
+    const targetCanon = canonicalizeCategoryName(filters.category).toLowerCase();
+    result = result.filter((p) => {
+      const prodRaw = p.category.trim().toLowerCase();
+      const prodCanon = canonicalizeCategoryName(p.category).toLowerCase();
+      return prodRaw === rawLower || prodCanon === targetCanon || prodCanon === rawLower;
+    });
   }
 
   if (filters.use) {

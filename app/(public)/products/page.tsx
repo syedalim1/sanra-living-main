@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import SectionHeading from "@/components/SectionHeading";
 import CatalogExplorer from "@/components/CatalogExplorer";
 import { getPublicCatalogSnapshot } from "@/lib/catalog/publicCatalogService";
+import { getActiveCatalogCategories } from "@/lib/catalogCategoriesServer";
 import {
   filterAndSortCatalog,
   type CatalogFilterState,
@@ -96,9 +97,16 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     sort: resolvedParams.sort || "recommended",
   };
 
-  const { products, revision } = await getPublicCatalogSnapshot();
+  const [{ products, revision }, activeCategories] = await Promise.all([
+    getPublicCatalogSnapshot(),
+    getActiveCatalogCategories(),
+  ]);
   const initialFiltered = filterAndSortCatalog(products, initialFilters);
   const initialSlice = initialFiltered.slice(0, pageLimit);
+  const categoryOptions = activeCategories.map((c) => ({
+    value: c.name,
+    label: c.name,
+  }));
 
   const itemListJsonLd = buildItemListJsonLd({
     name: "SANRA LIVING Steel Furniture Catalog",
@@ -146,6 +154,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           initialRevision={revision}
           initialFilters={initialFilters}
           initialLimit={pageLimit}
+          categoryOptions={categoryOptions}
         />
       </div>
     </div>

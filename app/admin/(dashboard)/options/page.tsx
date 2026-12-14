@@ -8,6 +8,9 @@ import type { Metadata } from "next";
 import { ArrowDown, ArrowUp, Copy, Plus, Power } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
+import CategoryManager from "@/app/admin/(dashboard)/options/CategoryManager";
+import { findCategoryConfig } from "@/lib/catalogCategories";
+import { getCatalogCategories } from "@/lib/catalogCategoriesServer";
 import OptionPreview from "@/app/admin/(dashboard)/options/OptionPreview";
 import {
   duplicateGroupAction,
@@ -109,6 +112,8 @@ export default async function OptionsPage({ searchParams }: PageProps) {
     materialResult,
     productResult,
     variantResult,
+    allProdCatsRes,
+    categories,
   ] = await Promise.all([
     db
       .from("product_type_option_groups")
@@ -139,7 +144,17 @@ export default async function OptionsPage({ searchParams }: PageProps) {
     db
       .from("product_visual_variants")
       .select("top_material_code, frame_color, size_option"),
+    db.from("products").select("category"),
+    getCatalogCategories(),
   ]);
+
+  const categoryProductCounts: Record<string, number> = {};
+  for (const row of allProdCatsRes.data ?? []) {
+    const matched = findCategoryConfig(row.category as string, categories);
+    if (matched) {
+      categoryProductCounts[matched.id] = (categoryProductCounts[matched.id] ?? 0) + 1;
+    }
+  }
 
   const groups = ((groupResult.data ?? []) as GroupRow[]).filter(
     (group) => !HIDDEN_GROUP_CODES.has(group.option_group)
@@ -166,6 +181,8 @@ export default async function OptionsPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-6 pb-16">
+      <CategoryManager categories={categories} productCounts={categoryProductCounts} />
+
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-[#111111] tracking-tight">
