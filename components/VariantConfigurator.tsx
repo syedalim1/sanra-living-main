@@ -16,6 +16,7 @@ import { formatDimensionsSummary, type DimensionUnitsMap } from "@/lib/dimension
 import { resolveMaterialGallery, resolveVariantImage } from "@/lib/media/materialImages";
 import {
   formatMaterialLabel,
+  isGenericSurfaceVariant,
   resolveMaterialConsistentTitle,
   simplifyProductName,
 } from "@/lib/materialDisplay";
@@ -115,7 +116,8 @@ export default function VariantConfigurator({
   const defaultQty = moqQty && moqQty > 1 ? moqQty : 1;
 
   // Only expose variants that are active, available, and have a valid published selling price.
-  // If a product has no priced variants (purely quote-only), keep non-unavailable variants.
+  // Exclude obsolete generic Default/Standard surface variants whenever real material-specific
+  // variants exist for the product.
   const validVariants = useMemo(() => {
     const hasPreloaded =
       (initialSchedules && Object.keys(initialSchedules).length > 0) ||
@@ -142,9 +144,16 @@ export default function VariantConfigurator({
       return false;
     });
 
-    if (priced.length > 0) return priced;
-    const nonUnavailable = variants.filter((v) => v.availability !== "UNAVAILABLE");
-    return nonUnavailable.length > 0 ? nonUnavailable : variants;
+    const pool =
+      priced.length > 0
+        ? priced
+        : (() => {
+            const nonUnavailable = variants.filter((v) => v.availability !== "UNAVAILABLE");
+            return nonUnavailable.length > 0 ? nonUnavailable : variants;
+          })();
+
+    const hasRealSurfaces = pool.some((v) => !isGenericSurfaceVariant(v));
+    return hasRealSurfaces ? pool.filter((v) => !isGenericSurfaceVariant(v)) : pool;
   }, [variants, initialSchedules, initialPrices, defaultQty]);
 
   // Determine the advertised starting-price configuration (lowest valid priced
@@ -154,14 +163,10 @@ export default function VariantConfigurator({
       initialMaterial && validVariants.some((v) => v.frame_material === initialMaterial)
         ? validVariants.filter((v) => v.frame_material === initialMaterial)
         : validVariants;
-    const hasRealSurface = scope.some((v) => v.surface_label && v.surface_label !== "Standard");
-    const candidates = hasRealSurface
-      ? scope.filter((v) => v.surface_label && v.surface_label !== "Standard")
-      : scope;
 
     let best: PublicProductVariant | null = null;
     let bestPrice = Infinity;
-    for (const v of candidates) {
+    for (const v of scope) {
       const sched = initialSchedules?.[v.id];
       const evalRes = sched
         ? evaluatePublicScheduleAtQuantity(sched, defaultQty, sched.expires_at - 1)
@@ -175,7 +180,7 @@ export default function VariantConfigurator({
         best = v;
       }
     }
-    return best ?? candidates[0] ?? validVariants[0] ?? null;
+    return best ?? scope[0] ?? validVariants[0] ?? null;
   }, [validVariants, initialMaterial, initialSchedules, initialPrices, defaultQty]);
 
   const materials = useMemo(
@@ -278,6 +283,61 @@ export default function VariantConfigurator({
     buildOptions.find((b) => b.label === effectiveBuild)?.variant ??
     sizeVariants[0] ??
     validVariants[0];
+
+  function handleSelectMaterial(mat: "SS" | "MS") {
+    setSelectedMaterial(mat);
+    setSelectedImage(null);
+    const nextMatVariants = validVariants.filter((v) => v.frame_material === mat);
+    const nextSurfaces = [...new Set(nextMatVariants.map((v) => v.surface_label ?? "Standard"))];
+    const nextSurface = nextSurfaces.includes(effectiveSurface)
+      ? effectiveSurface
+      : (nextSurfaces[0] ?? "Standard");
+    setSelectedSurface(nextSurface);
+
+    const nextSurfVariants = nextMatVariants.filter(
+      (v) => (v.surface_label ?? "Standard") === nextSurface
+    );
+    const nextSizes = [...new Set(nextSurfVariants.map((v) => v.size_code))];
+    const nextSize = nextSizes.includes(effectiveSize)
+      ? effectiveSize
+      : (nextSizes[0] ?? "STANDARD");
+    setSelectedSize(nextSize);
+
+    const nextSizeVariants = nextSurfVariants.filter((v) => v.size_code === nextSize);
+    const nextBuilds = BUILD_ORDER.filter((label) =>
+      nextSizeVariants.some((v) => v.build_category_label === label)
+    );
+    const nextBuild = nextBuilds.includes(effectiveBuild)
+      ? effectiveBuild
+      : nextBuilds.includes("Standard")
+        ? "Standard"
+        : (nextBuilds[0] ?? "Standard");
+    setSelectedBuild(nextBuild);
+  }
+
+  function handleSelectSurface(surf: string, surfacePhoto: string | null) {
+    setSelectedSurface(surf);
+    setSelectedImage(surfacePhoto);
+    const nextSurfVariants = materialVariants.filter(
+      (v) => (v.surface_label ?? "Standard") === surf
+    );
+    const nextSizes = [...new Set(nextSurfVariants.map((v) => v.size_code))];
+    const nextSize = nextSizes.includes(effectiveSize)
+      ? effectiveSize
+      : (nextSizes[0] ?? "STANDARD");
+    setSelectedSize(nextSize);
+
+    const nextSizeVariants = nextSurfVariants.filter((v) => v.size_code === nextSize);
+    const nextBuilds = BUILD_ORDER.filter((label) =>
+      nextSizeVariants.some((v) => v.build_category_label === label)
+    );
+    const nextBuild = nextBuilds.includes(effectiveBuild)
+      ? effectiveBuild
+      : nextBuilds.includes("Standard")
+        ? "Standard"
+        : (nextBuilds[0] ?? "Standard");
+    setSelectedBuild(nextBuild);
+  }
 
   const surfaceSectionTitle = getPublicSurfaceSectionTitle(
     product.product_type,
@@ -648,23 +708,24 @@ export default function VariantConfigurator({
                 Frame Material
               </label>
               <div className="grid grid-cols-2 gap-2.5">
-                {materials.map((mat) => (
-                  <button
-                    key={mat}
-                    type="button"
-                    onClick={() => {
-                      setSelectedMaterial(mat);
-                      setSelectedImage(null);
-                    }}
-                    className={`min-h-[44px] px-4 py-2.5 border text-left text-sm font-medium transition-colors ${
-                      selectedMaterial === mat
-                        ? "border-[var(--ink)] bg-[var(--ink)] text-white"
-                        : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--ink)]"
-                    }`}
-                  >
-                    {formatMaterialLabel(mat)}
-                  </button>
-                ))}
+                {materials.map((mat) => {
+                  const isSelected = selectedMaterial === mat;
+                  return (
+                    <button
+                      key={mat}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => handleSelectMaterial(mat)}
+                      className={`min-h-[44px] px-4 py-2.5 border text-left text-sm font-semibold transition-colors cursor-pointer ${
+                        isSelected
+                          ? "border-black bg-black text-white"
+                          : "border-neutral-300 bg-white text-neutral-900 hover:border-black"
+                      }`}
+                    >
+                      {formatMaterialLabel(mat)}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : (
@@ -674,7 +735,7 @@ export default function VariantConfigurator({
             </div>
           )}
 
-          {/* Seat or Tabletop Material (only show selector if > 1 non-Standard option) */}
+          {/* Seat or Tabletop Material (only show selector if > 1 real material option) */}
           {realSurfaces.length > 1 ? (
             <div className="space-y-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
@@ -693,19 +754,18 @@ export default function VariantConfigurator({
                       : null) ||
                     (matchingSurfaceVariant?.surface_material_family
                       ? product.top_category_images?.[matchingSurfaceVariant.surface_material_family]
-                      : null);
+                      : null) ||
+                    null;
                   return (
                     <button
                       key={surf}
                       type="button"
-                      onClick={() => {
-                        setSelectedSurface(surf);
-                        setSelectedImage(surfacePhoto ?? null);
-                      }}
-                      className={`min-h-[44px] px-3.5 py-2 border text-sm font-medium transition-colors ${
+                      aria-pressed={isSelected}
+                      onClick={() => handleSelectSurface(surf, surfacePhoto)}
+                      className={`min-h-[44px] px-3.5 py-2 border text-sm font-semibold transition-colors cursor-pointer ${
                         isSelected
-                          ? "border-[var(--ink)] bg-[var(--ink)] text-white"
-                          : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--ink)]"
+                          ? "border-black bg-black text-white"
+                          : "border-neutral-300 bg-white text-neutral-900 hover:border-black"
                       }`}
                     >
                       {surf}
@@ -728,20 +788,24 @@ export default function VariantConfigurator({
                 Size
               </label>
               <div className="flex flex-wrap gap-2">
-                {sizes.map((s) => (
-                  <button
-                    key={s.code}
-                    type="button"
-                    onClick={() => setSelectedSize(s.code)}
-                    className={`min-h-[44px] px-3.5 py-2 border text-sm font-medium transition-colors ${
-                      effectiveSize === s.code
-                        ? "border-[var(--ink)] bg-[var(--ink)] text-white"
-                        : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--ink)]"
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
+                {sizes.map((s) => {
+                  const isSelected = effectiveSize === s.code;
+                  return (
+                    <button
+                      key={s.code}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedSize(s.code)}
+                      className={`min-h-[44px] px-3.5 py-2 border text-sm font-semibold transition-colors cursor-pointer ${
+                        isSelected
+                          ? "border-black bg-black text-white"
+                          : "border-neutral-300 bg-white text-neutral-900 hover:border-black"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : sizes.length === 1 && sizes[0].code !== "STANDARD" ? (
@@ -854,22 +918,23 @@ export default function VariantConfigurator({
                       <button
                         key={variant.id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => setSelectedBuild(label)}
-                        className={`w-full p-3 border text-left transition-colors flex items-center justify-between gap-3 ${
+                        className={`w-full p-3 border text-left transition-colors flex items-center justify-between gap-3 cursor-pointer ${
                           isSelected
-                            ? "border-[var(--ink)] bg-[var(--ivory)]"
-                            : "border-[var(--line)] bg-white hover:border-[var(--ink)]"
+                            ? "border-black bg-black text-white"
+                            : "border-neutral-300 bg-white text-neutral-900 hover:border-black"
                         }`}
                       >
                         <div>
-                          <span className="block text-xs font-semibold text-[var(--ink)]">
+                          <span className="block text-xs font-semibold">
                             {label}
                           </span>
-                          <span className="block text-[11px] text-[var(--muted)]">
+                          <span className={`block text-[11px] ${isSelected ? "text-neutral-300" : "text-[var(--muted)]"}`}>
                             {BUILD_DESCRIPTIONS[label]}
                           </span>
                         </div>
-                        <span className="text-xs font-bold text-[var(--ink)] shrink-0">
+                        <span className="text-xs font-bold shrink-0">
                           {bp && !bp.requires_quote && bp.unit_price != null
                             ? `₹${bp.unit_price.toLocaleString("en-IN")}`
                             : "Quote"}

@@ -54,3 +54,23 @@ export function simplifyProductName(
 
   return clean || name;
 }
+
+const GENERIC_SURFACE_CODES = new Set(["STD", "DEFAULT", "STANDARD", "NONE"]);
+const GENERIC_SURFACE_LABELS = new Set(["standard", "default", "std", "none", ""]);
+
+/**
+ * Returns true if a variant's surface represents a generic/unspecified
+ * Default or Standard placeholder rather than an actual material-specific surface.
+ */
+export function isGenericSurfaceVariant(variant: {
+  surface_option_id?: string | null;
+  surface_code?: string | null;
+  surface_label?: string | null;
+}): boolean {
+  if (!variant.surface_option_id) return true;
+  if (variant.surface_code && GENERIC_SURFACE_CODES.has(variant.surface_code.toUpperCase())) {
+    return true;
+  }
+  const label = (variant.surface_label ?? "").trim().toLowerCase();
+  return GENERIC_SURFACE_LABELS.has(label);
+}

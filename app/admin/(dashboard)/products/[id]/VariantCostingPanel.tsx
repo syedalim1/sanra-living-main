@@ -397,10 +397,28 @@ export default function VariantCostingPanel({ productId, category, productType, 
   const [batchState, setBatchState] = useState<VariantAdminActionState>({});
   const [batchPending, startBatchTransition] = useTransition();
   const matrixRef = useRef<HTMLDivElement>(null);
+  const [showLegacyDefault, setShowLegacyDefault] = useState(false);
+
+  const hasMaterialVariants = useMemo(
+    () => variants.some((v) => v.surface_option_id != null),
+    [variants]
+  );
+  const legacyDefaultCount = useMemo(
+    () => variants.filter((v) => v.surface_option_id == null).length,
+    [variants]
+  );
+  const visibleVariants = useMemo(
+    () =>
+      hasMaterialVariants && !showLegacyDefault
+        ? variants.filter((v) => v.surface_option_id != null)
+        : variants,
+    [variants, hasMaterialVariants, showLegacyDefault]
+  );
+
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selection = new Set(selectedIds);
-  const selected = variants.filter((variant) => selection.has(variant.id));
-  const allSelected = selected.length > 0 && selected.length === variants.length;
+  const selected = visibleVariants.filter((variant) => selection.has(variant.id));
+  const allSelected = selected.length > 0 && selected.length === visibleVariants.length;
 
   function handleSaveAllPrices() {
     const container = matrixRef.current;
@@ -442,14 +460,27 @@ export default function VariantCostingPanel({ productId, category, productType, 
       <EditorSection id="costing" title="Manufacturing costs and selling prices" description="Edit costs or direct selling prices in the table below and save all changes together.">
         <div ref={matrixRef} className="@container min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {variants.length > 0 ? (
-              <label className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-neutral-700">
-                <input type="checkbox" className={CHECKBOX} checked={allSelected} onChange={(event) => setSelectedIds(event.target.checked ? variants.map(({ id }) => id) : [])} />
-                Select all variants
-              </label>
-            ) : <p className="text-sm text-neutral-600">Generate variants to start costing.</p>}
+            <div className="flex flex-wrap items-center gap-4">
+              {visibleVariants.length > 0 ? (
+                <label className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-neutral-700">
+                  <input type="checkbox" className={CHECKBOX} checked={allSelected} onChange={(event) => setSelectedIds(event.target.checked ? visibleVariants.map(({ id }) => id) : [])} />
+                  Select all variants
+                </label>
+              ) : <p className="text-sm text-neutral-600">Generate variants to start costing.</p>}
+              {hasMaterialVariants && legacyDefaultCount > 0 && (
+                <label className="inline-flex items-center gap-2 text-xs text-neutral-500 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showLegacyDefault}
+                    onChange={(e) => setShowLegacyDefault(e.target.checked)}
+                    className={CHECKBOX}
+                  />
+                  Show legacy Default/STD ({legacyDefaultCount})
+                </label>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
-              {variants.length > 0 && (
+              {visibleVariants.length > 0 && (
                 <button
                   type="button"
                   disabled={batchPending}
@@ -490,12 +521,12 @@ export default function VariantCostingPanel({ productId, category, productType, 
             </form>
           )}
           <ActionFeedback state={bulkState} />
-          {variants.length > 0 && (
+          {visibleVariants.length > 0 && (
             <div className="space-y-3 @min-[760px]:space-y-0">
               <div aria-hidden="true" className={`hidden items-center gap-2 rounded-t-lg bg-neutral-100 px-2 py-2 text-xs font-semibold text-neutral-700 @min-[760px]:grid ${SHEET}`}>
                 <span /><span>Variant</span><span>Cost (₹)</span><span>Pricing profile</span><span>Selling price</span><span>Status</span>
               </div>
-              {variants.map((variant) => (
+              {visibleVariants.map((variant) => (
                 <CostingRow
                   key={variant.id}
                   variant={variant}

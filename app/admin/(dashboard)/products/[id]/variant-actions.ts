@@ -120,6 +120,16 @@ export async function generateProductVariantsAction(
       return { ok: false, error: "Enter size dimensions between 0.01 and 200 ft." };
     }
 
+    const modelHasApplicableSurfaces = surfaces.data.some((surface) =>
+      surfaceAppliesToModel(surface, model.product_type, model.allowed_top_categories ?? [], model.category)
+    );
+    if (modelHasApplicableSurfaces && selectedSurfaces.length === 0) {
+      return {
+        ok: false,
+        error: "Select at least one seat or tabletop material (avoid generating generic Default surface variants).",
+      };
+    }
+
     const surfacesToGenerate = selectedSurfaces.length ? selectedSurfaces : [null];
     if (d.materials.length * d.levels.length * sizes.length * surfacesToGenerate.length > 300) {
       return { ok: false, error: "Generate up to 300 combinations at a time." };

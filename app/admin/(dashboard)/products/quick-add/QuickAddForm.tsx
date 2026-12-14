@@ -205,9 +205,10 @@ export default function QuickAddForm({
 
   const combinations = useMemo(() => {
     const surfList =
-      selectedSurfaceIds.length > 0
+      applicableSurfaces.length > 0
         ? applicableSurfaces.filter((s) => selectedSurfaceIds.includes(s.id))
         : [{ id: "", code: "STD", label: "Standard" }];
+    if (surfList.length === 0) return [];
     const sizeList =
       productType === "CHAIR"
         ? [{ code: "STANDARD", label: "Standard Size" }]
@@ -267,6 +268,10 @@ export default function QuickAddForm({
 
   function handleSubmit(publish: boolean) {
     setError(null);
+    if (applicableSurfaces.length > 0 && combinations.length === 0) {
+      setError("Select at least one seat or tabletop material before saving.");
+      return;
+    }
     const rows = combinations.map((c) => {
       const rawCost = costs[c.key]?.trim();
       const rawOver = overrides[c.key]?.trim();

@@ -70,11 +70,11 @@ export function evaluateProductStartingPrice(params: {
     return minPrice;
   };
 
-  // Prefer material-specific variants (matching VariantConfigurator) when available
+  // Exclude generic Default/STD surface variants whenever actual material-specific
+  // variants exist for this product (matching VariantConfigurator's selectable flow).
   const materialSpecific = variants.filter((v) => v.surface_option_id != null);
   if (materialSpecific.length > 0) {
-    const specificPrice = evalList(materialSpecific);
-    if (specificPrice != null) return specificPrice;
+    return evalList(materialSpecific);
   }
 
   return evalList(variants);
