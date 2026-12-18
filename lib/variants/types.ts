@@ -53,6 +53,7 @@ export interface PublicProductVariant {
   surface_code?: string | null;
   surface_label: string | null;
   surface_material_family?: string | null;
+  surface_public_description?: string | null;
   size_code: string;
   size_label: string;
   length_ft: number | null;

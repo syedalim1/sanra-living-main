@@ -74,3 +74,74 @@ export function isGenericSurfaceVariant(variant: {
   const label = (variant.surface_label ?? "").trim().toLowerCase();
   return GENERIC_SURFACE_LABELS.has(label);
 }
+
+/**
+ * Formats customer-facing surface quality names on product detail selectors
+ * while preserving the underlying material specification name for details/WhatsApp.
+ */
+export function formatQualityOptionLabel(
+  surfaceCode?: string | null,
+  surfaceLabel?: string | null
+): string {
+  const code = (surfaceCode ?? "").trim().toUpperCase();
+  const label = (surfaceLabel ?? "").trim();
+  const lower = label.toLowerCase();
+
+  if (code === "PARTICLE_BOARD" || lower === "particle board") {
+    return "Standard — Particle Board";
+  }
+  if (code === "RUBBERWOOD" || lower === "rubberwood") {
+    return "Premium — Rubberwood";
+  }
+  return label || "Standard";
+}
+
+/**
+ * Enforces configured wholesale minimum order quantity limits cleanly.
+ */
+export function clampWholesaleQuantity(
+  rawQty: number,
+  moqQty: number | null | undefined,
+  maxQty = 10_000
+): number {
+  const minQty = moqQty != null && Number.isFinite(moqQty) && moqQty > 1 ? Math.trunc(moqQty) : 1;
+  if (!Number.isFinite(rawQty) || rawQty < minQty) return minQty;
+  return Math.min(maxQty, Math.trunc(rawQty));
+}
+
+export interface ProductQuoteWhatsAppInput {
+  productName: string;
+  sku: string;
+  sizeLabel?: string | null;
+  qualityLabel?: string | null;
+  actualMaterial: string;
+  quantity: number;
+  unitPrice?: number | null;
+  totalPrice?: number | null;
+  priceBasis?: "GST_INCLUSIVE" | "GST_EXCLUSIVE" | null;
+  productUrl: string;
+}
+
+export function buildProductQuoteWhatsAppMessage(input: ProductQuoteWhatsAppInput): string {
+  const gstNote = input.priceBasis === "GST_INCLUSIVE" ? "Incl. GST" : "GST extra";
+  const lines = [
+    "Hello SANRA LIVING,",
+    "I am interested in the following product:",
+    `Product: ${input.productName}`,
+    `Model: ${input.sku}`,
+    ...(input.sizeLabel ? [`Size: ${input.sizeLabel}`] : []),
+    ...(input.qualityLabel ? [`Quality: ${input.qualityLabel}`] : []),
+    `Material: ${input.actualMaterial}`,
+    `Quantity: ${input.quantity} pcs`,
+    ...(input.unitPrice != null
+      ? [
+          `Unit Price: ₹${input.unitPrice.toLocaleString("en-IN")} / pc (${gstNote})`,
+          `Total Estimated Price: ₹${(input.totalPrice ?? input.unitPrice * input.quantity).toLocaleString("en-IN")} (${gstNote})`,
+        ]
+      : []),
+    ...(input.productUrl ? [`Product Link: ${input.productUrl}`] : []),
+    "Please confirm the final quotation, availability and delivery charges.",
+    "Thank you.",
+  ];
+  return lines.join("\n");
+}

@@ -150,6 +150,7 @@ export async function getPublicVariantsForProduct(
         surface_code: surface?.code ?? null,
         surface_label: surface?.label ?? null,
         surface_material_family: surface?.material_family ?? null,
+        surface_public_description: surface?.public_description ?? null,
         size_code: row.size_code as string,
         size_label: row.size_label as string,
         length_ft: row.length_ft != null ? Number(row.length_ft) : null,

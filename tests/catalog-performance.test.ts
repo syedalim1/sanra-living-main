@@ -678,27 +678,29 @@ describe("Brand identity, favicon assets & mobile product page layout", () => {
     expect(m.icons?.some((i) => i.sizes === "512x512")).toBe(true);
   });
 
-  it("places VariantConfigurator product details after configurator & enquiry controls with compact title sizing", () => {
+  it("places VariantConfigurator product specifications, warranty, and related products after pricing and WhatsApp quote controls", () => {
     const src = readFileSync(
       path.join(process.cwd(), "components/VariantConfigurator.tsx"),
       "utf8"
     );
-    expect(src).toContain("text-[19px] sm:text-[22px] lg:text-[25px] font-bold");
+    expect(src).toContain("text-xl sm:text-2xl lg:text-[28px] font-bold");
     expect(src).toContain('objectFit="contain"');
     const titleIdx = src.indexOf("<h1");
-    const priceIdx = src.indexOf("Price per piece");
-    const qtyIdx = src.indexOf("Quantity & Live Total");
+    const priceIdx = src.indexOf("Selected Price");
+    const qtyIdx = src.indexOf("Minimum order quantity:");
+    const totalIdx = src.indexOf("Total Estimated Price");
     const whatsappBtnIdx = src.indexOf("Get WhatsApp Quote");
-    const descIdx = src.indexOf("Product Details");
-    const specsIdx = src.indexOf("Dimensions &amp; Specifications");
+    const specsIdx = src.indexOf("Product Specifications");
+    const warrantyIdx = src.indexOf("Delivery &amp; Warranty Information");
     const relatedIdx = src.indexOf("Related Products");
 
     expect(titleIdx).toBeGreaterThan(-1);
     expect(priceIdx).toBeGreaterThan(titleIdx);
     expect(qtyIdx).toBeGreaterThan(priceIdx);
-    expect(whatsappBtnIdx).toBeGreaterThan(qtyIdx);
-    expect(descIdx).toBeGreaterThan(whatsappBtnIdx);
-    expect(specsIdx).toBeGreaterThan(descIdx);
-    expect(relatedIdx).toBeGreaterThan(specsIdx);
+    expect(totalIdx).toBeGreaterThan(qtyIdx);
+    expect(whatsappBtnIdx).toBeGreaterThan(totalIdx);
+    expect(specsIdx).toBeGreaterThan(whatsappBtnIdx);
+    expect(warrantyIdx).toBeGreaterThan(specsIdx);
+    expect(relatedIdx).toBeGreaterThan(warrantyIdx);
   });
 });

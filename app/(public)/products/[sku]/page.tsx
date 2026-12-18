@@ -383,6 +383,7 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
     name: string;
     category: string;
     from_price: number | null;
+    main_image_url: string | null;
   }> = [];
 
   try {
@@ -532,6 +533,9 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
         name: r.name as string,
         category: r.category as string,
         from_price: priceMap[r.id as string] ?? null,
+        main_image_url: publicImageUrl(
+          (r.ms_main_image_url as string | null) ?? (r.main_image_url as string | null)
+        ),
       }));
       relatedSets = extras?.relatedSets ?? [];
     } catch {

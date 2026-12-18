@@ -193,8 +193,18 @@ export default function CatalogExplorer({
   );
 
   return (
-    <>
-      <nav className="sanra-catalog-tabs" aria-label="Browse collections">
+    <div className="space-y-3.5 mt-4">
+      <ProductFilters
+        filters={filters}
+        onFilterChange={handleFilterChange}
+        onResetAll={handleResetAll}
+      />
+
+      {/* Compact Horizontal Category Pills */}
+      <nav
+        aria-label="Category filters"
+        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+      >
         <Link
           href="/products"
           onClick={(e) => {
@@ -202,8 +212,13 @@ export default function CatalogExplorer({
             handleFilterChange("category", null);
           }}
           aria-current={!filters.category ? "page" : undefined}
+          className={`shrink-0 inline-flex items-center min-h-[36px] px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
+            !filters.category
+              ? "border-[#111111] bg-[#111111] text-white"
+              : "border-[var(--line)] bg-white text-[#111111] hover:border-[#111111]"
+          }`}
         >
-          All products
+          All
         </Link>
         {categoryOptions.map((cat) => {
           const isCurrent =
@@ -218,75 +233,70 @@ export default function CatalogExplorer({
                 handleFilterChange("category", isCurrent ? null : cat.value);
               }}
               aria-current={isCurrent ? "page" : undefined}
+              className={`shrink-0 inline-flex items-center min-h-[36px] px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
+                isCurrent
+                  ? "border-[#111111] bg-[#111111] text-white"
+                  : "border-[var(--line)] bg-white text-[#111111] hover:border-[#111111]"
+              }`}
             >
               {cat.label}
             </Link>
           );
         })}
-        <Link href="/sets">Configurable sets</Link>
       </nav>
 
-      {/* Main Content Layout (Compact Filter Bar + Responsive Grid) */}
-      <div className="space-y-6 mt-6">
-        <ProductFilters
-          filters={filters}
-          categoryOptions={categoryOptions}
-          onFilterChange={handleFilterChange}
-          onResetAll={handleResetAll}
-        />
+      {/* Active Chips & Total Count */}
+      <ActiveChips
+        totalCount={totalMatching}
+        filters={filters}
+        onRemoveFilter={(key) =>
+          handleFilterChange(key as keyof CatalogFilterState, null)
+        }
+        onResetAll={handleResetAll}
+      />
 
-        {/* Product Grid Area */}
-        <div>
-          {/* Active Chips & Total Count */}
-          <ActiveChips
-            totalCount={totalMatching}
-            filters={filters}
-            onRemoveFilter={(key) =>
-              handleFilterChange(key as keyof CatalogFilterState, null)
-            }
-            onResetAll={handleResetAll}
-          />
+      {/* Product Grid Area */}
+      <div>
+        <h2 className="sr-only">Product results</h2>
 
-          <h2 className="sr-only">Product results</h2>
-
-          {/* Product Cards Grid or Empty State */}
-          {filteredCatalog.length > 0 ? (
-            <>
-              <div
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"
-                onClick={() => {
-                  if (typeof window !== "undefined") {
-                    saveCatalogNavigationState(
-                      window.location.pathname + window.location.search,
-                      window.scrollY
-                    );
+        {/* Product Cards Grid or Empty State */}
+        {filteredCatalog.length > 0 ? (
+          <>
+            <div
+              className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  saveCatalogNavigationState(
+                    window.location.pathname + window.location.search,
+                    window.scrollY
+                  );
+                }
+              }}
+            >
+              {visibleProducts.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  priority={index < 4}
+                  preferredMaterial={preferredMaterial}
+                />
+              ))}
+            </div>
+            {totalMatching > visibleProducts.length && (
+              <div className="mt-8 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitNavigation(filters, Math.min(120, pageLimit + 12))
                   }
-                }}
-              >
-                {visibleProducts.map((product, index) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    priority={index < 3}
-                    preferredMaterial={preferredMaterial}
-                  />
-                ))}
+                  className="px-6 py-3 border border-[#111111] bg-white text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-white transition-colors cursor-pointer"
+                >
+                  Load more ({totalMatching - visibleProducts.length} remaining)
+                </button>
               </div>
-              {totalMatching > visibleProducts.length && (
-                <div className="mt-8 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      commitNavigation(filters, Math.min(120, pageLimit + 12))
-                    }
-                    className="px-5 py-2.5 rounded-lg border border-neutral-300 bg-white text-xs font-bold text-neutral-800 hover:bg-neutral-50 cursor-pointer"
-                  >
-                    Load more ({totalMatching - visibleProducts.length} remaining)
-                  </button>
-                </div>
-              )}
-            </>
-          ) : (
+            )}
+          </>
+        ) : (
             <div className="sanra-catalog-empty">
               <Search size={24} aria-hidden="true" />
               <h3 className="text-lg font-bold text-[#111111] mb-2">
@@ -308,8 +318,7 @@ export default function CatalogExplorer({
               </a>
             </div>
           )}
-        </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -552,7 +552,7 @@ export const getCachedProductPageExtras = cache(
             .maybeSingle(),
           supabaseServer
             .from("products")
-            .select("id, sku, name, category")
+            .select("id, sku, name, category, main_image_url, ms_main_image_url")
             .in("category", categoryMatches.length > 0 ? categoryMatches : [category])
             .eq("is_active", true)
             .neq("id", productId)

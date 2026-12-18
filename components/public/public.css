@@ -702,6 +702,12 @@ html:has(.sanra-site) { scroll-padding-top: 84px; }
   .sanra-trade-gate { grid-template-columns: 1fr; }
 }
 
+@media (max-width: 767px) {
+  body:has([data-variant-configurator]) .site-floating-whatsapp {
+    display: none;
+  }
+}
+
 
 .sanra-projects { padding-block: clamp(36px, 7vw, 100px); }
 .sanra-projects-intro { max-width: 50rem; margin-bottom: clamp(28px, 6vw, 80px); }

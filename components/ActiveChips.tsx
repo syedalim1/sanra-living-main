@@ -79,7 +79,7 @@ export default function ActiveChips({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-neutral-200">
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--line)]">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider mr-1">
           {totalCount} {totalCount === 1 ? "Product" : "Products"} Found

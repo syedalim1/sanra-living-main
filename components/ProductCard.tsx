@@ -55,48 +55,63 @@ const ProductCard = memo(function ProductCard({
   const baseHref = productPath(product.sku);
   const href = preferredMaterial ? `${baseHref}?material=${selectedMaterial}` : baseHref;
 
+  const variantHint = materials
+    .map((m) => (m === "SS" ? "Stainless Steel" : "Mild Steel"))
+    .join(" · ");
+
   return (
-    <article className="sanra-product-card">
-      <div className="sanra-product-card-photo">
-        <Link href={href} className="block" aria-label={displayName}>
+    <article className="h-full">
+      <Link
+        href={href}
+        aria-label={`${displayName} — View Options`}
+        className="group flex flex-col h-full bg-white border border-[var(--line)] hover:border-[#111111] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+      >
+        <div className="bg-[#F6F5F1] border-b border-[var(--line)] p-2 sm:p-3">
           <WatermarkedImage
-            sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 32vw"
+            sizes="(max-width: 767px) 46vw, (max-width: 1023px) 31vw, 23vw"
             src={image}
             alt={`${displayName} (${formatMaterialLabel(selectedMaterial)})`}
-            aspectRatio="video"
+            aspectRatio="square"
+            objectFit="contain"
             priority={priority}
-            className="sanra-product-card-view"
+            className="bg-transparent"
           />
-        </Link>
-      </div>
-      <div className="sanra-product-card-copy">
-        <h3>
-          <Link href={href}>{displayName}</Link>
-        </h3>
-        <div className="sanra-product-card-bottom">
-          <div>
-            <strong>
-              {product.from_price == null
-                ? "Request Quote"
-                : `From ₹${product.from_price.toLocaleString("en-IN")}`}
-            </strong>
-            {product.from_price != null && (
-              <span className="block text-[11px] text-[var(--muted)] font-normal mt-0.5">
-                {product.moq_qty != null && product.moq_qty > 1
-                  ? `GST extra · Min ${product.moq_qty} pcs`
-                  : "GST extra"}
-              </span>
-            )}
-          </div>
-          <Link
-            href={href}
-            className="sanra-button sanra-button--outline min-h-[38px] px-3.5 py-2 text-xs"
-            aria-label={`View ${displayName}`}
-          >
-            View Product
-          </Link>
         </div>
-      </div>
+
+        <div className="flex-1 flex flex-col justify-between p-2.5 sm:p-4 gap-2.5">
+          <div>
+            <h3 className="line-clamp-2 min-h-[2.35rem] sm:min-h-[2.65rem] text-[13px] sm:text-[15px] font-semibold leading-snug tracking-tight text-[#111111] group-hover:underline">
+              {displayName}
+            </h3>
+            <p className="mt-1 text-[11px] text-[var(--muted)] truncate">
+              {variantHint}
+            </p>
+          </div>
+
+          <div className="mt-auto space-y-2.5 pt-1">
+            <div>
+              <strong className="block text-[15px] sm:text-[17px] font-bold tracking-tight text-[#111111]">
+                {product.from_price == null
+                  ? "Request Quote"
+                  : `From ₹${product.from_price.toLocaleString("en-IN")}`}
+              </strong>
+              <span className="block text-[11px] text-[var(--muted)] leading-tight mt-0.5">
+                {product.from_price != null
+                  ? product.moq_qty != null && product.moq_qty > 1
+                    ? `GST extra · Min ${product.moq_qty} pcs`
+                    : "GST extra"
+                  : product.moq_qty != null && product.moq_qty > 1
+                    ? `Min ${product.moq_qty} pcs`
+                    : "Made to order"}
+              </span>
+            </div>
+
+            <span className="w-full inline-flex items-center justify-center min-h-[36px] sm:min-h-[40px] px-3 py-1.5 border border-[#111111] bg-white text-[#111111] text-[11px] sm:text-xs font-semibold tracking-wide group-hover:bg-[#111111] group-hover:text-white transition-colors">
+              View Options
+            </span>
+          </div>
+        </div>
+      </Link>
     </article>
   );
 });

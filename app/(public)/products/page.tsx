@@ -2,9 +2,6 @@ import "server-only";
 
 import React from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import SectionHeading from "@/components/SectionHeading";
 import CatalogExplorer from "@/components/CatalogExplorer";
 import { getPublicCatalogSnapshot } from "@/lib/catalog/publicCatalogService";
 import { getActiveCatalogCategories } from "@/lib/catalogCategoriesServer";
@@ -120,7 +117,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   });
 
   return (
-    <div className="sanra-subpage min-h-[70vh] py-10 md:py-14">
+    <div className="sanra-subpage min-h-[70vh] py-5 sm:py-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -128,25 +125,17 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
         }}
       />
       <div className="sanra-container">
-        {/* Navigation Breadcrumb */}
-        <div className="mb-6">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-black uppercase tracking-wider transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Factory Overview
-          </Link>
+        <div className="border-b border-[var(--line)] pb-4">
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--muted)]">
+            SIDCO Coimbatore Direct
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111111] mt-1">
+            Steel Furniture Catalogue
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--muted)] mt-1 max-w-2xl">
+            Wholesale commercial seating, tables, and dining sets with factory pricing and GST billing.
+          </p>
         </div>
-
-        {/* Section Heading */}
-        <SectionHeading
-          badge="SIDCO Coimbatore Direct"
-          title="Steel furniture catalog."
-          subtitle="Explore factory-direct seating, tables and dining sets. See live prices and configure available finishes."
-          align="left"
-          as="h1"
-        />
 
         <CatalogExplorer
           initialProducts={initialSlice}
