@@ -70,22 +70,11 @@ export default async function AdminDashboardPage() {
   const quotes = quotesRes.data ?? [];
 
   const totalEnquiries = legacyLeads.length + projectEnquiries.length;
-  const newProjectEnquiries = projectEnquiries.filter(
-    (e) => e.lead_status === "New"
-  ).length;
   const qualifiedLeads = projectEnquiries.filter((e) =>
     ["Requirement Review", "Quotation Preparation", "Quotation Sent", "Negotiation"].includes(
       String(e.lead_status)
     )
   ).length;
-  const architectEnquiries =
-    projectEnquiries.filter((e) =>
-      ["Architect", "Interior Designer"].includes(String(e.customer_type))
-    ).length +
-    legacyLeads.filter((l) => {
-      const role = String((l.details_json as Record<string, unknown> | null)?.role ?? "");
-      return ["ARCHITECT", "INTERIOR_DESIGNER", "DESIGN_STUDIO"].includes(role);
-    }).length;
   const quotationsSent =
     projectEnquiries.filter((e) => e.lead_status === "Quotation Sent").length +
     quotes.filter((q) => ["QUOTATION_SENT", "NEGOTIATION"].includes(String(q.status))).length;
