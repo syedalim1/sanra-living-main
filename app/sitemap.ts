@@ -12,26 +12,49 @@ import { listPublishedKnowledgeArticles } from "@/lib/cms/contentService";
 
 const STATIC_CONTENT_LAST_MODIFIED = new Date("2026-12-06T00:00:00.000Z");
 
+async function fetchAllSitemapRows<T>(
+  queryPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const pageSize = 1000;
+  const all: T[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await queryPage(from, from + pageSize - 1);
+    if (error) return { data: [], error };
+    const rows = data ?? [];
+    all.push(...rows);
+    if (rows.length < pageSize) return { data: all, error: null };
+  }
+}
+
 const getCachedSitemapPayload = unstable_cache(
   async () => {
-    const [{ data: products, error: prodErr }, { data: sets, error: setsErr }, { data: pvRows, error: pvErr }] =
-      await Promise.all([
+    const [productsRes, setsRes, pvRes] = await Promise.all([
+      fetchAllSitemapRows((from, to) =>
         supabaseServer
           .from("products")
           .select("id, sku, product_type, name, category, material_tags, main_image_url, created_at")
           .eq("is_active", true)
-          .order("sort_order"),
-        supabaseServer
-          .from("product_sets")
-          .select("sku, created_at")
-          .eq("is_active", true)
-          .order("sort_order"),
+          .order("sort_order")
+          .range(from, to)
+      ),
+      supabaseServer
+        .from("product_sets")
+        .select("sku, created_at")
+        .eq("is_active", true)
+        .order("sort_order"),
+      fetchAllSitemapRows((from, to) =>
         supabaseServer
           .from("product_variants")
           .select("product_id, frame_material")
           .eq("is_active", true)
-          .eq("status", "PUBLISHED"),
-      ]);
+          .eq("status", "PUBLISHED")
+          .range(from, to)
+      ),
+    ]);
+
+    const { data: products, error: prodErr } = productsRes;
+    const { data: sets, error: setsErr } = setsRes;
+    const { data: pvRows, error: pvErr } = pvRes;
 
     if (prodErr || setsErr || pvErr) {
       console.error("[sitemap] Supabase query failed", {

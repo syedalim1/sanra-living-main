@@ -17,6 +17,10 @@ import VariantCostingPanel, {
   type AdminVariantRowView,
 } from "@/app/admin/(dashboard)/products/[id]/VariantCostingPanel";
 import ProductSeoPanel from "@/app/admin/(dashboard)/products/[id]/ProductSeoPanel";
+import ProductRevisionsPanel from "@/app/admin/(dashboard)/products/[id]/ProductRevisionsPanel";
+import SaveAllChangesBar from "@/app/admin/(dashboard)/products/[id]/SaveAllChangesBar";
+import { listProductRevisions, type ProductRevisionSummary } from "@/lib/admin/productRevisions";
+import { productPath } from "@/lib/site";
 import { evaluateVariantPricing } from "@/lib/pricing/variantPricingEngine";
 import type {
   PrivatePricingProfile,
@@ -83,6 +87,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
     og_image_url: string | null;
   } | null = null;
   let checklist: PublicationChecklist | undefined = undefined;
+  let productRevisions: ProductRevisionSummary[] = [];
 
   type PreloadedEconRow = {
     id: string;
@@ -130,6 +135,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
       surfacesRes,
       profilesRes,
       seoRes,
+      revsResult,
     ] = await Promise.all([
       db.from("products").select("*").eq("id", id).maybeSingle(),
       db.from("product_pricing_rules").select("*").eq("product_id", id).maybeSingle(),
@@ -176,6 +182,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
         .select("seo_title, meta_description, product_h1, image_alt_text, og_image_url")
         .eq("product_id", id)
         .maybeSingle(),
+      listProductRevisions(db, id),
     ]);
 
     preloadedOptionRes = { data: (optionResult.data as AdminOption[] | null) ?? [], error: optionResult.error };
@@ -186,6 +193,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
     preloadedSurfacesRes = { data: (surfacesRes.data as PublicSurfaceOption[] | null) ?? [], error: surfacesRes.error };
     preloadedProfilesRes = { data: (profilesRes.data as PrivatePricingProfile[] | null) ?? [], error: profilesRes.error };
     preloadedSeoRes = { data: (seoRes.data as typeof productSeo) ?? null, error: seoRes.error };
+    productRevisions = Array.isArray(revsResult) ? revsResult : [];
 
     if (productResult.error || pricingResult.error || variantResult.error) {
       throw new Error("Unable to load product details.");
@@ -579,6 +587,12 @@ export default async function AdminProductPage({ params, searchParams }: Product
         </nav>
       </header>
 
+      {product && (
+        <SaveAllChangesBar
+          previewUrl={product.is_active ? productPath(product.sku) : `/admin/products/${product.id}/preview`}
+        />
+      )}
+
       <ProductForm
         key={typeof created === "string" ? created : id}
         product={product}
@@ -622,9 +636,14 @@ export default async function AdminProductPage({ params, searchParams }: Product
             <ProductLifecycleActions product={product} checklist={checklist} />
           </EditorSection>
 
+          <SaveAllChangesBar
+            previewUrl={product.is_active ? productPath(product.sku) : `/admin/products/${product.id}/preview`}
+          />
+
           <details id="advanced" className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 sm:px-5">
-            <summary className="cursor-pointer py-1 text-sm font-semibold">Advanced Settings (SEO, Swatches, Visual Variants &amp; Availability)</summary>
+            <summary className="cursor-pointer py-1 text-sm font-semibold">Advanced Settings (SEO, History &amp; Restore, Swatches, Visual Variants)</summary>
             <div className="mt-4 space-y-6">
+              <ProductRevisionsPanel productId={product.id} revisions={productRevisions} />
               <div className="rounded-xl border border-neutral-200 p-4">
                 <h3 className="text-sm font-bold text-neutral-900 mb-2">SEO &amp; Social Metadata</h3>
                 <ProductSeoPanel

@@ -2,7 +2,7 @@ import "server-only";
 
 import Link from "next/link";
 import { connection } from "next/server";
-import { Plus, Search, Upload } from "lucide-react";
+import { Download, Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { getCachedFromPrices } from "@/lib/pricing/fromPrice";
@@ -107,6 +107,20 @@ export default async function AdminProductsPage({ searchParams }: ProductsPagePr
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/products/quick-prices"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-800 text-[11px] font-bold uppercase tracking-wider"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            Quick Price Editor
+          </Link>
+          <a
+            href="/api/admin/products/export-csv"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-800 text-[11px] font-bold uppercase tracking-wider"
+          >
+            <Download className="w-4 h-4" />
+            Export CSV
+          </a>
           <Link
             href="/admin/products/bulk"
             className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-800 text-[11px] font-bold uppercase tracking-wider"

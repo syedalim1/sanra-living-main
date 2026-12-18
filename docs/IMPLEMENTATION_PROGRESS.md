@@ -1,7 +1,7 @@
 # SANRA LIVING — Implementation Progress
 
 **Target Branch:** Working on top of `perf/phase2-instant-pricing-speed` (no production merge without approval)  
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-18
 
 ---
 
@@ -960,3 +960,17 @@
   - **Product Detail Page (`components/VariantConfigurator.tsx`, `app/(public)/products/[sku]/page.tsx`, `lib/materialDisplay.ts`, `lib/catalog/publicCatalogService.ts`, `lib/variants/publicCatalog.ts`, `lib/variants/types.ts`)**: Ordered cleanly (`1. Product Image Gallery`, `2. Product Title`, `3. Size Selection`, `4. Quality / Frame Material Selection`, `5. Selected Price Per Piece`, `6. MOQ & Quantity Selector`, `7. Total Estimated Price`, `8. Get WhatsApp Quote`, `9. Expandable Product Specifications`, `10. Delivery & Warranty Information`, `11. Related Products`), mapped customer-facing quality labels (`Standard — Particle Board`, `Premium — Rubberwood`) while showing actual surface material specs in details, enforced MOQ lower bounds (`clampWholesaleQuantity`), added sticky mobile WhatsApp bar (`md:hidden`) with non-overlapping floating button rule in `components/public/public.css`, and structured WhatsApp messages via `buildProductQuoteWhatsAppMessage`.
   - **Tests (`tests/wholesale-redesign.test.ts`)**: Added unit coverage for quality label formatting, MOQ quantity clamping, tiered schedule calculations, structured WhatsApp quotation messages, and layout invariants.
 - **Database Migrations Required:** None (all existing SKUs, URLs, product images, descriptions, pricing rules, variants, and database records preserved untouched).
+
+---
+
+## Scalable Wholesale Platform Upgrade (1,000–10,000 Products)
+- **Date:** 2026-12-18
+- **Status:** Implemented & Verifying (`typecheck`, `lint`, `vitest`, `next build`)
+- **Pre-Change Backup:** Live Supabase backup exported cleanly prior to edits (`supabase_backup_20261218.json`: 98 products, 816 variants, 795 pricing rows, 5 pricing profiles, 3 bulk rules, 7 surface options, 3 quotes, 1 order).
+- **Summary:**
+  - **Database Scalability & Reversible Migration (`supabase/migrations/20261218100000_scalable_wholesale_upgrade.sql`)**: Added non-destructive additive columns (`products.model_group`, `quotes.pin_code`, `quotes.transport_note`, `quotes.utm_source`, `quotes.utm_medium`, `quotes.utm_campaign`), `product_revisions` snapshot table (RLS `service_role`-only), `pg_trgm` GIN & B-tree indexes, updated `submit_catalog_quotation`, and full rollback SQL. App code handles both pre- and post-migration schemas safely.
+  - **1,000–10,000 Catalog Engine & Storefront (`lib/catalog/filterCatalog.ts`, `lib/catalog/publicCatalogService.ts`, `lib/pricing/fromPrice.ts`, `app/api/catalog/route.ts`, `app/(public)/products/page.tsx`, `components/CatalogExplorer.tsx`, `components/ProductFilters.tsx`, `components/ActiveChips.tsx`, `lib/client/catalogCache.ts`, `app/sitemap.ts`)**: Removed PostgREST 1,000-row limits via `.range()` pagination loops, eliminated massive `.in(ids)` URL issues, added `model_group` model consolidation while preserving `/products/[sku]` URLs, added `size` filtering, `size`/SKU/category search, `newest` sorting, `/api/catalog` paged/filtered endpoint, bounded session caching (≤250 items), and paginated `sitemap.xml`.
+  - **Product Detail Page & Analytics (`components/VariantConfigurator.tsx`, `lib/materialDisplay.ts`, `lib/analytics.ts`, `components/public/AnalyticsTracker.tsx`, `app/layout.tsx`, `next.config.ts`)**: Allowed direct quantity input with clear Below-MOQ Custom Quotation UI (`Custom Quotation Required (Below MOQ)` + single primary WhatsApp CTA visibility per viewport), added variant SKU/lead-time clarity, optional Meta Pixel (`NEXT_PUBLIC_META_PIXEL_ID`) + UTM/`fbclid` attribution + event hooks (`view_item`, `select_variant`, `add_to_enquiry_list`, `whatsapp_click`, `quote_submit`, `pdf_quote_download`), and updated CSP headers.
+  - **Smart Enquiry & PDF Quotations (`app/api/enquiry/quote/route.ts`, `app/api/enquiry/pdf/route.ts`, `lib/pdf/bulkQuotePdf.ts`, `components/EnquiryBasketClient.tsx`)**: Added sibling variant Size/Edition swap controls per basket row, customer PIN code & transport fields, itemized GST/validity breakdown, formal `SUBMIT` persistence (`SLQ-...`), and enhanced quotation PDFs.
+  - **Factory Console Upgrade (`app/admin/(dashboard)/page.tsx`, `products/quick-prices/*`, `api/admin/products/export-csv/route.ts`, `products/[id]/*`, `lib/admin/productRevisions.ts`, `options/TemplateManager.tsx`, `lib/productTemplates*.ts`, `products/quick-add/*`, `components/admin/AdminShell.tsx`)**: Fixed `"QUOTED"` -> `"QUOTATION_SENT"` status filter, separated WhatsApp Enquiries vs Submitted Enquiries vs Pending Quotes vs Confirmed Orders, added Global Quick Price Editor (`/admin/products/quick-prices`), paginated CSV Catalogue Export, Change History & Snapshot Restore, coordinated `Save All Changes` toolbar, and reusable Product Configuration Templates.
+- **Database Migrations Applied Yet:** Migration file staged (`supabase/migrations/20261218100000_scalable_wholesale_upgrade.sql`); awaiting owner approval before pushing to live database.

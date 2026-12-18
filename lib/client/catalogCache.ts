@@ -135,7 +135,8 @@ export function seedClientCatalogCache(
   products: CatalogProduct[],
   revision?: string
 ): void {
-  if (!products.length) return;
+  // Never store oversized 1,000–10,000 catalogs in sessionStorage quota.
+  if (!products.length || products.length > 250) return;
   if (revision) setCatalogCacheRevision(revision);
   const entry: CacheEntry<CatalogProduct[]> = {
     value: products,
@@ -181,10 +182,14 @@ export async function refreshClientCatalog(): Promise<CatalogProduct[] | null> {
       if (!res.ok) return null;
       const json = (await res.json()) as {
         products?: CatalogProduct[];
+        totalCount?: number;
+        hasMore?: boolean;
         revision?: string;
       };
       if (Array.isArray(json.products)) {
-        seedClientCatalogCache(json.products, json.revision);
+        if (!json.hasMore && json.products.length <= 250) {
+          seedClientCatalogCache(json.products, json.revision);
+        }
         return json.products;
       }
       return null;

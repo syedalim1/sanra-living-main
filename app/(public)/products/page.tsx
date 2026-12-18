@@ -3,12 +3,9 @@ import "server-only";
 import React from "react";
 import type { Metadata } from "next";
 import CatalogExplorer from "@/components/CatalogExplorer";
-import { getPublicCatalogSnapshot } from "@/lib/catalog/publicCatalogService";
+import { queryPublicCatalogPage } from "@/lib/catalog/publicCatalogService";
 import { getActiveCatalogCategories } from "@/lib/catalogCategoriesServer";
-import {
-  filterAndSortCatalog,
-  type CatalogFilterState,
-} from "@/lib/catalog/filterCatalog";
+import type { CatalogFilterState } from "@/lib/catalog/filterCatalog";
 import { buildItemListJsonLd } from "@/lib/seo/structuredData";
 import { SITE_URL } from "@/lib/site";
 
@@ -18,6 +15,7 @@ interface ProductsPageProps {
     category?: string;
     use?: string;
     material?: string;
+    size?: string;
     top?: string;
     surface?: string;
     budget?: string;
@@ -35,6 +33,7 @@ export async function generateMetadata({
       sp.category ||
       sp.use ||
       sp.material ||
+      sp.size ||
       sp.top ||
       sp.surface ||
       sp.budget ||
@@ -80,7 +79,7 @@ export const instant = false;
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
   const resolvedParams = await searchParams;
-  const rawLimit = Number(resolvedParams.limit) || 12;
+  const rawLimit = Number(resolvedParams.limit) || 24;
   const pageLimit = Math.max(12, Math.min(120, rawLimit));
 
   const initialFilters: CatalogFilterState = {
@@ -88,18 +87,19 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     category: resolvedParams.category || undefined,
     use: resolvedParams.use || undefined,
     material: resolvedParams.material || undefined,
+    size: resolvedParams.size || undefined,
     top: resolvedParams.top || undefined,
     surface: resolvedParams.surface || undefined,
     budget: resolvedParams.budget || undefined,
     sort: resolvedParams.sort || "recommended",
+    grouped: true,
   };
 
-  const [{ products, revision }, activeCategories] = await Promise.all([
-    getPublicCatalogSnapshot(),
+  const [pagedResult, activeCategories] = await Promise.all([
+    queryPublicCatalogPage({ page: 1, pageSize: pageLimit, filters: initialFilters }),
     getActiveCatalogCategories(),
   ]);
-  const initialFiltered = filterAndSortCatalog(products, initialFilters);
-  const initialSlice = initialFiltered.slice(0, pageLimit);
+  const initialSlice = pagedResult.products;
   const categoryOptions = activeCategories.map((c) => ({
     value: c.name,
     label: c.name,
@@ -139,10 +139,11 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
 
         <CatalogExplorer
           initialProducts={initialSlice}
-          totalMatchingCount={initialFiltered.length}
-          initialRevision={revision}
+          totalMatchingCount={pagedResult.totalCount}
+          initialRevision={pagedResult.revision}
           initialFilters={initialFilters}
           initialLimit={pageLimit}
+          availableSizes={pagedResult.availableSizes}
           categoryOptions={categoryOptions}
         />
       </div>

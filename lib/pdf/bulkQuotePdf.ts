@@ -20,6 +20,14 @@ export interface BulkQuotePdfInput {
   lines: BulkQuoteLine[];
   grandTotal: number;
   hasQuoteRows: boolean;
+  gstAmount?: number;
+  priceBasis?: string | null;
+  customerName?: string;
+  company?: string;
+  phone?: string;
+  city?: string;
+  pinCode?: string;
+  transportNote?: string;
 }
 
 const BLACK = rgb(0.07, 0.07, 0.07);
@@ -222,7 +230,28 @@ function drawFirstHeader(
     GREY
   );
 
-  return y - 34;
+  let nextY = y - 34;
+  const customerLine = [input.customerName, input.company, input.phone].filter(Boolean).join(" · ");
+  const locationLine = [
+    input.city,
+    input.pinCode ? `PIN: ${input.pinCode}` : "",
+    input.transportNote ? `Transport: ${input.transportNote}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  if (customerLine || locationLine) {
+    if (customerLine) {
+      page.drawText(`To: ${customerLine}`, { x: MARGIN, y: nextY, size: 8.5, font: bold, color: BLACK });
+      nextY -= 12;
+    }
+    if (locationLine) {
+      page.drawText(locationLine, { x: MARGIN, y: nextY, size: 8.5, font: regular, color: GREY });
+      nextY -= 14;
+    }
+  }
+
+  return nextY;
 }
 
 function drawContinuationHeader(
@@ -363,16 +392,42 @@ export async function buildBulkQuotePdf(
   });
   y -= 24;
 
+  if (typeof input.gstAmount === "number" && input.gstAmount > 0 && input.priceBasis === "GST_EXCLUSIVE") {
+    page.drawText("SUBTOTAL (EXCL. GST)", {
+      x: MARGIN + 240,
+      y,
+      size: 9,
+      font: regular,
+      color: GREY,
+    });
+    drawRight(page, formatINRExact(input.grandTotal), RIGHT, y, regular, 10, BLACK);
+    y -= 16;
+
+    page.drawText("ESTIMATED GST", {
+      x: MARGIN + 240,
+      y,
+      size: 9,
+      font: regular,
+      color: GREY,
+    });
+    drawRight(page, formatINRExact(input.gstAmount), RIGHT, y, regular, 10, BLACK);
+    y -= 18;
+  }
+
   page.drawText("GRAND TOTAL", {
-    x: MARGIN + 280,
+    x: MARGIN + 240,
     y,
     size: 11,
     font: bold,
     color: BLACK,
   });
+  const finalDisplayTotal =
+    typeof input.gstAmount === "number" && input.priceBasis === "GST_EXCLUSIVE"
+      ? input.grandTotal + input.gstAmount
+      : input.grandTotal;
   drawRight(
     page,
-    formatINRExact(input.grandTotal),
+    formatINRExact(finalDisplayTotal),
     RIGHT,
     y,
     bold,
@@ -383,19 +438,22 @@ export async function buildBulkQuotePdf(
 
   if (input.hasQuoteRows) {
     page.drawText(
-      "Custom-size rows are quoted on WhatsApp and excluded from the grand total.",
+      "Custom-size rows or below-MOQ items require factory confirmation and are excluded from total.",
       { x: MARGIN, y, size: 8, font: regular, color: GREY }
     );
     y -= 18;
   }
 
-  page.drawText(`GST: ${GST_NOTE}`, {
-    x: MARGIN,
-    y,
-    size: 8.5,
-    font: regular,
-    color: BLACK,
-  });
+  page.drawText(
+    `GST: ${GST_NOTE}${input.transportNote ? ` · Transport: ${input.transportNote}` : ""}`,
+    {
+      x: MARGIN,
+      y,
+      size: 8.5,
+      font: regular,
+      color: BLACK,
+    }
+  );
   y -= 22;
 
   page.drawText("TERMS", {

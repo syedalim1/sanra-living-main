@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -10,13 +10,13 @@ import {
   Plus,
 } from "lucide-react";
 import WatermarkedImage from "@/components/WatermarkedImage";
+import { trackEvent } from "@/lib/analytics";
 import { addEnquiryItem } from "@/lib/enquiryBasket";
 import { getPublicSurfaceSectionTitle } from "@/lib/admin/variantSetup";
 import { formatDimensionsSummary, type DimensionUnitsMap } from "@/lib/dimensions";
 import { resolveMaterialGallery, resolveVariantImage } from "@/lib/media/materialImages";
 import {
   buildProductQuoteWhatsAppMessage,
-  clampWholesaleQuantity,
   formatMaterialLabel,
   formatQualityOptionLabel,
   isGenericSurfaceVariant,
@@ -419,15 +419,14 @@ export default function VariantConfigurator({
     product.category
   );
 
-  // Wholesale quantity strictly enforced >= minOrderQty
+  // Direct quantity input (defaults to MOQ; quantities below MOQ open custom quote path)
   const [qtyInput, setQtyInput] = useState<string>(String(minOrderQty));
   const parsedQty = Number(qtyInput);
-  const isQtyInputBelowMin =
-    qtyInput.trim() === "" || !Number.isFinite(parsedQty) || parsedQty < minOrderQty;
-  const quantity = clampWholesaleQuantity(
-    Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : minOrderQty,
-    minOrderQty
-  );
+  const quantity =
+    Number.isFinite(parsedQty) && parsedQty >= 1
+      ? Math.min(10000, Math.trunc(parsedQty))
+      : minOrderQty;
+  const isBelowMoq = minOrderQty > 1 && quantity < minOrderQty;
 
   const [schedulesState, setSchedulesState] = useState<
     Record<string, PublicVariantPriceSchedule>
@@ -675,23 +674,58 @@ export default function VariantConfigurator({
       product_url: `${window.location.origin}/products/${encodeURIComponent(product.sku.toLowerCase())}?material=${effectiveMaterial}`,
       added_at: new Date().toISOString(),
     });
+    trackEvent("add_to_enquiry_list", {
+      sku: product.sku,
+      variant_code: activeVariant.variant_code,
+      quantity,
+      below_moq: isBelowMoq,
+    });
     setAddedToList(true);
     setTimeout(() => setAddedToList(false), 2500);
   }
+
+  const lastTrackedVariantRef = useRef<string | null>(null);
+  useEffect(() => {
+    trackEvent("view_item", {
+      sku: product.sku,
+      category: product.category,
+      material: effectiveMaterial,
+    });
+  }, [product.sku, product.category, effectiveMaterial]);
+
+  useEffect(() => {
+    if (!activeVariant) return;
+    if (lastTrackedVariantRef.current && lastTrackedVariantRef.current !== activeVariant.id) {
+      trackEvent("select_variant", {
+        sku: product.sku,
+        variant_code: activeVariant.variant_code,
+        material: effectiveMaterial,
+        size: activeVariant.size_code,
+      });
+    }
+    lastTrackedVariantRef.current = activeVariant.id;
+  }, [activeVariant, product.sku, effectiveMaterial]);
 
   function whatsappUrl(): string {
     const cleanNumber = whatsappNumber.replace(/[^\d]/g, "");
     const message = buildProductQuoteWhatsAppMessage({
       productName: displayTitle,
       sku: product.sku,
+      variantSku: activeVariant?.variant_code ?? null,
       sizeLabel: hasRealSizes || dimensionsSummary ? selectedSizeDisplay : null,
       qualityLabel: selectedQualityLabel,
       actualMaterial: actualMaterialSpec,
       quantity,
+      isBelowMoq,
+      moqQty: minOrderQty,
       unitPrice:
-        activePrice && !activePrice.requires_quote ? activePrice.unit_price : null,
+        activePrice && !activePrice.requires_quote && !isBelowMoq
+          ? activePrice.unit_price
+          : null,
       totalPrice:
-        activePrice && !activePrice.requires_quote ? activePrice.total_price : null,
+        activePrice && !activePrice.requires_quote && !isBelowMoq
+          ? activePrice.total_price
+          : null,
       priceBasis: activePrice?.price_basis ?? null,
       productUrl: typeof window !== "undefined" ? window.location.href : "",
     });
@@ -863,11 +897,19 @@ export default function VariantConfigurator({
               </p>
             ) : activePrice &&
               !activePrice.requires_quote &&
+              !isBelowMoq &&
               activePrice.unit_price != null ? (
               <>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                  Selected Price
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    Selected Price
+                  </p>
+                  {activeVariant && (
+                    <span className="text-[11px] font-mono text-[var(--muted)]">
+                      SKU: {activeVariant.variant_code}
+                    </span>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-baseline gap-2">
                   <span className="text-2xl sm:text-3xl font-bold text-[#111111] tracking-tight">
                     ₹{activePrice.unit_price.toLocaleString("en-IN")}
@@ -880,6 +922,9 @@ export default function VariantConfigurator({
                     : "GST extra"}
                   {" · "}
                   {activePrice.availability === "IN_STOCK" ? "Ready Stock" : "Made to order"}
+                  {activePrice.lead_time_days
+                    ? ` · Dispatch ${activePrice.lead_time_days}d`
+                    : ""}
                 </p>
               </>
             ) : (
@@ -887,12 +932,16 @@ export default function VariantConfigurator({
                 <AlertCircle className="w-4 h-4 text-[var(--rust)] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-sm font-semibold text-[#111111]">
-                    Quotation on Request
+                    {isBelowMoq
+                      ? "Custom Quotation Required (Below MOQ)"
+                      : "Quotation on Request"}
                   </p>
                   <p className="text-xs text-[var(--muted)] mt-0.5">
-                    {isSpecialBulk
-                      ? `Orders of ${specialQuoteQty}+ pieces qualify for custom bulk pricing.`
-                      : "Request a direct factory quotation on WhatsApp."}
+                    {isBelowMoq
+                      ? `Standard wholesale price applies from ${minOrderQty} pcs. Request a custom factory quotation on WhatsApp for ${quantity} pcs.`
+                      : isSpecialBulk
+                        ? `Orders of ${specialQuoteQty}+ pieces qualify for custom bulk pricing.`
+                        : "Request a direct factory quotation on WhatsApp."}
                   </p>
                 </div>
               </div>
@@ -916,9 +965,9 @@ export default function VariantConfigurator({
               <div className="inline-flex items-center border border-[#111111] bg-white">
                 <button
                   type="button"
-                  disabled={quantity <= minOrderQty}
+                  disabled={quantity <= 1}
                   onClick={() => {
-                    const next = clampWholesaleQuantity(quantity - 1, minOrderQty);
+                    const next = Math.max(1, quantity - 1);
                     setQtyInput(String(next));
                   }}
                   className="w-12 h-12 text-lg font-bold text-[#111111] hover:bg-[#F6F5F1] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
@@ -929,7 +978,7 @@ export default function VariantConfigurator({
                 <input
                   id="variant-qty"
                   type="number"
-                  min={minOrderQty}
+                  min={1}
                   max={10000}
                   value={qtyInput}
                   onChange={(e) => setQtyInput(e.target.value)}
@@ -939,7 +988,7 @@ export default function VariantConfigurator({
                 <button
                   type="button"
                   onClick={() => {
-                    const next = clampWholesaleQuantity(quantity + 1, minOrderQty);
+                    const next = Math.min(10000, quantity + 1);
                     setQtyInput(String(next));
                   }}
                   className="w-12 h-12 text-lg font-bold text-[#111111] hover:bg-[#F6F5F1] cursor-pointer"
@@ -948,10 +997,17 @@ export default function VariantConfigurator({
                   +
                 </button>
               </div>
-              {isQtyInputBelowMin && qtyInput.trim() !== "" && (
-                <p className="text-xs text-[var(--rust)] font-medium">
-                  Adjusted to minimum order ({minOrderQty} pcs)
-                </p>
+              {isBelowMoq && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--rust)] font-medium">
+                  <span>Custom quote required below {minOrderQty} pcs</span>
+                  <button
+                    type="button"
+                    onClick={() => setQtyInput(String(minOrderQty))}
+                    className="underline text-[#111111] font-semibold cursor-pointer"
+                  >
+                    Set to MOQ ({minOrderQty} pcs)
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -970,22 +1026,33 @@ export default function VariantConfigurator({
               </span>
             </div>
             <strong className="text-xl sm:text-2xl font-bold text-[#111111] tracking-tight">
-              {activePrice && !activePrice.requires_quote && activePrice.total_price != null
+              {activePrice &&
+              !activePrice.requires_quote &&
+              !isBelowMoq &&
+              activePrice.total_price != null
                 ? `₹${activePrice.total_price.toLocaleString("en-IN")}`
                 : "Quote on WhatsApp"}
             </strong>
           </div>
 
-          {/* 8. Get WhatsApp Quote Button */}
+          {/* 8. Get WhatsApp Quote Button (Desktop; mobile uses sticky CTA bar) */}
           <div className="space-y-2.5">
             <a
               href={whatsappUrl()}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-[#111111] text-white text-sm sm:text-base font-semibold hover:bg-black transition-colors"
+              onClick={() =>
+                trackEvent("whatsapp_click", {
+                  sku: product.sku,
+                  variant_code: activeVariant?.variant_code,
+                  quantity,
+                  below_moq: isBelowMoq,
+                })
+              }
+              className="hidden md:inline-flex w-full min-h-[52px] items-center justify-center gap-2.5 px-6 py-3.5 bg-[#111111] text-white text-sm sm:text-base font-semibold hover:bg-black transition-colors"
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
-              Get WhatsApp Quote
+              {isBelowMoq ? "Request Custom Quote on WhatsApp" : "Get WhatsApp Quote"}
             </a>
 
             <button
@@ -1195,7 +1262,7 @@ export default function VariantConfigurator({
         </section>
       )}
 
-      {/* Sticky Mobile WhatsApp CTA Bar */}
+      {/* Sticky Mobile WhatsApp CTA Bar (exclusive on <md) */}
       <div className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 backdrop-blur-xs px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
         <div className="min-w-0">
           <p className="text-[11px] text-[var(--muted)] truncate">
@@ -1203,7 +1270,10 @@ export default function VariantConfigurator({
             {activePrice?.price_basis === "GST_INCLUSIVE" ? "Incl. GST" : "GST extra"}
           </p>
           <p className="text-sm sm:text-base font-bold text-[#111111] truncate">
-            {activePrice && !activePrice.requires_quote && activePrice.total_price != null
+            {activePrice &&
+            !activePrice.requires_quote &&
+            !isBelowMoq &&
+            activePrice.total_price != null
               ? `₹${activePrice.total_price.toLocaleString("en-IN")}`
               : "Quote on WhatsApp"}
           </p>
@@ -1212,10 +1282,18 @@ export default function VariantConfigurator({
           href={whatsappUrl()}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() =>
+            trackEvent("whatsapp_click", {
+              sku: product.sku,
+              variant_code: activeVariant?.variant_code,
+              quantity,
+              below_moq: isBelowMoq,
+            })
+          }
           className="shrink-0 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 bg-[#111111] text-white text-xs sm:text-sm font-semibold hover:bg-black transition-colors"
         >
           <MessageSquare className="w-4 h-4 shrink-0" />
-          Get WhatsApp Quote
+          {isBelowMoq ? "Custom Quote" : "Get WhatsApp Quote"}
         </a>
       </div>
     </div>

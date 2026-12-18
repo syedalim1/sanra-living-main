@@ -48,18 +48,21 @@ const BUDGET_OPTIONS: FilterOption[] = [
 
 const SORT_OPTIONS: FilterOption[] = [
   { value: "recommended", label: "Recommended" },
+  { value: "newest", label: "Newest" },
   { value: "price-asc", label: "Price: Low to High" },
   { value: "price-desc", label: "Price: High to Low" },
 ];
 
 interface ProductFiltersProps {
   filters?: CatalogFilterState;
+  availableSizes?: string[];
   onFilterChange?: (key: keyof CatalogFilterState, val: string | null) => void;
   onResetAll?: () => void;
 }
 
 export default function ProductFilters({
   filters,
+  availableSizes = [],
   onFilterChange,
   onResetAll,
 }: ProductFiltersProps = {}) {
@@ -70,6 +73,7 @@ export default function ProductFilters({
 
   const currentQuery = filters ? (filters.q || "") : (searchParams.get("q") || "");
   const currentMaterial = filters ? (filters.material || "") : (searchParams.get("material") || "");
+  const currentSize = filters ? (filters.size || "") : (searchParams.get("size") || "");
   const currentTop = filters ? (filters.top || "") : (searchParams.get("top") || "");
   const currentSurface = filters ? (filters.surface || "") : (searchParams.get("surface") || "");
   const currentUse = filters ? (filters.use || "") : (searchParams.get("use") || "");
@@ -109,6 +113,7 @@ export default function ProductFilters({
   const activeFilterCount =
     (currentQuery ? 1 : 0) +
     (currentMaterial ? 1 : 0) +
+    (currentSize ? 1 : 0) +
     (currentTop ? 1 : 0) +
     (currentSurface ? 1 : 0) +
     (currentUse ? 1 : 0) +
@@ -116,6 +121,7 @@ export default function ProductFilters({
     (currentSort !== "recommended" ? 1 : 0);
 
   const secondaryFilterCount =
+    (currentSize ? 1 : 0) +
     (currentTop ? 1 : 0) +
     (currentSurface ? 1 : 0) +
     (currentUse ? 1 : 0) +
@@ -141,7 +147,7 @@ export default function ProductFilters({
               setSearchDraft({ base: currentQuery, value: val });
               if (val === "") updateFilter("q", null);
             }}
-            placeholder="Search model, chair, stool, table..."
+            placeholder="Search model, SKU, category, size..."
             className="w-full min-h-[42px] text-xs sm:text-sm pl-9 pr-3 py-2 bg-white border border-[var(--line)] text-[var(--ink)] focus:outline-hidden focus:border-[#111111]"
           />
         </form>
@@ -221,7 +227,25 @@ export default function ProductFilters({
 
       {/* Collapsible Secondary Filters (Desktop) */}
       {showMoreFilters && (
-        <div className="hidden lg:grid grid-cols-4 gap-3 p-4 bg-[var(--ivory)] border border-[var(--line)]">
+        <div className="hidden lg:grid grid-cols-5 gap-3 p-4 bg-[var(--ivory)] border border-[var(--line)]">
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mb-1.5">
+              Size
+            </label>
+            <select
+              aria-label="Filter by size"
+              value={currentSize}
+              onChange={(e) => updateFilter("size", e.target.value || null)}
+              className="w-full text-xs p-2 bg-white border border-[var(--line)] text-[var(--ink)]"
+            >
+              <option value="">All sizes</option>
+              {availableSizes.map((sz) => (
+                <option key={sz} value={sz}>
+                  {sz}
+                </option>
+              ))}
+            </select>
+          </div>
           <div>
             <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mb-1.5">
               Table Top
@@ -347,9 +371,22 @@ export default function ProductFilters({
 
               <details className="border-t border-neutral-200 pt-3">
                 <summary className="text-xs font-semibold text-neutral-700 cursor-pointer">
-                  More Filters (Surface, Industry, Budget)
+                  More Filters (Size, Surface, Industry, Budget)
                 </summary>
                 <div className="space-y-3 mt-3">
+                  {availableSizes.length > 0 && (
+                    <select
+                      aria-label="Filter by size mobile"
+                      value={currentSize}
+                      onChange={(e) => updateFilter("size", e.target.value || null)}
+                      className="w-full text-xs p-2.5 bg-white border border-neutral-300 rounded-md"
+                    >
+                      <option value="">All Sizes</option>
+                      {availableSizes.map((sz) => (
+                        <option key={sz} value={sz}>{sz}</option>
+                      ))}
+                    </select>
+                  )}
                   <select
                     value={currentTop}
                     onChange={(e) => updateFilter("top", e.target.value || null)}

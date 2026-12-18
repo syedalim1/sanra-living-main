@@ -81,6 +81,7 @@ export default function RootLayout({
   const orgJsonLd = buildOrganizationJsonLd();
   const webSiteJsonLd = buildWebSiteJsonLd();
   const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim() || undefined;
+  const metaPixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim() || undefined;
 
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
@@ -97,7 +98,7 @@ export default function RootLayout({
             __html: JSON.stringify(webSiteJsonLd).replace(/</g, "\\u003c"),
           }}
         />
-        <AnalyticsTracker gaId={gaId} />
+        <AnalyticsTracker gaId={gaId} metaPixelId={metaPixelId} />
         {children}
       </body>
     </html>

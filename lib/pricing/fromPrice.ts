@@ -103,6 +103,21 @@ function roundUpToClean99(val: number): number {
   return Math.ceil((val - 99) / 100) * 100 + 99;
 }
 
+async function fetchAllProductsMinimal() {
+  const pageSize = 1000;
+  const all: RawProductData[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabaseServer
+      .from("products")
+      .select("id, product_type, allowed_top_categories")
+      .range(from, from + pageSize - 1);
+    if (error) return { data: [] as RawProductData[], error };
+    const rows = (data ?? []) as RawProductData[];
+    all.push(...rows);
+    if (rows.length < pageSize) return { data: all, error: null };
+  }
+}
+
 async function fetchAllPublishedVariants() {
   const pageSize = 1000;
   type Row = {
@@ -179,9 +194,7 @@ async function computeAllFromPricesInternal(): Promise<Record<string, number | n
     bulkRulesRes,
     tiersRes,
   ] = await Promise.all([
-    supabaseServer
-      .from("products")
-      .select("id, product_type, allowed_top_categories"),
+    fetchAllProductsMinimal(),
     supabaseServer
       .from("product_pricing_rules")
       .select(

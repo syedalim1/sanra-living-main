@@ -9,8 +9,10 @@ import { ArrowDown, ArrowUp, Copy, Plus, Power } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import CategoryManager from "@/app/admin/(dashboard)/options/CategoryManager";
+import TemplateManager from "@/app/admin/(dashboard)/options/TemplateManager";
 import { findCategoryConfig } from "@/lib/catalogCategories";
 import { getCatalogCategories } from "@/lib/catalogCategoriesServer";
+import { getProductConfigTemplates } from "@/lib/productTemplatesServer";
 import OptionPreview from "@/app/admin/(dashboard)/options/OptionPreview";
 import {
   duplicateGroupAction,
@@ -114,6 +116,7 @@ export default async function OptionsPage({ searchParams }: PageProps) {
     variantResult,
     allProdCatsRes,
     categories,
+    templates,
   ] = await Promise.all([
     db
       .from("product_type_option_groups")
@@ -146,6 +149,7 @@ export default async function OptionsPage({ searchParams }: PageProps) {
       .select("top_material_code, frame_color, size_option"),
     db.from("products").select("category"),
     getCatalogCategories(),
+    getProductConfigTemplates(),
   ]);
 
   const categoryProductCounts: Record<string, number> = {};
@@ -182,6 +186,7 @@ export default async function OptionsPage({ searchParams }: PageProps) {
   return (
     <div className="space-y-6 pb-16">
       <CategoryManager categories={categories} productCounts={categoryProductCounts} />
+      <TemplateManager templates={templates} categoryNames={categories.map((c) => c.name)} />
 
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
         <div>

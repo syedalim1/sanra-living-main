@@ -37,13 +37,22 @@ export default function BulkCatalogClient() {
               Import multiple products, dimensions, configurable warranty periods/terms, build grades, sizes, and initial manufacturing costs. All newly created items start safely as Drafts.
             </p>
           </div>
-          <a
-            href="/api/admin/products/bulk-template"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-neutral-300 bg-white text-xs font-bold text-neutral-800 hover:bg-neutral-50 shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            Download CSV Template
-          </a>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href="/api/admin/products/export-csv"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-neutral-300 bg-white text-xs font-bold text-neutral-800 hover:bg-neutral-50"
+            >
+              <Download className="w-4 h-4" />
+              Export Live CSV
+            </a>
+            <a
+              href="/api/admin/products/bulk-template"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-neutral-300 bg-white text-xs font-bold text-neutral-800 hover:bg-neutral-50"
+            >
+              <Download className="w-4 h-4" />
+              Download CSV Template
+            </a>
+          </div>
         </div>
 
         <form action={previewAction} className="pt-3 border-t border-neutral-100 space-y-3">

@@ -27,6 +27,7 @@ export default function ActiveChips({
   const category = filters ? filters.category : searchParams.get("category");
   const use = filters ? filters.use : searchParams.get("use");
   const material = filters ? filters.material : searchParams.get("material");
+  const size = filters ? filters.size : searchParams.get("size");
   const top = filters ? filters.top : searchParams.get("top");
   const surface = filters ? filters.surface : searchParams.get("surface");
   const budget = filters ? filters.budget : searchParams.get("budget");
@@ -56,6 +57,7 @@ export default function ActiveChips({
         : material;
     chips.push({ key: "material", label: `Frame: ${matLabel}` });
   }
+  if (size) chips.push({ key: "size", label: `Size: ${size}` });
   if (surface) chips.push({ key: "surface", label: `Surface: ${surface}` });
   if (top === "GRANITE" || top === "STONE") {
     chips.push({ key: "top", label: "Top: Granite Top" });
@@ -72,9 +74,17 @@ export default function ActiveChips({
     chips.push({ key: "budget", label: `Budget: ${budgetMap[budget] || budget}` });
   }
   if (sort && sort !== "recommended") {
+    const sortLabel =
+      sort === "price-asc"
+        ? "Price: Low to High"
+        : sort === "price-desc"
+          ? "Price: High to Low"
+          : sort === "newest"
+            ? "Newest"
+            : sort;
     chips.push({
       key: "sort",
-      label: sort === "price-asc" ? "Price: Low to High" : "Price: High to Low",
+      label: sortLabel,
     });
   }
 

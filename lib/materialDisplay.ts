@@ -112,6 +112,7 @@ export function clampWholesaleQuantity(
 export interface ProductQuoteWhatsAppInput {
   productName: string;
   sku: string;
+  variantSku?: string | null;
   sizeLabel?: string | null;
   qualityLabel?: string | null;
   actualMaterial: string;
@@ -119,6 +120,8 @@ export interface ProductQuoteWhatsAppInput {
   unitPrice?: number | null;
   totalPrice?: number | null;
   priceBasis?: "GST_INCLUSIVE" | "GST_EXCLUSIVE" | null;
+  isBelowMoq?: boolean;
+  moqQty?: number | null;
   productUrl: string;
 }
 
@@ -128,12 +131,14 @@ export function buildProductQuoteWhatsAppMessage(input: ProductQuoteWhatsAppInpu
     "Hello SANRA LIVING,",
     "I am interested in the following product:",
     `Product: ${input.productName}`,
-    `Model: ${input.sku}`,
+    `Model: ${input.variantSku || input.sku}`,
     ...(input.sizeLabel ? [`Size: ${input.sizeLabel}`] : []),
     ...(input.qualityLabel ? [`Quality: ${input.qualityLabel}`] : []),
     `Material: ${input.actualMaterial}`,
-    `Quantity: ${input.quantity} pcs`,
-    ...(input.unitPrice != null
+    `Quantity: ${input.quantity} pcs${
+      input.isBelowMoq && input.moqQty ? ` (Below MOQ of ${input.moqQty} pcs — Custom Quotation Requested)` : ""
+    }`,
+    ...(input.unitPrice != null && !input.isBelowMoq
       ? [
           `Unit Price: ₹${input.unitPrice.toLocaleString("en-IN")} / pc (${gstNote})`,
           `Total Estimated Price: ₹${(input.totalPrice ?? input.unitPrice * input.quantity).toLocaleString("en-IN")} (${gstNote})`,

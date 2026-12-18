@@ -11,6 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { writeAudit } from "@/lib/admin/audit";
+import { recordProductSnapshot } from "@/lib/admin/productRevisions";
 import { catalogWriteError, setCatalogPublication } from "@/lib/admin/productWorkflow";
 import {
   buildAutoSeoFields,
@@ -550,6 +551,13 @@ export async function saveProductAction(
         p_actor: session.email,
       });
     }
+
+    await recordProductSnapshot(
+      db,
+      savedProductId,
+      session.email,
+      productId ? `Updated details for ${values.name}` : `Created ${values.name}`
+    );
 
     revalidateCatalog(values.sku);
     revalidatePath(`/admin/products/${savedProductId}`);

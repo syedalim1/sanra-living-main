@@ -847,6 +847,7 @@ export default function ProductForm({
 
   return (
     <form
+      id="admin-product-main-form"
       action={formAction}
       onChange={() => setIsDirty(true)}
       onSubmit={(event) => {

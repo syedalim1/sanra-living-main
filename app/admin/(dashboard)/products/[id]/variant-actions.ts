@@ -9,6 +9,7 @@ import { suggestPricingProfile, surfaceAppliesToModel } from "@/lib/admin/varian
 import { fromFeet, isDimensionUnit, toFeet, type DimensionUnit } from "@/lib/dimensions";
 import { createServerClient } from "@/lib/supabase/server";
 import { writeAudit } from "@/lib/admin/audit";
+import { recordProductSnapshot } from "@/lib/admin/productRevisions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export interface VariantAdminActionState {
@@ -476,6 +477,12 @@ export async function saveBatchVariantPricesAction(
       savedCount += 1;
     }
     await syncProductMaterialMetadata(db, productId);
+    await recordProductSnapshot(
+      db,
+      productId,
+      session.email,
+      `Saved ${savedCount} variant price configuration(s)`
+    );
     refreshCatalogProduct(productId);
     return { ok: true, message: `Saved all ${savedCount} configurations.` };
   } catch {
@@ -699,6 +706,12 @@ export async function toggleConfigurationEnabledAction(
       summary: `${enabled ? "Enabled" : "Disabled"} configuration on product ${productId}`,
     });
     await syncProductMaterialMetadata(db, productId);
+    await recordProductSnapshot(
+      db,
+      productId,
+      session.email,
+      `${enabled ? "Enabled" : "Disabled"} configuration variant`
+    );
     refreshCatalogProduct(productId);
     return { ok: true, message: enabled ? "Configuration enabled." : "Configuration disabled." };
   } catch {

@@ -25,7 +25,12 @@ const EnquiryQuoteSchema = z
     email: z.string().trim().email().max(120).optional().or(z.literal("")),
     company: z.string().trim().max(120).optional(),
     city: z.string().trim().max(80).optional(),
+    pin_code: z.string().trim().max(12).optional(),
+    transport_note: z.string().trim().max(300).optional(),
     delivery_notes: z.string().trim().max(400).optional(),
+    utm_source: z.string().trim().max(80).optional(),
+    utm_medium: z.string().trim().max(80).optional(),
+    utm_campaign: z.string().trim().max(120).optional(),
   })
   .strict();
 
@@ -79,7 +84,7 @@ export async function POST(req: NextRequest) {
           .eq("is_active", true)
           .eq("status", "PUBLISHED"),
         supabaseServer.from("build_categories").select("id, public_label"),
-        supabaseServer.from("surface_options").select("id, label"),
+        supabaseServer.from("surface_options").select("id, label, code"),
       ]);
 
     const variantMap = new Map(
@@ -90,14 +95,28 @@ export async function POST(req: NextRequest) {
         (variantsRes.data ?? []).map((v) => v.product_id as string).filter(Boolean)
       ),
     ];
-    const { data: productsData } =
+    const [productsRes, siblingVariantsRes] =
       productIds.length > 0
-        ? await supabaseServer
-            .from("products")
-            .select("id, sku, name, product_type")
-            .in("id", productIds)
-            .eq("is_active", true)
-        : { data: [] as Array<Record<string, unknown>> };
+        ? await Promise.all([
+            supabaseServer
+              .from("products")
+              .select("id, sku, name, product_type")
+              .in("id", productIds)
+              .eq("is_active", true),
+            supabaseServer
+              .from("product_variants")
+              .select(
+                "id, product_id, variant_code, frame_material, build_category_id, surface_option_id, size_code, size_label, finish_label"
+              )
+              .in("product_id", productIds)
+              .eq("is_active", true)
+              .eq("status", "PUBLISHED"),
+          ])
+        : [
+            { data: [] as Array<Record<string, unknown>> },
+            { data: [] as Array<Record<string, unknown>> },
+          ];
+    const productsData = productsRes.data;
 
     const productMap = new Map(
       (productsData ?? []).map((p) => [p.id as string, p])
@@ -108,6 +127,42 @@ export async function POST(req: NextRequest) {
     const surfaceLabelMap = new Map(
       (surfacesRes.data ?? []).map((s) => [s.id as string, s.label as string])
     );
+    const surfaceCodeMap = new Map(
+      (surfacesRes.data ?? []).map((s) => [s.id as string, (s.code as string) ?? ""])
+    );
+    const siblingsByProduct = new Map<
+      string,
+      Array<{
+        id: string;
+        variant_code: string;
+        frame_material: string;
+        build_category: string;
+        surface: string | null;
+        surface_code: string | null;
+        size_label: string;
+        finish_label: string | null;
+      }>
+    >();
+    for (const sv of (siblingVariantsRes.data ?? []) as Array<Record<string, unknown>>) {
+      const pid = sv.product_id as string;
+      const surfaceLabel = sv.surface_option_id
+        ? surfaceLabelMap.get(sv.surface_option_id as string) ?? null
+        : null;
+      if (surfaceLabel && surfaceLabel.trim().toLowerCase() === "standard") continue;
+      if (!siblingsByProduct.has(pid)) siblingsByProduct.set(pid, []);
+      siblingsByProduct.get(pid)!.push({
+        id: sv.id as string,
+        variant_code: sv.variant_code as string,
+        frame_material: sv.frame_material === "SS" ? "Stainless Steel" : "Mild Steel",
+        build_category: buildLabelMap.get(sv.build_category_id as string) ?? "Standard",
+        surface: surfaceLabel,
+        surface_code: sv.surface_option_id
+          ? surfaceCodeMap.get(sv.surface_option_id as string) ?? null
+          : null,
+        size_label: (sv.size_label as string) || "Standard",
+        finish_label: (sv.finish_label as string | null) ?? null,
+      });
+    }
 
     const pricedLines: Array<{
       variant_id: string;
@@ -217,6 +272,13 @@ export async function POST(req: NextRequest) {
       reference = makeQuoteReference();
       const expiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       validUntil = expiry.toISOString().slice(0, 10);
+      const combinedNotes = [
+        d.pin_code ? `PIN: ${d.pin_code}` : null,
+        d.transport_note ? `Transport: ${d.transport_note}` : null,
+        d.delivery_notes || null,
+      ]
+        .filter(Boolean)
+        .join(" | ");
 
       const { data: quoteId, error: quoteError } = await supabaseServer.rpc("submit_catalog_quotation", {
         p_quote: {
@@ -226,10 +288,15 @@ export async function POST(req: NextRequest) {
           email: d.email || null,
           company: d.company || null,
           city: d.city || null,
-          delivery_notes: d.delivery_notes || null,
+          pin_code: d.pin_code || null,
+          transport_note: d.transport_note || null,
+          delivery_notes: combinedNotes || null,
           lead_source: d.intent === "WHATSAPP" ? "WHATSAPP_ENQUIRY" : "WEB_ENQUIRY",
           valid_until: validUntil,
           whatsapp_clicked_at: d.intent === "WHATSAPP" ? new Date().toISOString() : null,
+          utm_source: d.utm_source || null,
+          utm_medium: d.utm_medium || null,
+          utm_campaign: d.utm_campaign || null,
         },
         p_items: pricedLines.map((line) => ({
           product_id: line.product_id,
@@ -284,9 +351,9 @@ export async function POST(req: NextRequest) {
         if (hasQuoteOnly) {
           msgLines.push("Note: Some items require confirmed custom quotation.");
         }
-        if (d.city || d.delivery_notes) {
+        if (d.city || d.pin_code || d.transport_note || d.delivery_notes) {
           msgLines.push(
-            `Delivery/Location: ${[d.city, d.delivery_notes].filter(Boolean).join(" — ")}`
+            `Delivery/Location: ${[d.city, d.pin_code ? `PIN ${d.pin_code}` : null, d.transport_note, d.delivery_notes].filter(Boolean).join(" — ")}`
           );
         }
 
@@ -301,6 +368,7 @@ export async function POST(req: NextRequest) {
         price_basis: priceBasis,
         subtotal: Math.round(subtotal * 100) / 100,
         gst_amount: Math.round(totalGst * 100) / 100,
+        gst_to_add: Math.round(gstToAdd * 100) / 100,
         has_quote_only: hasQuoteOnly,
         whatsapp_url: whatsappUrl,
         items: pricedLines.map((l) => ({
@@ -321,6 +389,7 @@ export async function POST(req: NextRequest) {
           requires_quote: l.requires_quote,
           quote_reason: l.quote_reason,
           lead_time_days: l.lead_time_days,
+          sibling_variants: l.product_id ? siblingsByProduct.get(l.product_id) ?? [] : [],
         })),
       },
       { status: 200, headers: NO_STORE }

@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getActiveCatalogCategories } from "@/lib/catalogCategoriesServer";
+import { getProductConfigTemplates } from "@/lib/productTemplatesServer";
 import { createServerClient } from "@/lib/supabase/server";
 import QuickAddForm from "./QuickAddForm";
 
@@ -19,7 +20,7 @@ export default async function QuickAddProductPage() {
   await requireAdmin();
   const db = createServerClient();
 
-  const [surfacesRes, profilesRes, skusRes, categories] = await Promise.all([
+  const [surfacesRes, profilesRes, skusRes, categories, templates] = await Promise.all([
     db
       .from("surface_options")
       .select("id, code, kind, label, material_family, applicable_product_types")
@@ -32,6 +33,7 @@ export default async function QuickAddProductPage() {
       .order("name"),
     db.from("products").select("sku"),
     getActiveCatalogCategories(),
+    getProductConfigTemplates(),
   ]);
 
   const surfaces = (surfacesRes.data ?? []).map((s) => ({
@@ -78,6 +80,7 @@ export default async function QuickAddProductPage() {
         profiles={profiles}
         existingSkus={existingSkus}
         categories={categories}
+        templates={templates}
       />
     </div>
   );

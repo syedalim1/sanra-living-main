@@ -34,7 +34,9 @@ export default async function AdminDashboardPage() {
       .eq("is_active", true),
     db
       .from("quotes")
-      .select("id, status", { count: "exact" })
+      .select("id, reference, customer_name, lead_source, status, whatsapp_clicked_at, total_amount, created_at", {
+        count: "exact",
+      })
       .order("created_at", { ascending: false })
       .limit(200),
     db
@@ -86,7 +88,15 @@ export default async function AdminDashboardPage() {
     }).length;
   const quotationsSent =
     projectEnquiries.filter((e) => e.lead_status === "Quotation Sent").length +
-    quotes.filter((q) => q.status === "QUOTED").length;
+    quotes.filter((q) => ["QUOTATION_SENT", "NEGOTIATION"].includes(String(q.status))).length;
+  const whatsappClicksCount = quotes.filter(
+    (q) => q.lead_source === "WHATSAPP_ENQUIRY" || Boolean(q.whatsapp_clicked_at)
+  ).length;
+  const submittedEnquiriesCount =
+    quotes.filter((q) => q.lead_source !== "WHATSAPP_ENQUIRY").length + totalEnquiries;
+  const pendingQuotes = quotes.filter((q) =>
+    ["NEW_ENQUIRY", "QUOTATION_SENT", "NEGOTIATION"].includes(String(q.status))
+  );
   const confirmedProjects = projectEnquiries.filter((e) =>
     ["Confirmed", "In Production", "Completed"].includes(String(e.lead_status))
   ).length;
@@ -122,14 +132,14 @@ export default async function AdminDashboardPage() {
   ).length;
 
   const b2bMetricCards = [
-    { label: "Total Enquiries", value: totalEnquiries, href: "/admin/leads" },
-    { label: "New Project Enquiries", value: newProjectEnquiries, href: "/admin/leads" },
-    { label: "Qualified Leads", value: qualifiedLeads, href: "/admin/pipeline" },
-    { label: "Architect / Designer Leads", value: architectEnquiries, href: "/admin/leads" },
+    { label: "Total Enquiries", value: submittedEnquiriesCount, href: "/admin/leads" },
+    { label: "WhatsApp Enquiries", value: whatsappClicksCount, href: "/admin/leads" },
+    { label: "Pending Quotes", value: pendingQuotes.length, href: "/admin/leads" },
     { label: "Quotations Sent", value: quotationsSent, href: "/admin/leads" },
     { label: "Confirmed Projects", value: confirmedProjects, href: "/admin/pipeline" },
-    { label: "Project Conversion Rate", value: conversionRate, href: "/admin/pipeline" },
     { label: "Active Orders", value: ordersRes.count ?? 0, href: "/admin/orders" },
+    { label: "Qualified Leads", value: qualifiedLeads, href: "/admin/pipeline" },
+    { label: "Project Conversion Rate", value: conversionRate, href: "/admin/pipeline" },
   ];
 
   const catalogCards = [
@@ -205,6 +215,27 @@ export default async function AdminDashboardPage() {
         </div>
 
         <div className="bg-white rounded-xl border border-neutral-200 p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#111111]">Pending Quotations</h2>
+          {pendingQuotes.length === 0 ? (
+            <p className="text-xs text-neutral-500">No pending quotations awaiting follow-up.</p>
+          ) : (
+            <ul className="divide-y divide-neutral-100 text-xs">
+              {pendingQuotes.slice(0, 6).map((q) => (
+                <li key={q.id} className="py-2 flex items-center justify-between gap-2">
+                  <Link href={`/admin/quotes/${q.id}`} className="truncate font-medium hover:underline">
+                    <strong className="font-mono">{String(q.reference ?? q.id.slice(0, 8))}</strong>{" "}
+                    · {String(q.customer_name || "Customer")}
+                  </Link>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-neutral-100 text-neutral-700 shrink-0">
+                    {q.total_amount != null ? `₹${Number(q.total_amount).toLocaleString("en-IN")}` : String(q.status)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl border border-neutral-200 p-5 space-y-3">
           <h2 className="text-sm font-bold text-[#111111]">Upcoming Follow-Ups</h2>
           {upcomingFollowUps.length === 0 ? (
             <p className="text-xs text-neutral-500">No upcoming follow-up dates scheduled.</p>
@@ -246,11 +277,29 @@ export default async function AdminDashboardPage() {
         <h2 className="text-sm font-bold text-[#111111]">Quick Actions</h2>
         <div className="flex flex-wrap gap-3 text-xs">
           <Link
-            href="/admin/leads"
+            href="/admin/products/quick-prices"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#111111] text-white font-bold"
           >
-            Manage Project Leads <ArrowRight className="w-3.5 h-3.5" />
+            Quick Price Editor <ArrowRight className="w-3.5 h-3.5" />
           </Link>
+          <Link
+            href="/admin/products/quick-add"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-neutral-300 font-bold text-neutral-800"
+          >
+            Quick Add Product
+          </Link>
+          <Link
+            href="/admin/leads"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-neutral-300 font-bold text-neutral-800"
+          >
+            Manage Enquiries
+          </Link>
+          <a
+            href="/api/admin/products/export-csv"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-neutral-300 font-bold text-neutral-800"
+          >
+            Export Catalogue CSV
+          </a>
           <Link
             href="/admin/pipeline"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-neutral-300 font-bold text-neutral-800"

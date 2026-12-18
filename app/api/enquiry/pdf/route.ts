@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase/server";
-import { calculateVariantPrice } from "@/lib/pricing/variantPricingEngine";
+import { applyGstCalculation, calculateVariantPrice } from "@/lib/pricing/variantPricingEngine";
 import { buildBulkQuotePdf, type BulkQuoteLine } from "@/lib/pdf/bulkQuotePdf";
 import { checkSharedRateLimit } from "@/lib/rateLimit";
 
@@ -19,6 +19,12 @@ const EnquiryPdfSchema = z
       .min(1)
       .max(25),
     reference: z.string().trim().max(40).optional(),
+    customer_name: z.string().trim().max(100).optional(),
+    company: z.string().trim().max(120).optional(),
+    phone: z.string().trim().max(25).optional(),
+    city: z.string().trim().max(80).optional(),
+    pin_code: z.string().trim().max(12).optional(),
+    transport_note: z.string().trim().max(300).optional(),
   })
   .strict();
 
@@ -95,7 +101,9 @@ export async function POST(req: NextRequest) {
 
     const lines: BulkQuoteLine[] = [];
     let grandTotal = 0;
+    let totalGst = 0;
     let hasQuoteRows = false;
+    const bases = new Set<string>();
 
     for (const item of parsed.data.items) {
       const v = variantMap.get(item.variant_id);
@@ -125,6 +133,15 @@ export async function POST(req: NextRequest) {
         hasQuoteRows = true;
       } else {
         grandTotal += price.total_price;
+        if (price.price_basis) {
+          bases.add(price.price_basis);
+          const { gstAmount } = applyGstCalculation(
+            price.total_price,
+            price.gst_rate ?? 18,
+            price.price_basis === "GST_INCLUSIVE" ? "INCLUSIVE" : "EXCLUSIVE"
+          );
+          totalGst += gstAmount;
+        }
       }
 
       lines.push({
@@ -156,6 +173,14 @@ export async function POST(req: NextRequest) {
       lines,
       grandTotal,
       hasQuoteRows,
+      gstAmount: Math.round(totalGst * 100) / 100,
+      priceBasis: bases.size === 1 ? [...bases][0] : null,
+      customerName: parsed.data.customer_name,
+      company: parsed.data.company,
+      phone: parsed.data.phone,
+      city: parsed.data.city,
+      pinCode: parsed.data.pin_code,
+      transportNote: parsed.data.transport_note,
     });
 
     return new NextResponse(Buffer.from(pdfBytes), {

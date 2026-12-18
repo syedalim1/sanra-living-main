@@ -832,6 +832,7 @@ export default function VariantCostingPanel({
 
           {visibleVariants.length > 0 && (
             <button
+              id="admin-save-variants-btn"
               type="button"
               disabled={batchPending}
               onClick={handleSaveAllPrices}

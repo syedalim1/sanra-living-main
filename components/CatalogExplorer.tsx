@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import ProductCard from "@/components/ProductCard";
@@ -9,6 +9,7 @@ import ActiveChips from "@/components/ActiveChips";
 import {
   filterAndSortCatalog,
   type CatalogFilterState,
+  type CatalogPageResult,
   type CatalogProduct,
 } from "@/lib/catalog/filterCatalog";
 import { canonicalizeCategoryName, PRODUCT_CATEGORY_OPTIONS } from "@/lib/catalogCategories";
@@ -27,6 +28,7 @@ interface CatalogExplorerProps {
   initialRevision?: string;
   initialFilters: CatalogFilterState;
   initialLimit: number;
+  availableSizes?: string[];
   categoryOptions?: Array<{ value: string; label: string }>;
 }
 
@@ -35,17 +37,19 @@ function parseFiltersFromSearch(search: string): {
   limit: number;
 } {
   const params = new URLSearchParams(search);
-  const rawLimit = Number(params.get("limit")) || 12;
+  const rawLimit = Number(params.get("limit")) || 24;
   return {
     filters: {
       q: params.get("q") || undefined,
       category: params.get("category") || undefined,
       use: params.get("use") || undefined,
       material: params.get("material") || undefined,
+      size: params.get("size") || undefined,
       top: params.get("top") || undefined,
       surface: params.get("surface") || undefined,
       budget: params.get("budget") || undefined,
       sort: params.get("sort") || "recommended",
+      grouped: true,
     },
     limit: Math.max(12, Math.min(120, rawLimit)),
   };
@@ -57,15 +61,34 @@ function buildProductsUrl(filters: CatalogFilterState, limit: number): string {
   if (filters.category) params.set("category", filters.category);
   if (filters.use) params.set("use", filters.use);
   if (filters.material) params.set("material", filters.material);
+  if (filters.size) params.set("size", filters.size);
   if (filters.top) params.set("top", filters.top);
   if (filters.surface) params.set("surface", filters.surface);
   if (filters.budget) params.set("budget", filters.budget);
   if (filters.sort && filters.sort !== "recommended") {
     params.set("sort", filters.sort);
   }
-  if (limit > 12) params.set("limit", String(limit));
+  if (limit > 24) params.set("limit", String(limit));
   const qs = params.toString();
   return qs ? `/products?${qs}` : "/products";
+}
+
+function buildCatalogApiUrl(filters: CatalogFilterState, page: number, pageSize: number): string {
+  const params = new URLSearchParams();
+  params.set("page", String(page));
+  params.set("limit", String(pageSize));
+  if (filters.q) params.set("q", filters.q);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.use) params.set("use", filters.use);
+  if (filters.material) params.set("material", filters.material);
+  if (filters.size) params.set("size", filters.size);
+  if (filters.top) params.set("top", filters.top);
+  if (filters.surface) params.set("surface", filters.surface);
+  if (filters.budget) params.set("budget", filters.budget);
+  if (filters.sort && filters.sort !== "recommended") {
+    params.set("sort", filters.sort);
+  }
+  return `/api/catalog?${params.toString()}`;
 }
 
 export default function CatalogExplorer({
@@ -74,14 +97,28 @@ export default function CatalogExplorer({
   initialRevision,
   initialFilters,
   initialLimit,
+  availableSizes = [],
   categoryOptions = PRODUCT_CATEGORY_OPTIONS,
 }: CatalogExplorerProps) {
   const [fullCatalog, setFullCatalog] = useState<CatalogProduct[] | null>(null);
-  const [filters, setFilters] = useState<CatalogFilterState>(initialFilters);
+  const [serverItems, setServerItems] = useState<CatalogProduct[]>(initialProducts);
+  const [serverTotalCount, setServerTotalCount] = useState<number>(
+    totalMatchingCount ?? initialProducts.length
+  );
+  const [serverPage, setServerPage] = useState<number>(1);
+  const [serverHasMore, setServerHasMore] = useState<boolean>(
+    (totalMatchingCount ?? initialProducts.length) > initialProducts.length
+  );
+  const [loadingPage, setLoadingPage] = useState<boolean>(false);
+  const [filters, setFilters] = useState<CatalogFilterState>({
+    grouped: true,
+    ...initialFilters,
+  });
   const [pageLimit, setPageLimit] = useState<number>(initialLimit);
+  const fetchSeqRef = useRef(0);
 
-  // Sync revision, restore scroll position if returning from a product page,
-  // and hydrate the full client catalog in the background without blocking SSR.
+  // Sync revision, restore scroll position when returning from a product page,
+  // and hydrate compact catalog caches (<=250 products) without choking large 10k catalogs.
   useEffect(() => {
     let cancelled = false;
     if (initialRevision) {
@@ -96,6 +133,12 @@ export default function CatalogExplorer({
       });
     }
 
+    if ((totalMatchingCount ?? initialProducts.length) > 250) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const { products: cachedProducts, isStale } = getClientCatalogCache();
     if (cachedProducts && cachedProducts.length > 0 && !isStale) {
       void Promise.resolve(cachedProducts).then((items) => {
@@ -108,7 +151,7 @@ export default function CatalogExplorer({
 
     const timer = setTimeout(() => {
       void refreshClientCatalog().then((fresh) => {
-        if (!cancelled && fresh && fresh.length > 0) {
+        if (!cancelled && fresh && fresh.length > 0 && fresh.length <= 250) {
           setFullCatalog(fresh);
         }
       });
@@ -118,69 +161,93 @@ export default function CatalogExplorer({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [initialRevision]);
+  }, [initialRevision, initialProducts.length, totalMatchingCount]);
 
-  // Sync browser back/forward navigation with client filter state
+  const fetchServerPage = useCallback(
+    async (targetFilters: CatalogFilterState, targetPage: number, append: boolean) => {
+      const seq = ++fetchSeqRef.current;
+      setLoadingPage(true);
+      try {
+        const res = await fetch(buildCatalogApiUrl(targetFilters, targetPage, initialLimit), {
+          method: "GET",
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as CatalogPageResult;
+        if (seq !== fetchSeqRef.current) return;
+        setServerItems((prev) => {
+          if (!append) return json.products;
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...json.products.filter((p) => !seen.has(p.id))];
+        });
+        setServerTotalCount(json.totalCount);
+        setServerPage(json.page);
+        setServerHasMore(json.hasMore);
+      } finally {
+        if (seq === fetchSeqRef.current) {
+          setLoadingPage(false);
+        }
+      }
+    },
+    [initialLimit]
+  );
+
+  // Sync browser back/forward navigation cleanly
   useEffect(() => {
     const onPopState = () => {
       const parsed = parseFiltersFromSearch(window.location.search);
       setFilters(parsed.filters);
       setPageLimit(parsed.limit);
+      if (!fullCatalog) {
+        void fetchServerPage(parsed.filters, 1, false);
+      }
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  const ensureFullCatalog = useCallback(() => {
-    if (fullCatalog) return;
-    void refreshClientCatalog().then((fresh) => {
-      if (fresh && fresh.length > 0) {
-        setFullCatalog(fresh);
-      }
-    });
-  }, [fullCatalog]);
+  }, [fullCatalog, fetchServerPage]);
 
   const commitNavigation = useCallback(
     (nextFilters: CatalogFilterState, nextLimit: number) => {
-      ensureFullCatalog();
       setFilters(nextFilters);
       setPageLimit(nextLimit);
       const nextUrl = buildProductsUrl(nextFilters, nextLimit);
       if (typeof window !== "undefined") {
         window.history.pushState(null, "", nextUrl);
       }
+      if (!fullCatalog) {
+        void fetchServerPage(nextFilters, 1, false);
+      }
     },
-    [ensureFullCatalog]
+    [fullCatalog, fetchServerPage]
   );
 
   const handleFilterChange = useCallback(
     (key: keyof CatalogFilterState, value: string | null) => {
-      const nextFilters: CatalogFilterState = { ...filters };
+      const nextFilters: CatalogFilterState = { ...filters, grouped: true };
       if (value && value !== "") {
-        nextFilters[key] = value;
+        (nextFilters as Record<string, unknown>)[key] = value;
       } else {
-        delete nextFilters[key];
+        delete (nextFilters as Record<string, unknown>)[key];
       }
-      commitNavigation(nextFilters, 12);
+      commitNavigation(nextFilters, initialLimit);
     },
-    [filters, commitNavigation]
+    [filters, commitNavigation, initialLimit]
   );
 
   const handleResetAll = useCallback(() => {
-    commitNavigation({ sort: "recommended" }, 12);
-  }, [commitNavigation]);
+    commitNavigation({ sort: "recommended", grouped: true }, initialLimit);
+  }, [commitNavigation, initialLimit]);
 
   const filteredCatalog = useMemo(
     () =>
       fullCatalog
         ? filterAndSortCatalog(fullCatalog, filters)
-        : filterAndSortCatalog(initialProducts, filters),
-    [fullCatalog, initialProducts, filters]
+        : serverItems,
+    [fullCatalog, serverItems, filters]
   );
 
   const totalMatching = fullCatalog
     ? filteredCatalog.length
-    : Math.max(totalMatchingCount ?? initialProducts.length, filteredCatalog.length);
+    : serverTotalCount;
 
   const preferredMaterial: "MS" | "SS" | undefined =
     filters.material === "SS" || filters.material === "MS"
@@ -188,14 +255,27 @@ export default function CatalogExplorer({
       : undefined;
 
   const visibleProducts = useMemo(
-    () => filteredCatalog.slice(0, pageLimit),
-    [filteredCatalog, pageLimit]
+    () => (fullCatalog ? filteredCatalog.slice(0, pageLimit) : filteredCatalog),
+    [fullCatalog, filteredCatalog, pageLimit]
   );
+
+  const canLoadMore = fullCatalog
+    ? totalMatching > visibleProducts.length
+    : serverHasMore && totalMatching > visibleProducts.length;
+
+  const handleLoadMore = () => {
+    if (fullCatalog) {
+      commitNavigation(filters, pageLimit + 24);
+    } else if (!loadingPage) {
+      void fetchServerPage(filters, serverPage + 1, true);
+    }
+  };
 
   return (
     <div className="space-y-3.5 mt-4">
       <ProductFilters
         filters={filters}
+        availableSizes={availableSizes}
         onFilterChange={handleFilterChange}
         onResetAll={handleResetAll}
       />
@@ -260,7 +340,7 @@ export default function CatalogExplorer({
         <h2 className="sr-only">Product results</h2>
 
         {/* Product Cards Grid or Empty State */}
-        {filteredCatalog.length > 0 ? (
+        {visibleProducts.length > 0 ? (
           <>
             <div
               className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
@@ -282,42 +362,53 @@ export default function CatalogExplorer({
                 />
               ))}
             </div>
-            {totalMatching > visibleProducts.length && (
+            {canLoadMore && (
               <div className="mt-8 flex justify-center">
                 <button
                   type="button"
-                  onClick={() =>
-                    commitNavigation(filters, Math.min(120, pageLimit + 12))
-                  }
-                  className="px-6 py-3 border border-[#111111] bg-white text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-white transition-colors cursor-pointer"
+                  disabled={loadingPage}
+                  onClick={handleLoadMore}
+                  className="px-6 py-3 border border-[#111111] bg-white text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Load more ({totalMatching - visibleProducts.length} remaining)
+                  {loadingPage
+                    ? "Loading products..."
+                    : `Load more (${totalMatching - visibleProducts.length} remaining)`}
                 </button>
               </div>
             )}
           </>
+        ) : loadingPage ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="border border-[var(--line)] bg-white p-3 animate-pulse space-y-2">
+                <div className="aspect-square bg-neutral-100" />
+                <div className="h-3.5 bg-neutral-100 w-3/4" />
+                <div className="h-3 bg-neutral-100 w-1/2" />
+              </div>
+            ))}
+          </div>
         ) : (
-            <div className="sanra-catalog-empty">
-              <Search size={24} aria-hidden="true" />
-              <h3 className="text-lg font-bold text-[#111111] mb-2">
-                No products match these filters
-              </h3>
-              <p className="text-xs sm:text-sm text-neutral-600 max-w-md mx-auto mb-6 leading-relaxed">
-                Tell us what you need and the factory desk can discuss options for
-                your space.
-              </p>
-              <a
-                href={whatsappHref(
-                  "Hello SANRA LIVING, I am looking for a custom size or specific product not listed."
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="sanra-button sanra-button--ink"
-              >
-                Ask the factory on WhatsApp
-              </a>
-            </div>
-          )}
+          <div className="sanra-catalog-empty">
+            <Search size={24} aria-hidden="true" />
+            <h3 className="text-lg font-bold text-[#111111] mb-2">
+              No products match these filters
+            </h3>
+            <p className="text-xs sm:text-sm text-neutral-600 max-w-md mx-auto mb-6 leading-relaxed">
+              Tell us what you need and the factory desk can discuss options for
+              your space.
+            </p>
+            <a
+              href={whatsappHref(
+                "Hello SANRA LIVING, I am looking for a custom size or specific product not listed."
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sanra-button sanra-button--ink"
+            >
+              Ask the factory on WhatsApp
+            </a>
+          </div>
+        )}
       </div>
     </div>
   );

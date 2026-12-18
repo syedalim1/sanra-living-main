@@ -4,7 +4,13 @@ import { useEffect } from "react";
 import Script from "next/script";
 import { captureAttribution, trackEvent } from "@/lib/analytics";
 
-export default function AnalyticsTracker({ gaId }: { gaId?: string }) {
+export default function AnalyticsTracker({
+  gaId,
+  metaPixelId,
+}: {
+  gaId?: string;
+  metaPixelId?: string;
+}) {
   useEffect(() => {
     captureAttribution();
 
@@ -34,20 +40,41 @@ export default function AnalyticsTracker({ gaId }: { gaId?: string }) {
     return () => document.removeEventListener("click", onDocumentClick);
   }, []);
 
-  if (!gaId) return null;
+  const safeMetaId =
+    metaPixelId && /^[0-9A-Za-z_-]{4,32}$/.test(metaPixelId) ? metaPixelId : undefined;
+
+  if (!gaId && !safeMetaId) return null;
 
   return (
     <>
-      <Script
-        src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
-        strategy="afterInteractive"
-      />
-      <Script id="sanra-ga4-init" strategy="afterInteractive">
-        {`window.dataLayer = window.dataLayer || [];
+      {gaId ? (
+        <>
+          <Script
+            src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
+            strategy="afterInteractive"
+          />
+          <Script id="sanra-ga4-init" strategy="afterInteractive">
+            {`window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('config', '${gaId}', { anonymize_ip: true });`}
-      </Script>
+          </Script>
+        </>
+      ) : null}
+      {safeMetaId ? (
+        <Script id="sanra-meta-pixel-init" strategy="afterInteractive">
+          {`!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '${safeMetaId}');
+fbq('track', 'PageView');`}
+        </Script>
+      ) : null}
     </>
   );
 }

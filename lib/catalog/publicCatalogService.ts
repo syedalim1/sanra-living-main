@@ -40,7 +40,14 @@ import {
   type ProductType,
 } from "@/lib/productTypeConfig";
 import type { B2BCadFile, B2BProduct } from "@/lib/b2b/types";
-import type { CatalogProduct } from "./filterCatalog";
+import {
+  extractCatalogAvailableSizes,
+  filterAndSortCatalog,
+  formatSizeCodeForFilter,
+  type CatalogFilterState,
+  type CatalogPageResult,
+  type CatalogProduct,
+} from "./filterCatalog";
 
 const HAS_SUPABASE = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -118,17 +125,59 @@ const FALLBACK_PRODUCTS: CatalogProduct[] = [
   },
 ];
 
+async function fetchAllActiveCatalogRows(
+  queryFn: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+): Promise<{ data: unknown[]; error: { message: string } | null }> {
+  const pageSize = 1000;
+  const all: unknown[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await queryFn(from, from + pageSize - 1);
+    if (error) return { data: [], error };
+    const rows = data ?? [];
+    all.push(...rows);
+    if (rows.length < pageSize) return { data: all, error: null };
+  }
+}
+
+async function fetchOptionalModelGroups(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  try {
+    const { data, error } = await supabaseServer
+      .from("products")
+      .select("id, model_group")
+      .not("model_group", "is", null)
+      .limit(1000);
+    if (!error && Array.isArray(data)) {
+      for (const row of data as Array<{ id: string; model_group?: string | null }>) {
+        if (row.id && row.model_group?.trim()) {
+          map.set(row.id, row.model_group.trim());
+        }
+      }
+    }
+  } catch {
+    // Migration column may not be applied yet; ignore safely.
+  }
+  return map;
+}
+
 const getCachedCatalogBase = unstable_cache(
   async () => {
-    const [categories, prodRes] = await Promise.all([
+    const [categories, prodRes, modelGroups] = await Promise.all([
       getCatalogCategories(),
-      supabaseServer
-        .from("products")
-        .select(
-          "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, frame_material, available_frame_materials, main_image_url, ms_main_image_url, ss_main_image_url, ms_gallery_images, ss_gallery_images, image_review_required, hover_blueprint_img, use_cases, material_tags, sort_order, created_at"
-        )
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true }),
+      fetchAllActiveCatalogRows((from, to) =>
+        supabaseServer
+          .from("products")
+          .select(
+            "id, sku, name, category, product_type, base_length_ft, base_width_ft, base_height_ft, dimension_units, frame_material, available_frame_materials, main_image_url, ms_main_image_url, ss_main_image_url, ms_gallery_images, ss_gallery_images, image_review_required, hover_blueprint_img, use_cases, material_tags, sort_order, created_at"
+          )
+          .eq("is_active", true)
+          .order("sort_order", { ascending: true })
+          .range(from, to)
+      ),
+      fetchOptionalModelGroups(),
     ]);
 
     const { data, error } = prodRes;
@@ -151,41 +200,53 @@ const getCachedCatalogBase = unstable_cache(
         .map((s) => s.trim().toLowerCase())
     );
 
-    const products = (data ?? []).filter((product) => {
-      if (typeof product.category !== "string") return false;
-      const lower = product.category.trim().toLowerCase();
-      if (activeNames.has(lower)) return true;
-      if (inactiveNames.has(lower)) return false;
-      // Allow uncategorized/custom categories that aren't explicitly deactivated.
-      return Boolean(lower);
-    });
+    const typedRows = (data ?? []) as Array<
+      CatalogRow & { created_at?: string | null; model_group?: string | null }
+    >;
+
+    const products = typedRows
+      .filter((product) => {
+        if (typeof product.category !== "string") return false;
+        const lower = product.category.trim().toLowerCase();
+        if (activeNames.has(lower)) return true;
+        if (inactiveNames.has(lower)) return false;
+        // Allow uncategorized/custom categories that aren't explicitly deactivated.
+        return Boolean(lower);
+      })
+      .map((product) => ({
+        ...product,
+        model_group: modelGroups.get(product.id) ?? null,
+      }));
 
     if (products.length === 0) {
       return {
-        revision: `rev-${Date.now()}`,
-        products: [] as Array<CatalogRow & { created_at?: string | null }>,
+        revision: `rev4-${Date.now()}`,
+        products: [] as Array<CatalogRow & { created_at?: string | null; model_group?: string | null }>,
         variants: [] as Array<{
           product_id: string;
           frame_material: string;
           build_category_id: string;
           surface_option_id: string | null;
+          size_code?: string | null;
         }>,
         buildCategories: [] as Array<{ id: string; public_label: string }>,
         surfaces: [] as Array<{ id: string; code: string }>,
         bulkRules: [] as Array<{ product_type: string; min_qty: number }>,
+        categories,
       };
     }
 
+    const activeProductIds = new Set(products.map((p) => p.id));
+
     const [pvRes, bcRes, surfRes, bulkRes] = await Promise.all([
-      supabaseServer
-        .from("product_variants")
-        .select("product_id, frame_material, build_category_id, surface_option_id")
-        .in(
-          "product_id",
-          products.map((p) => p.id)
-        )
-        .eq("is_active", true)
-        .eq("status", "PUBLISHED"),
+      fetchAllActiveCatalogRows((from, to) =>
+        supabaseServer
+          .from("product_variants")
+          .select("product_id, frame_material, build_category_id, surface_option_id, size_code")
+          .eq("is_active", true)
+          .eq("status", "PUBLISHED")
+          .range(from, to)
+      ),
       supabaseServer.from("build_categories").select("id, public_label"),
       supabaseServer.from("surface_options").select("id, code"),
       supabaseServer
@@ -194,15 +255,20 @@ const getCachedCatalogBase = unstable_cache(
         .eq("is_active", true),
     ]);
 
-    return {
-      revision: `rev4-${Date.now()}-${products.length}`,
-      products: products as Array<CatalogRow & { created_at?: string | null }>,
-      variants: (pvRes.data ?? []) as Array<{
+    const filteredVariants = (
+      (pvRes.data ?? []) as Array<{
         product_id: string;
         frame_material: string;
         build_category_id: string;
         surface_option_id: string | null;
-      }>,
+        size_code?: string | null;
+      }>
+    ).filter((v) => activeProductIds.has(v.product_id));
+
+    return {
+      revision: `rev4-${Date.now()}-${products.length}`,
+      products,
+      variants: filteredVariants,
       buildCategories: (bcRes.data ?? []) as Array<{
         id: string;
         public_label: string;
@@ -240,6 +306,7 @@ export const getPublicCatalogSnapshot = cache(
       const variantMaterialsMap = new Map<string, Set<"SS" | "MS">>();
       const variantBuildsMap = new Map<string, Set<string>>();
       const variantSurfacesMap = new Map<string, Set<string>>();
+      const variantSizesMap = new Map<string, Set<string>>();
       const bulkMoqByType = new Map<string, number>();
 
       const bcLabel = new Map(base.buildCategories.map((b) => [b.id, b.public_label]));
@@ -262,6 +329,13 @@ export const getPublicCatalogSnapshot = cache(
           if (sc) {
             if (!variantSurfacesMap.has(pid)) variantSurfacesMap.set(pid, new Set());
             variantSurfacesMap.get(pid)!.add(sc);
+          }
+        }
+        if (v.size_code) {
+          const formattedSize = formatSizeCodeForFilter(v.size_code);
+          if (formattedSize) {
+            if (!variantSizesMap.has(pid)) variantSizesMap.set(pid, new Set());
+            variantSizesMap.get(pid)!.add(formattedSize);
           }
         }
       }
@@ -289,6 +363,7 @@ export const getPublicCatalogSnapshot = cache(
                   : ["MS"];
         const builds = variantBuildsMap.get(p.id);
         const surfs = variantSurfacesMap.get(p.id);
+        const sizes = variantSizesMap.get(p.id);
         const defaultMat: "MS" | "SS" =
           p.frame_material === "SS" && combinedMats.includes("SS")
             ? "SS"
@@ -313,6 +388,7 @@ export const getPublicCatalogSnapshot = cache(
           name: p.name,
           category: canonicalizeCategoryName(p.category, base.categories),
           product_type: p.product_type,
+          ...(p.model_group ? { model_group: p.model_group } : {}),
           base_length_ft: p.base_length_ft != null ? Number(p.base_length_ft) : null,
           base_width_ft: p.base_width_ft != null ? Number(p.base_width_ft) : null,
           ...(p.base_height_ft != null
@@ -329,10 +405,12 @@ export const getPublicCatalogSnapshot = cache(
           material_tags: p.material_tags || [],
           available_materials: combinedMats,
           available_builds: builds ? [...builds] : [],
+          available_sizes: sizes ? [...sizes] : [],
           surface_codes: surfs ? [...surfs] : [],
           ...(bulkMoqByType.has(p.product_type)
             ? { moq_qty: bulkMoqByType.get(p.product_type) ?? null }
             : {}),
+          created_at: p.created_at ?? null,
         };
       });
 
@@ -351,6 +429,43 @@ export const getPublicCatalogProducts = cache(async (): Promise<CatalogProduct[]
   const { products } = await getPublicCatalogSnapshot();
   return products;
 });
+
+/**
+ * Paginated, filtered, model-grouped catalog query built for 1,000–10,000 product scale.
+ */
+export const queryPublicCatalogPage = cache(
+  async (options: {
+    page?: number;
+    pageSize?: number;
+    filters?: CatalogFilterState;
+  } = {}): Promise<CatalogPageResult> => {
+    const page = Math.max(1, Math.trunc(options.page ?? 1));
+    const pageSize = Math.max(1, Math.min(120, Math.trunc(options.pageSize ?? 24)));
+    const filters: CatalogFilterState = {
+      grouped: true,
+      ...(options.filters ?? {}),
+    };
+
+    const { products, revision } = await getPublicCatalogSnapshot();
+    const availableSizes = extractCatalogAvailableSizes(products);
+    const filtered = filterAndSortCatalog(products, filters);
+    const totalCount = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const offset = (safePage - 1) * pageSize;
+
+    return {
+      products: filtered.slice(offset, offset + pageSize),
+      totalCount,
+      page: safePage,
+      pageSize,
+      totalPages,
+      hasMore: offset + pageSize < totalCount,
+      availableSizes,
+      revision,
+    };
+  }
+);
 
 /**
  * Cached published variants for a product model, deduplicated per request.
