@@ -1017,3 +1017,11 @@
   - **Docs & Tests (`docs/SUPABASE_AI_PRODUCT_CONTRACT.md`, `tests/admin-console-v2.test.ts`)**: Documented external ChatGPT/Supabase product creation/update contract and added focused regression tests.
 - **Database Migrations Applied Yet:** None required (existing live schema reused; zero selling prices altered).
 - **Production Deployment:** Held on preview branch pending owner manual review and approval.
+
+---
+
+## Consolidated Production Branch (`Architectural-+-industrial-premium`)
+- **Date:** 2026-12-19
+- **Status:** Consolidated & Validated (full `vitest`: 34 active files / 173 passed tests, `eslint` 0 errors, `tsc --noEmit` 0 errors, `next build` 105/105 routes) — **NOT auto-deployed** (awaiting owner manual deploy).
+- **Backup Refs (local):** `backup/arch-pre-consolidation-20261219` (`33e6cb7`), `backup/pdp-wholesale-20261219` (`10b056b`), `backup/admin-console-v2-20261219` (`18fedd7`), `backup/ga4-fix-20261219` (`cc80f87`).
+- **Integrated Branches:** `feat/pdp-wholesale-upgrade` (`10b056b`), `feat/admin-console-v2` (`18fedd7`), `fix/ga4-tracking-audit` (`cc80f87`) — zero merge conflicts; aligned stale H1/label assertions in `tests/catalog-performance.test.ts` with the upgraded PDP layout.

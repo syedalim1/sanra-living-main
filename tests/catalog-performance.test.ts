@@ -683,14 +683,14 @@ describe("Brand identity, favicon assets & mobile product page layout", () => {
       path.join(process.cwd(), "components/VariantConfigurator.tsx"),
       "utf8"
     );
-    expect(src).toContain("text-xl sm:text-2xl lg:text-[28px] font-bold");
+    expect(src).toContain("text-2xl sm:text-[28px] lg:text-[32px] font-bold");
     expect(src).toContain('objectFit="contain"');
     const titleIdx = src.indexOf("<h1");
-    const priceIdx = src.indexOf("Selected Price");
+    const priceIdx = src.indexOf("Current Selected Price");
     const qtyIdx = src.indexOf("Minimum order quantity:");
     const totalIdx = src.indexOf("Total Estimated Price");
-    const whatsappBtnIdx = src.indexOf("Get WhatsApp Quote");
-    const specsIdx = src.indexOf("Product Specifications");
+    const whatsappBtnIdx = src.indexOf("WhatsApp Enquiry");
+    const specsIdx = src.indexOf("Product Specifications &amp; Advanced Details");
     const warrantyIdx = src.indexOf("Delivery &amp; Warranty Information");
     const relatedIdx = src.indexOf("Related Products");
 
