@@ -39,6 +39,10 @@ export function simplifyProductName(
   const isMsOnly = availableMaterials.length === 1 && availableMaterials[0] === "MS";
 
   let clean = name
+    .replace(/\s*\|\s*.*$/g, "")
+    .replace(/\s*[–—-]\s*\d+(?:\.\d+)?\s*[×xX]\s*\d+(?:\.\d+)?\s*(?:ft|feet|in|inch|cm|mm)\b.*$/i, "")
+    .replace(/\s*[–—-]\s*Standard\s*$/i, "")
+    .replace(/\s*\(\s*\d+(?:\.\d+)?\s*[×xX]\s*\d+(?:\.\d+)?\s*(?:ft|feet)\s*\)\s*$/i, "")
     .replace(/^Curved\s+Frame\s+/i, "")
     .replace(/\s+with\s+Wooden\s+Seat$/i, "")
     .replace(/\s+Round\s+Seat(?=\s+Dining\s+Chair)/i, "")
@@ -94,6 +98,97 @@ export function formatQualityOptionLabel(
     return "Premium — Rubberwood";
   }
   return label || "Standard";
+}
+
+export interface CustomerMaterialDisplay {
+  heading: string;
+  actualName: string;
+  subtitle: string | null;
+}
+
+/**
+ * Beginner-friendly labels for seat/tabletop selection buttons.
+ * Uses factual material names only — zero unverified quality/waterproof/strength claims.
+ */
+export function formatCustomerMaterialInfo(
+  surfaceCode?: string | null,
+  surfaceLabel?: string | null
+): CustomerMaterialDisplay {
+  const code = (surfaceCode ?? "").trim().toUpperCase();
+  const label = (surfaceLabel ?? "").trim();
+  const lower = label.toLowerCase();
+
+  if (code === "PARTICLE_BOARD" || lower === "particle board") {
+    return {
+      heading: "STANDARD",
+      actualName: "Particle Board",
+      subtitle: "Budget-friendly choice",
+    };
+  }
+  if (code === "RUBBERWOOD" || lower === "rubberwood") {
+    return {
+      heading: "PREMIUM",
+      actualName: "Rubberwood",
+      subtitle: "Natural solid wood",
+    };
+  }
+  if (code === "PLYWOOD" || lower === "plywood") {
+    return {
+      heading: "PLYWOOD",
+      actualName: "Plywood",
+      subtitle: "Plywood option",
+    };
+  }
+  if (code === "GRANITE" || lower === "granite") {
+    return {
+      heading: "GRANITE",
+      actualName: "Granite",
+      subtitle: "Granite Top",
+    };
+  }
+  if (code === "FRAME_ONLY" || lower === "frame only") {
+    return {
+      heading: "FRAME ONLY",
+      actualName: "Steel frame without tabletop",
+      subtitle: null,
+    };
+  }
+  if (code === "CUSHION_UPHOLSTERY" || lower.includes("cushion")) {
+    return {
+      heading: "CUSHION",
+      actualName: label || "Cushion / Upholstery",
+      subtitle: null,
+    };
+  }
+  if (code === "METAL_SEAT" || lower.includes("metal seat")) {
+    return {
+      heading: "METAL SEAT",
+      actualName: label || "Metal Seat",
+      subtitle: null,
+    };
+  }
+  return {
+    heading: (label || "STANDARD").toUpperCase(),
+    actualName: label || "Standard",
+    subtitle: null,
+  };
+}
+
+/**
+ * Formats table/furniture size labels in plain customer-friendly wording.
+ */
+export function formatFriendlySizeLabel(
+  sizeCode?: string | null,
+  sizeLabel?: string | null
+): string {
+  const code = (sizeCode ?? "").trim().toUpperCase();
+  const raw = (sizeLabel ?? "").trim();
+  if (code === "CUSTOM" || raw.toLowerCase() === "custom") return "Custom Size";
+  if (!raw || code === "STANDARD" && raw.toLowerCase() === "standard") return "Standard";
+  return raw
+    .replace(/\s*[xX]\s*/g, " × ")
+    .replace(/\bft\b\.?$/i, "Feet")
+    .trim();
 }
 
 /**

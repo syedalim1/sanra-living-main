@@ -29,12 +29,32 @@ const ProductCard = memo(function ProductCard({
     ? [product.default_frame_material]
     : ["MS"];
 
+  const orderedMaterials: Array<"MS" | "SS"> = [
+    ...(materials.includes("MS") ? (["MS"] as const) : []),
+    ...(materials.includes("SS") ? (["SS"] as const) : []),
+  ];
+
+  const hasUsableMs = Boolean(
+    product.ms_main_image_url &&
+      !product.ms_main_image_url.includes("product-placeholder.svg")
+  ) || Boolean(product.ms_gallery_images?.some((u) => u && !u.includes("product-placeholder.svg")));
+  const hasUsableSs = Boolean(
+    product.ss_main_image_url &&
+      !product.ss_main_image_url.includes("product-placeholder.svg")
+  ) || Boolean(product.ss_gallery_images?.some((u) => u && !u.includes("product-placeholder.svg")));
+
+  // Default image rule:
+  // - Explicit SS/MS filter -> always show that material (never substitute wrong material).
+  // - MS + SS available -> MS by default when MS photo exists; otherwise avoid blank placeholder if only verified SS photo exists.
+  // - Single material -> that material.
   const selectedMaterial: "MS" | "SS" =
-    preferredMaterial && materials.includes(preferredMaterial)
+    preferredMaterial && orderedMaterials.includes(preferredMaterial)
       ? preferredMaterial
-      : product.default_frame_material && materials.includes(product.default_frame_material)
-      ? product.default_frame_material
-      : materials[0];
+      : orderedMaterials.includes("MS") && (hasUsableMs || !hasUsableSs)
+        ? "MS"
+        : orderedMaterials.includes("SS")
+          ? "SS"
+          : "MS";
 
   const image = resolveMaterialMainImage({
     material: selectedMaterial,
@@ -47,7 +67,7 @@ const ProductCard = memo(function ProductCard({
     imageReviewRequired: product.image_review_required,
   });
 
-  const shortName = simplifyProductName(product.name, materials);
+  const shortName = simplifyProductName(product.name, orderedMaterials);
   const displayName = preferredMaterial
     ? resolveMaterialConsistentTitle(shortName, selectedMaterial)
     : shortName;
@@ -55,14 +75,10 @@ const ProductCard = memo(function ProductCard({
   const baseHref = productPath(product.sku);
   const href = preferredMaterial ? `${baseHref}?material=${selectedMaterial}` : baseHref;
 
-  const variantHint = [
-    product.grouped_variants_count && product.grouped_variants_count > 1
-      ? `${product.grouped_variants_count} designs`
-      : null,
-    ...materials.map((m) => (m === "SS" ? "Stainless Steel" : "Mild Steel")),
-  ]
-    .filter(Boolean)
+  const variantHint = orderedMaterials
+    .map((m) => (m === "SS" ? "Stainless Steel" : "Mild Steel"))
     .join(" · ");
+  const hasValidFromPrice = product.from_price != null && product.from_price > 0;
 
   return (
     <article className="h-full">
@@ -96,18 +112,14 @@ const ProductCard = memo(function ProductCard({
           <div className="mt-auto space-y-2.5 pt-1">
             <div>
               <strong className="block text-[15px] sm:text-[17px] font-bold tracking-tight text-[#111111]">
-                {product.from_price == null
+                {!hasValidFromPrice
                   ? "Request Quote"
-                  : `From ₹${product.from_price.toLocaleString("en-IN")}`}
+                  : `From ₹${product.from_price!.toLocaleString("en-IN")}`}
               </strong>
               <span className="block text-[11px] text-[var(--muted)] leading-tight mt-0.5">
-                {product.from_price != null
-                  ? product.moq_qty != null && product.moq_qty > 1
-                    ? `GST extra · Min ${product.moq_qty} pcs`
-                    : "GST extra"
-                  : product.moq_qty != null && product.moq_qty > 1
-                    ? `Min ${product.moq_qty} pcs`
-                    : "Made to order"}
+                {hasValidFromPrice
+                  ? "GST extra"
+                  : "Made to order"}
               </span>
             </div>
 

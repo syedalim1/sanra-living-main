@@ -71,6 +71,11 @@ type PublicProduct = {
   frame_material?: string | null;
   available_frame_materials?: Array<"MS" | "SS">;
   short_description?: string | null;
+  combo_config?: {
+    set_configuration?: string;
+    seating_type?: string;
+    chair_quantity?: number;
+  } | null;
   is_knockdown_available: boolean;
   warranty_text: string;
   main_image_url: string;
@@ -560,6 +565,23 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
         ),
       }));
       relatedSets = extras?.relatedSets ?? [];
+      if (extras?.comboConfig && product) {
+        product.combo_config = {
+          set_configuration:
+            typeof extras.comboConfig.set_configuration === "string"
+              ? extras.comboConfig.set_configuration
+              : undefined,
+          seating_type:
+            typeof extras.comboConfig.seating_type === "string"
+              ? extras.comboConfig.seating_type
+              : undefined,
+          chair_quantity:
+            extras.comboConfig.chair_quantity != null &&
+            Number.isFinite(Number(extras.comboConfig.chair_quantity))
+              ? Number(extras.comboConfig.chair_quantity)
+              : undefined,
+        };
+      }
     } catch {
       // Keep defaults
     }
@@ -581,9 +603,10 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   }
 
   const canonicalUrl = productUrl(product.sku);
+  const displayProductName = product.name;
   const productJsonLd = buildProductStructuredData({
     sku: product.sku,
-    name: seoH1 || product.name,
+    name: displayProductName,
     description: product.short_description ?? null,
     category: product.category,
     canonicalUrl,

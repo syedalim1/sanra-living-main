@@ -30,6 +30,7 @@ import { logoutAction } from "@/app/admin/login/actions";
 const PRIMARY_NAV_ITEMS = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard, exact: true },
   { label: "Products", href: "/admin/products", icon: Package },
+  { label: "Pricing Manager", href: "/admin/products/pricing-manager", icon: FileSpreadsheet },
   { label: "Quick Prices", href: "/admin/products/quick-prices", icon: SlidersHorizontal },
   { label: "Enquiries", href: "/admin/leads", icon: Users, badgeKey: "leads" },
   { label: "Orders", href: "/admin/orders", icon: ClipboardList },

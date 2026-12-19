@@ -667,7 +667,7 @@ export const getCachedProductPageExtras = cache(
       async () => {
         const categories = await getCatalogCategories();
         const categoryMatches = getCategoryMatchValues(category, categories);
-        const [vRes, availRes, bulkRes, relRes, setLinksRes] = await Promise.all([
+        const [vRes, availRes, bulkRes, relRes, setLinksRes, pricingRuleRes] = await Promise.all([
           supabaseServer
             .from("product_visual_variants")
             .select("top_material_code, frame_color, preview_image_url, size_option, selection_key")
@@ -694,6 +694,13 @@ export const getCachedProductPageExtras = cache(
                 .from("product_set_items")
                 .select("set_id")
                 .eq("product_id", productId)
+            : Promise.resolve({ data: null }),
+          rawProductType === "CHAIR_TABLE_SET" || rawProductType === "BENCH_DESK"
+            ? supabaseServer
+                .from("product_pricing_rules")
+                .select("combo_config")
+                .eq("product_id", productId)
+                .maybeSingle()
             : Promise.resolve({ data: null }),
         ]);
 
@@ -729,6 +736,12 @@ export const getCachedProductPageExtras = cache(
             : null,
           relatedProducts: relRes.data ?? [],
           relatedSets: setRows as Array<{ sku: string; name: string }>,
+          comboConfig:
+            pricingRuleRes.data &&
+            typeof (pricingRuleRes.data as { combo_config?: unknown }).combo_config === "object" &&
+            (pricingRuleRes.data as { combo_config?: unknown }).combo_config !== null
+              ? ((pricingRuleRes.data as { combo_config: Record<string, unknown> }).combo_config)
+              : null,
         };
       },
       ["sanra-product-extras", productId, category, engineProductType],

@@ -341,7 +341,7 @@ export default function EnquiryBasketClient() {
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[10px] font-mono font-bold text-neutral-500">
-                      {item.sku}
+                      {item.variant_code || item.sku}
                     </span>
                     <Link
                       href={`/products/${encodeURIComponent(item.sku.toLowerCase())}?material=${item.frame_material.toLowerCase().includes("stainless") ? "SS" : "MS"}`}
@@ -564,7 +564,7 @@ export default function EnquiryBasketClient() {
             type="button"
             disabled={submitting !== null || loading}
             onClick={() => submitQuote("WHATSAPP")}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#111111] text-white text-xs font-bold hover:bg-neutral-800 disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#15803d] text-white text-xs font-bold hover:bg-[#166534] disabled:opacity-50"
           >
             {submitting === "whatsapp" ? (
               <Loader2 className="w-4 h-4 animate-spin" />

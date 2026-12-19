@@ -5,7 +5,10 @@ import path from "node:path";
 import {
   buildProductQuoteWhatsAppMessage,
   clampWholesaleQuantity,
+  formatCustomerMaterialInfo,
+  formatFriendlySizeLabel,
   formatQualityOptionLabel,
+  simplifyProductName,
 } from "../lib/materialDisplay";
 import {
   evaluatePublicScheduleAtQuantity,
@@ -111,5 +114,28 @@ describe("Wholesale catalogue & product detail redesign", () => {
     expect(configuratorSrc).toContain("Minimum order quantity:");
     expect(configuratorSrc).toContain("Total Estimated Price");
     expect(configuratorSrc).toContain("md:hidden fixed inset-x-0 bottom-0");
+  });
+
+  it("formats beginner-friendly material cards, friendly sizes, and clean short titles", () => {
+    expect(formatCustomerMaterialInfo("PARTICLE_BOARD", "Particle Board")).toEqual({
+      heading: "STANDARD",
+      actualName: "Particle Board",
+      subtitle: "Budget-friendly choice",
+    });
+    expect(formatCustomerMaterialInfo("RUBBERWOOD", "Rubberwood")).toEqual({
+      heading: "PREMIUM",
+      actualName: "Rubberwood",
+      subtitle: "Natural solid wood",
+    });
+    expect(formatCustomerMaterialInfo("FRAME_ONLY", "Frame Only")).toEqual({
+      heading: "FRAME ONLY",
+      actualName: "Steel frame without tabletop",
+      subtitle: null,
+    });
+    expect(formatFriendlySizeLabel("3x2", "3 × 2 ft")).toBe("3 × 2 Feet");
+    expect(formatFriendlySizeLabel("CUSTOM", "Custom")).toBe("Custom Size");
+    expect(simplifyProductName("Ladder-Support Dining Table – 3 × 2 Feet | Particle Board Top", ["SS"])).toBe(
+      "Ladder-Support Dining Table"
+    );
   });
 });

@@ -12,6 +12,9 @@ export interface EnquiryBasketItem {
   surface_code?: string | null;
   size: string;
   quantity: number;
+  unit_price?: number | null;
+  price_basis?: "GST_INCLUSIVE" | "GST_EXCLUSIVE" | null;
+  gst_rate?: number | null;
   image_url?: string | null;
   product_url: string;
   added_at: string;

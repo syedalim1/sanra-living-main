@@ -17,6 +17,8 @@ import { formatDimensionsSummary, type DimensionUnitsMap } from "@/lib/dimension
 import { resolveMaterialGallery, resolveVariantImage } from "@/lib/media/materialImages";
 import {
   buildProductQuoteWhatsAppMessage,
+  formatCustomerMaterialInfo,
+  formatFriendlySizeLabel,
   formatMaterialLabel,
   formatQualityOptionLabel,
   isGenericSurfaceVariant,
@@ -59,6 +61,11 @@ export interface VariantConfiguratorProduct {
   top_category_images?: Record<string, string> | null;
   short_description: string | null;
   warranty_text: string;
+  combo_config?: {
+    set_configuration?: string;
+    seating_type?: string;
+    chair_quantity?: number;
+  } | null;
   use_cases?: string[];
   seo_h1?: string | null;
   image_alt_text?: string | null;
@@ -236,8 +243,20 @@ export default function VariantConfigurator({
     [sizePool]
   );
 
+  const hasMsProductPhoto = Boolean(
+    (product.ms_main_image_url && !product.ms_main_image_url.includes("product-placeholder.svg")) ||
+      product.ms_gallery_images?.some((u) => u && !u.includes("product-placeholder.svg"))
+  );
+  const hasSsProductPhoto = Boolean(
+    (product.ss_main_image_url && !product.ss_main_image_url.includes("product-placeholder.svg")) ||
+      product.ss_gallery_images?.some((u) => u && !u.includes("product-placeholder.svg"))
+  );
+
   const defaultMaterial = useMemo<"SS" | "MS">(() => {
     if (initialMaterial && materialsForSize.includes(initialMaterial)) return initialMaterial;
+    if (materialsForSize.includes("MS") && (hasMsProductPhoto || !hasSsProductPhoto)) {
+      return "MS";
+    }
     if (
       startingPriceVariant &&
       materialsForSize.includes(startingPriceVariant.frame_material)
@@ -247,7 +266,15 @@ export default function VariantConfigurator({
     const prodDefault = product.frame_material === "SS" ? "SS" : "MS";
     if (materialsForSize.includes(prodDefault)) return prodDefault;
     return materialsForSize[0] ?? allMaterials[0] ?? "MS";
-  }, [initialMaterial, startingPriceVariant, materialsForSize, allMaterials, product.frame_material]);
+  }, [
+    initialMaterial,
+    startingPriceVariant,
+    materialsForSize,
+    allMaterials,
+    product.frame_material,
+    hasMsProductPhoto,
+    hasSsProductPhoto,
+  ]);
 
   const [selectedMaterial, setSelectedMaterial] = useState<"SS" | "MS">(defaultMaterial);
   const effectiveMaterial: "SS" | "MS" = materialsForSize.includes(selectedMaterial)
@@ -512,10 +539,18 @@ export default function VariantConfigurator({
   );
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
   const activeImage =
     selectedImage && gallery.includes(selectedImage)
       ? selectedImage
       : primaryMaterialImage;
+  const activeImageIndex = Math.max(0, gallery.indexOf(activeImage));
+
+  function stepGallery(delta: number) {
+    if (gallery.length <= 1) return;
+    const nextIdx = (activeImageIndex + delta + gallery.length) % gallery.length;
+    setSelectedImage(gallery[nextIdx]);
+  }
 
   const dimensionsSummary = useMemo(
     () =>
@@ -530,8 +565,8 @@ export default function VariantConfigurator({
   );
 
   const buildVariantIds = useMemo(
-    () => buildOptions.map(({ variant }) => variant.id),
-    [buildOptions]
+    () => [...new Set(materialSizeVariants.map((v) => v.id))],
+    [materialSizeVariants]
   );
 
   const siblingMaterialVariantIds = useMemo(() => {
@@ -638,7 +673,8 @@ export default function VariantConfigurator({
   const isSpecialBulk =
     specialQuoteQty != null && quantity >= specialQuoteQty;
 
-  const shortTitle = simplifyProductName(product.seo_h1 || product.name, allMaterials);
+  // Never let outdated seo_h1 override the authoritative clean product display name.
+  const shortTitle = simplifyProductName(product.name, allMaterials);
   const displayTitle = resolveMaterialConsistentTitle(shortTitle, effectiveMaterial);
   const materialLabel = formatMaterialLabel(effectiveMaterial);
   const realQualities = qualityOptions.filter((q) => q.rawLabel !== "Standard");
@@ -655,8 +691,48 @@ export default function VariantConfigurator({
     sizes.length > 1 || (sizes.length === 1 && sizes[0].code !== "STANDARD");
   const selectedSizeDisplay =
     activeVariant?.size_label && activeVariant.size_code !== "STANDARD"
-      ? activeVariant.size_label
+      ? formatFriendlySizeLabel(activeVariant.size_code, activeVariant.size_label)
       : dimensionsSummary || activeVariant?.size_label || "Standard";
+  const hasValidUnitPrice = Boolean(
+    activePrice &&
+      !activePrice.requires_quote &&
+      !isBelowMoq &&
+      activePrice.unit_price != null &&
+      activePrice.unit_price > 0
+  );
+  const comboSummary =
+    product.combo_config?.set_configuration?.trim() ||
+    (product.combo_config?.chair_quantity && product.combo_config.chair_quantity > 0
+      ? `1 Table + ${product.combo_config.chair_quantity} ${product.combo_config.seating_type || "Chairs"}`
+      : null);
+
+  function priceForQualityOption(surfaceRawLabel: string): VariantPriceResponse | undefined {
+    const matches = materialSizeVariants.filter(
+      (v) => (v.surface_label ?? "Standard") === surfaceRawLabel
+    );
+    const preferred =
+      matches.find((v) => v.build_category_label === effectiveBuild) ??
+      matches.find((v) => v.build_category_label === "Standard") ??
+      matches[0];
+    return preferred ? priceForVariant(preferred.id) : undefined;
+  }
+
+  function frameThumbFor(mat: "MS" | "SS"): string | null {
+    const url = mat === "SS" ? product.ss_main_image_url : product.ms_main_image_url;
+    if (url && !url.includes("product-placeholder.svg")) return url;
+    const gal = mat === "SS" ? product.ss_gallery_images : product.ms_gallery_images;
+    const first = gal?.find((u) => u && !u.includes("product-placeholder.svg"));
+    if (first) return first;
+    if (
+      !product.image_review_required &&
+      product.frame_material?.toUpperCase() === mat &&
+      product.main_image_url &&
+      !product.main_image_url.includes("product-placeholder.svg")
+    ) {
+      return product.main_image_url;
+    }
+    return null;
+  }
 
   function handleAddToEnquiryList() {
     if (!activeVariant) return;
@@ -669,8 +745,11 @@ export default function VariantConfigurator({
       build_category: activeVariant.build_category_label,
       surface: activeVariant.surface_label,
       surface_code: activeVariant.surface_code ?? null,
-      size: activeVariant.size_label,
+      size: selectedSizeDisplay,
       quantity,
+      unit_price: hasValidUnitPrice ? activePrice?.unit_price ?? null : null,
+      price_basis: hasValidUnitPrice ? activePrice?.price_basis ?? null : null,
+      gst_rate: hasValidUnitPrice ? activePrice?.gst_rate ?? null : null,
       image_url: activeImage,
       product_url: `${window.location.origin}/products/${encodeURIComponent(product.sku.toLowerCase())}?material=${effectiveMaterial}`,
       added_at: new Date().toISOString(),
@@ -734,11 +813,24 @@ export default function VariantConfigurator({
   }
 
   return (
-    <div data-variant-configurator className="space-y-8 sm:space-y-10 pb-24 md:pb-8">
+    <div data-variant-configurator className="space-y-8 sm:space-y-10 pb-28 md:pb-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-start">
-        {/* 1. Product Image Gallery */}
+        {/* 1. Large Product Image & Swipeable Gallery */}
         <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
-          <div className="relative border border-[var(--line)] bg-[#F6F5F1] p-3 sm:p-5">
+          <div
+            className="relative border border-[var(--line)] bg-[#F6F5F1] p-3 sm:p-5 select-none touch-pan-y"
+            onTouchStart={(e) => {
+              touchStartXRef.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startX = touchStartXRef.current;
+              touchStartXRef.current = null;
+              if (startX == null || gallery.length <= 1) return;
+              const endX = e.changedTouches[0]?.clientX ?? startX;
+              const diff = startX - endX;
+              if (Math.abs(diff) > 40) stepGallery(diff > 0 ? 1 : -1);
+            }}
+          >
             <WatermarkedImage
               src={activeImage}
               alt={`${product.image_alt_text || displayTitle} (${materialLabel})`}
@@ -748,6 +840,29 @@ export default function VariantConfigurator({
               priority
               className="bg-transparent"
             />
+            {gallery.length > 1 && (
+              <div className="absolute inset-x-2 bottom-2 flex items-center justify-between pointer-events-none">
+                <button
+                  type="button"
+                  aria-label="Previous image"
+                  onClick={() => stepGallery(-1)}
+                  className="pointer-events-auto w-9 h-9 bg-white/90 border border-[var(--line)] text-[#111111] text-base font-bold flex items-center justify-center hover:border-[#111111] cursor-pointer"
+                >
+                  ‹
+                </button>
+                <span className="px-2 py-0.5 bg-white/90 border border-[var(--line)] text-[11px] font-semibold text-[#111111]">
+                  {activeImageIndex + 1} / {gallery.length}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Next image"
+                  onClick={() => stepGallery(1)}
+                  className="pointer-events-auto w-9 h-9 bg-white/90 border border-[var(--line)] text-[#111111] text-base font-bold flex items-center justify-center hover:border-[#111111] cursor-pointer"
+                >
+                  ›
+                </button>
+              </div>
+            )}
           </div>
           {gallery.length > 1 && (
             <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -776,170 +891,63 @@ export default function VariantConfigurator({
           )}
         </div>
 
-        {/* Right Column: Exact Purchase Sequence (2 -> 8) */}
+        {/* Right Column: Clean Mobile-First Selection Sequence */}
         <div className="lg:col-span-6 space-y-5">
-          {/* 2. Product Title */}
-          <div className="border-b border-[var(--line)] pb-4">
-            <p className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider">
-              {product.category} · <span className="font-mono text-[#111111]">{product.sku}</span>
-            </p>
-            <h1 className="text-xl sm:text-2xl lg:text-[28px] font-bold leading-snug tracking-tight text-[#111111] mt-1.5">
+          {/* 2. Short Product Title */}
+          <div className="space-y-1.5">
+            <h1 className="text-2xl sm:text-[28px] lg:text-[32px] font-bold leading-tight tracking-tight text-[#111111]">
               {displayTitle}
             </h1>
+            {comboSummary && (
+              <p className="text-sm font-semibold text-[#111111]">
+                Includes: {comboSummary}
+              </p>
+            )}
           </div>
 
-          {/* 3. Size Selection */}
-          {sizes.length > 1 ? (
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                Size
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {sizes.map((s) => {
-                  const isSelected = effectiveSize === s.code;
-                  return (
-                    <button
-                      key={s.code}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => handleSelectSize(s.code)}
-                      className={`min-h-[46px] px-4 py-2.5 border text-sm font-semibold transition-colors cursor-pointer ${
-                        isSelected
-                          ? "border-[#111111] bg-[#111111] text-white"
-                          : "border-neutral-300 bg-white text-[#111111] hover:border-[#111111]"
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : sizes.length === 1 && sizes[0].code !== "STANDARD" ? (
-            <div className="flex items-center justify-between py-2 border-b border-[var(--line)] text-sm">
-              <span className="text-[var(--muted)] font-medium">Size</span>
-              <span className="font-semibold text-[#111111]">{sizes[0].label}</span>
-            </div>
-          ) : null}
-
-          {/* 4. Tabletop or Seat Quality Selection (plus Frame Material when multiple) */}
-          {(realQualities.length > 0 || allMaterials.length > 1) && (
-            <div className="space-y-4">
-              {allMaterials.length > 1 && (
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                    Frame Material
-                  </label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {materialsForSize.map((mat) => {
-                      const isSelected = effectiveMaterial === mat;
-                      return (
-                        <button
-                          key={mat}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => handleSelectMaterial(mat)}
-                          className={`min-h-[46px] px-4 py-2.5 border text-left text-sm font-semibold transition-colors cursor-pointer ${
-                            isSelected
-                              ? "border-[#111111] bg-[#111111] text-white"
-                              : "border-neutral-300 bg-white text-[#111111] hover:border-[#111111]"
-                          }`}
-                        >
-                          {formatMaterialLabel(mat)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {realQualities.length > 1 ? (
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                    {product.product_type === "CHAIR" ? "Seat Quality" : "Tabletop Quality"}
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {realQualities.map((q) => {
-                      const isSelected = effectiveSurface === q.rawLabel;
-                      return (
-                        <button
-                          key={q.rawLabel}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => handleSelectSurface(q.rawLabel, q.surfacePhoto)}
-                          className={`min-h-[48px] px-4 py-2.5 border text-left text-sm font-semibold transition-colors cursor-pointer ${
-                            isSelected
-                              ? "border-[#111111] bg-[#111111] text-white"
-                              : "border-neutral-300 bg-white text-[#111111] hover:border-[#111111]"
-                          }`}
-                        >
-                          {q.qualityLabel}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : realQualities.length === 1 ? (
-                <div className="flex items-center justify-between py-2 border-b border-[var(--line)] text-sm">
-                  <span className="text-[var(--muted)] font-medium">
-                    {product.product_type === "CHAIR" ? "Seat Quality" : "Tabletop Quality"}
-                  </span>
-                  <span className="font-semibold text-[#111111]">{realQualities[0].qualityLabel}</span>
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          {/* 5. Selected Price Per Piece */}
-          <div className="p-4 border border-[var(--line)] bg-[#F9F8F5] space-y-1">
+          {/* 3. Current Selected Price */}
+          <div className="py-3.5 border-y border-[var(--line)] space-y-1">
             {loadingPrices && !activePrice ? (
               <p className="text-sm font-medium text-[var(--muted)]">
                 Calculating price...
               </p>
-            ) : activePrice &&
-              !activePrice.requires_quote &&
-              !isBelowMoq &&
-              activePrice.unit_price != null ? (
+            ) : hasValidUnitPrice && activePrice?.unit_price != null ? (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                    Selected Price
-                  </p>
-                  {activeVariant && (
-                    <span className="text-[11px] font-mono text-[var(--muted)]">
-                      SKU: {activeVariant.variant_code}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-bold text-[#111111] tracking-tight">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <span className="text-3xl sm:text-4xl font-bold text-[#111111] tracking-tight">
                     ₹{activePrice.unit_price.toLocaleString("en-IN")}
                   </span>
                   <span className="text-sm font-medium text-[var(--muted)]">/ piece</span>
+                  {(buildOptions.length > 1 || effectiveBuild !== "Standard") && (
+                    <span className="text-xs font-semibold px-2 py-0.5 border border-[var(--line)] bg-[#F6F5F1] text-[#111111]">
+                      {effectiveBuild} Build
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-[var(--muted)]">
                   {activePrice.price_basis === "GST_INCLUSIVE"
                     ? `Incl. ${activePrice.gst_rate ?? 18}% GST`
                     : "GST extra"}
                   {" · "}
-                  {activePrice.availability === "IN_STOCK" ? "Ready Stock" : "Made to order"}
+                  {activePrice.availability === "IN_STOCK" ? "In stock" : "Made to order"}
                   {activePrice.lead_time_days
-                    ? ` · Dispatch ${activePrice.lead_time_days}d`
+                    ? ` · ${activePrice.lead_time_days}d dispatch`
                     : ""}
+                  {activeVariant ? ` · ${activeVariant.variant_code}` : ""}
                 </p>
               </>
             ) : (
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-[var(--rust)] shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-semibold text-[#111111]">
+                  <p className="text-base font-bold text-[#111111]">
                     {isBelowMoq
                       ? "Custom Quotation Required (Below MOQ)"
-                      : "Quotation on Request"}
+                      : "Request Quote"}
                   </p>
                   <p className="text-xs text-[var(--muted)] mt-0.5">
                     {isBelowMoq
-                      ? `Standard wholesale price applies from ${minOrderQty} pcs. Request a custom factory quotation on WhatsApp for ${quantity} pcs.`
+                      ? `Standard wholesale pricing starts from ${minOrderQty} pcs. Ask on WhatsApp for ${quantity} pcs.`
                       : isSpecialBulk
                         ? `Orders of ${specialQuoteQty}+ pieces qualify for custom bulk pricing.`
                         : "Request a direct factory quotation on WhatsApp."}
@@ -949,18 +957,185 @@ export default function VariantConfigurator({
             )}
           </div>
 
-          {/* 6. Minimum Order Quantity and Quantity Selector */}
+          {/* 4. Smart Frame Material Visual Cards */}
+          {allMaterials.length > 1 ? (
+            <div className="space-y-2.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                Frame Material
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {(["MS", "SS"] as const)
+                  .filter((mat) => allMaterials.includes(mat))
+                  .map((mat) => {
+                    const availableForSize = materialsForSize.includes(mat);
+                    const isSelected = effectiveMaterial === mat;
+                    const thumb = frameThumbFor(mat);
+                    return (
+                      <button
+                        key={mat}
+                        type="button"
+                        aria-pressed={isSelected}
+                        disabled={!availableForSize}
+                        onClick={() => handleSelectMaterial(mat)}
+                        className={`flex items-center gap-3 p-2.5 border text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                          isSelected
+                            ? "border-[#111111] ring-1 ring-[#111111] bg-[#F6F5F1]"
+                            : "border-neutral-300 bg-white hover:border-[#111111]"
+                        }`}
+                      >
+                        <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 border border-[var(--line)] bg-white overflow-hidden flex items-center justify-center">
+                          {thumb ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={thumb}
+                              alt={mat === "SS" ? "Stainless Steel frame" : "Mild Steel frame"}
+                              className="w-full h-full object-contain"
+                            />
+                          ) : (
+                            <span className="text-[9px] font-semibold text-[var(--muted)] text-center px-1 leading-tight">
+                              Photo soon
+                            </span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-xs sm:text-sm font-bold tracking-wide text-[#111111]">
+                            {mat === "SS" ? "STAINLESS STEEL" : "MILD STEEL"}
+                          </span>
+                          <span className="block text-[11px] text-[var(--muted)] mt-0.5">
+                            {mat === "SS" ? "Silver finish" : "Black finish"}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between py-2 border-b border-[var(--line)] text-sm">
+              <span className="text-[var(--muted)] font-medium">Frame Material</span>
+              <span className="font-semibold text-[#111111]">
+                {effectiveMaterial === "SS"
+                  ? "Stainless Steel (Silver finish)"
+                  : "Mild Steel (Black finish)"}
+              </span>
+            </div>
+          )}
+
+          {/* 5. Size Selection (Tables / Dining Sets / Multi-size) */}
+          {sizes.length > 1 ? (
+            <div className="space-y-2.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                {product.product_type === "TABLE" ? "Table Size" : "Size"}
+              </label>
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+                {sizes.map((s) => {
+                  const isSelected = effectiveSize === s.code;
+                  return (
+                    <button
+                      key={s.code}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => handleSelectSize(s.code)}
+                      className={`min-h-[48px] px-4 py-2.5 border text-sm font-semibold transition-colors cursor-pointer ${
+                        isSelected
+                          ? "border-[#111111] bg-[#111111] text-white"
+                          : "border-neutral-300 bg-white text-[#111111] hover:border-[#111111]"
+                      }`}
+                    >
+                      {formatFriendlySizeLabel(s.code, s.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : sizes.length === 1 && sizes[0].code !== "STANDARD" ? (
+            <div className="flex items-center justify-between py-2 border-b border-[var(--line)] text-sm">
+              <span className="text-[var(--muted)] font-medium">Size</span>
+              <span className="font-semibold text-[#111111]">
+                {formatFriendlySizeLabel(sizes[0].code, sizes[0].label)}
+              </span>
+            </div>
+          ) : null}
+
+          {/* 6. Beginner-Friendly Seat or Tabletop Material Selection (with Live Price Comparison) */}
+          {realQualities.length > 1 ? (
+            <div className="space-y-2.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                {product.product_type === "CHAIR" ? "Seat Material" : "Tabletop / Surface Material"}
+              </label>
+              <div className="grid grid-cols-1 gap-2.5">
+                {realQualities.map((q) => {
+                  const isSelected = effectiveSurface === q.rawLabel;
+                  const info = formatCustomerMaterialInfo(q.surfaceCode, q.rawLabel);
+                  const optPrice = priceForQualityOption(q.rawLabel);
+                  const hasOptPrice = Boolean(
+                    optPrice &&
+                      !optPrice.requires_quote &&
+                      optPrice.unit_price != null &&
+                      optPrice.unit_price > 0
+                  );
+                  return (
+                    <button
+                      key={q.rawLabel}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => handleSelectSurface(q.rawLabel, q.surfacePhoto)}
+                      className={`min-h-[60px] px-4 py-3 border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                        isSelected
+                          ? "border-[#111111] ring-1 ring-[#111111] bg-[#F6F5F1]"
+                          : "border-neutral-300 bg-white hover:border-[#111111]"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="block text-sm font-bold tracking-wide text-[#111111]">
+                          {info.heading}
+                        </span>
+                        <span className="block text-xs font-medium text-[#111111] mt-0.5">
+                          {info.actualName}
+                          {info.subtitle ? (
+                            <span className="text-[var(--muted)] font-normal">
+                              {" "}· {info.subtitle}
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-sm sm:text-base font-bold text-[#111111]">
+                        {isBelowMoq
+                          ? "Quote"
+                          : hasOptPrice && optPrice?.unit_price != null
+                            ? `₹${optPrice.unit_price.toLocaleString("en-IN")}`
+                            : "Quote"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : realQualities.length === 1 ? (
+            <div className="flex items-center justify-between py-2 border-b border-[var(--line)] text-sm">
+              <span className="text-[var(--muted)] font-medium">
+                {product.product_type === "CHAIR" ? "Seat Material" : "Tabletop / Surface Material"}
+              </span>
+              <span className="font-semibold text-[#111111]">
+                {formatCustomerMaterialInfo(realQualities[0].surfaceCode, realQualities[0].rawLabel).actualName}
+              </span>
+            </div>
+          ) : null}
+
+          {/* 7. Quantity Selector (MOQ shown only when configured > 1) */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <label
                 htmlFor="variant-qty"
-                className="block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
+                className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)]"
               >
                 Quantity
               </label>
-              <span className="text-xs font-semibold text-[#111111]">
-                Minimum order quantity: {minOrderQty} pcs
-              </span>
+              {minOrderQty > 1 && (
+                <span className="text-xs font-semibold text-[#111111]">
+                  Minimum order quantity: {minOrderQty} pcs
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center border border-[#111111] bg-white">
@@ -1000,7 +1175,7 @@ export default function VariantConfigurator({
               </div>
               {isBelowMoq && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--rust)] font-medium">
-                  <span>Custom quote required below {minOrderQty} pcs</span>
+                  <span>Custom quote below {minOrderQty} pcs</span>
                   <button
                     type="button"
                     onClick={() => setQtyInput(String(minOrderQty))}
@@ -1013,10 +1188,10 @@ export default function VariantConfigurator({
             </div>
           </div>
 
-          {/* 7. Total Estimated Price */}
-          <div className="p-4 border border-[var(--line)] bg-white flex flex-wrap items-center justify-between gap-2">
+          {/* 8. Estimated Total */}
+          <div className="p-4 border border-[var(--line)] bg-[#F9F8F5] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              <span className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
                 Total Estimated Price
               </span>
               <span className="text-xs text-[var(--muted)]">
@@ -1027,17 +1202,32 @@ export default function VariantConfigurator({
               </span>
             </div>
             <strong className="text-xl sm:text-2xl font-bold text-[#111111] tracking-tight">
-              {activePrice &&
-              !activePrice.requires_quote &&
-              !isBelowMoq &&
-              activePrice.total_price != null
+              {hasValidUnitPrice && activePrice?.total_price != null && activePrice.total_price > 0
                 ? `₹${activePrice.total_price.toLocaleString("en-IN")}`
-                : "Quote on WhatsApp"}
+                : "Request Quote"}
             </strong>
           </div>
 
-          {/* 8. Get WhatsApp Quote Button (Desktop; mobile uses sticky CTA bar) */}
-          <div className="space-y-2.5">
+          {/* 9. Add to Quote & Green WhatsApp Enquiry */}
+          <div className="hidden md:grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={handleAddToEnquiryList}
+              className="min-h-[52px] inline-flex items-center justify-center gap-2 px-5 py-3 border border-[#111111] bg-white text-[#111111] text-sm font-semibold hover:bg-[#F6F5F1] transition-colors cursor-pointer"
+            >
+              {addedToList ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-700" />
+                  Added to Quote
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" />
+                  Add to Quote
+                </>
+              )}
+            </button>
+
             <a
               href={whatsappUrl()}
               target="_blank"
@@ -1051,39 +1241,20 @@ export default function VariantConfigurator({
                   below_moq: isBelowMoq,
                 })
               }
-              className="hidden md:inline-flex w-full min-h-[52px] items-center justify-center gap-2.5 px-6 py-3.5 bg-[#111111] text-white text-sm sm:text-base font-semibold hover:bg-black transition-colors"
+              className="min-h-[52px] inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#15803d] text-white text-sm font-semibold hover:bg-[#166534] transition-colors"
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
-              {isBelowMoq ? "Request Custom Quote on WhatsApp" : "Get WhatsApp Quote"}
+              {isBelowMoq ? "Custom WhatsApp Quote" : "WhatsApp Enquiry"}
             </a>
-
-            <button
-              type="button"
-              onClick={handleAddToEnquiryList}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 border border-[var(--line)] bg-white text-[#111111] text-xs font-semibold hover:border-[#111111] transition-colors cursor-pointer"
-            >
-              {addedToList ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  Added to Enquiry List
-                </>
-              ) : (
-                <>
-                  <Plus className="w-3.5 h-3.5" />
-                  Add to Enquiry List (for multi-product quotes)
-                </>
-              )}
-            </button>
           </div>
         </div>
       </div>
 
-      {/* Expandable Product Specifications & Delivery/Warranty (9 & 10) */}
+      {/* Collapsible Advanced Specifications & Delivery/Warranty */}
       <div className="border-t border-[var(--line)] divide-y divide-[var(--line)]">
-        {/* 9. Product Specifications */}
-        <details open className="py-4 group">
+        <details className="py-4 group">
           <summary className="flex items-center justify-between min-h-[44px] text-sm sm:text-base font-semibold text-[#111111] cursor-pointer list-none">
-            <span>Product Specifications</span>
+            <span>Product Specifications &amp; Advanced Details</span>
             <ChevronDown className="w-4 h-4 text-[var(--muted)] group-open:rotate-180 transition-transform" />
           </summary>
           <div className="pt-3 space-y-4 text-sm text-[var(--muted)] leading-relaxed">
@@ -1093,10 +1264,10 @@ export default function VariantConfigurator({
             <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs pt-1">
               <div>
                 <dt className="text-[var(--muted)] uppercase tracking-wider text-[10px]">
-                  Model SKU
+                  Variant SKU
                 </dt>
                 <dd className="font-semibold text-[#111111] mt-0.5 font-mono">
-                  {product.sku}
+                  {activeVariant?.variant_code || product.sku}
                 </dd>
               </div>
               <div>
@@ -1184,7 +1355,7 @@ export default function VariantConfigurator({
                           {BUILD_DESCRIPTIONS[label]}
                         </span>
                         <span className="block text-xs font-bold mt-1">
-                          {bp && !bp.requires_quote && bp.unit_price != null
+                          {bp && !bp.requires_quote && bp.unit_price != null && bp.unit_price > 0
                             ? `₹${bp.unit_price.toLocaleString("en-IN")}`
                             : "Quote"}
                         </span>
@@ -1197,7 +1368,6 @@ export default function VariantConfigurator({
           </div>
         </details>
 
-        {/* 10. Delivery and Warranty Information */}
         <details className="py-4 group">
           <summary className="flex items-center justify-between min-h-[44px] text-sm sm:text-base font-semibold text-[#111111] cursor-pointer list-none">
             <span>Delivery &amp; Warranty Information</span>
@@ -1218,7 +1388,7 @@ export default function VariantConfigurator({
         </details>
       </div>
 
-      {/* 11. Related Products */}
+      {/* Related Products */}
       {relatedProducts.length > 0 && (
         <section className="pt-6 border-t border-[var(--line)]">
           <h2 className="text-base sm:text-lg font-bold text-[#111111] tracking-tight mb-4">
@@ -1248,10 +1418,10 @@ export default function VariantConfigurator({
                     {simplifyProductName(rel.name)}
                   </p>
                   <p className="text-xs sm:text-sm font-bold text-[#111111]">
-                    {rel.from_price != null
+                    {rel.from_price != null && rel.from_price > 0
                       ? `From ₹${rel.from_price.toLocaleString("en-IN")}`
                       : "Request Quote"}
-                    {rel.from_price != null && (
+                    {rel.from_price != null && rel.from_price > 0 && (
                       <span className="block text-[11px] font-normal text-[var(--muted)]">
                         GST extra
                       </span>
@@ -1264,22 +1434,27 @@ export default function VariantConfigurator({
         </section>
       )}
 
-      {/* Sticky Mobile WhatsApp CTA Bar (exclusive on <md) */}
-      <div className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 backdrop-blur-xs px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
-        <div className="min-w-0">
-          <p className="text-[11px] text-[var(--muted)] truncate">
+      {/* Sticky Mobile Quotation Bar (exclusive on <md) */}
+      <div className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 backdrop-blur-xs px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] text-[var(--muted)] truncate">
             {quantity} pcs ·{" "}
             {activePrice?.price_basis === "GST_INCLUSIVE" ? "Incl. GST" : "GST extra"}
           </p>
-          <p className="text-sm sm:text-base font-bold text-[#111111] truncate">
-            {activePrice &&
-            !activePrice.requires_quote &&
-            !isBelowMoq &&
-            activePrice.total_price != null
+          <p className="text-sm font-bold text-[#111111] truncate">
+            {hasValidUnitPrice && activePrice?.total_price != null && activePrice.total_price > 0
               ? `₹${activePrice.total_price.toLocaleString("en-IN")}`
-              : "Quote on WhatsApp"}
+              : "Request Quote"}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={handleAddToEnquiryList}
+          className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-3 py-2 border border-[#111111] bg-white text-[#111111] text-[11px] font-semibold cursor-pointer"
+        >
+          {addedToList ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Plus className="w-3.5 h-3.5" />}
+          {addedToList ? "Added" : "Add to Quote"}
+        </button>
         <a
           href={whatsappUrl()}
           target="_blank"
@@ -1293,10 +1468,10 @@ export default function VariantConfigurator({
               below_moq: isBelowMoq,
             })
           }
-          className="shrink-0 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 bg-[#111111] text-white text-xs sm:text-sm font-semibold hover:bg-black transition-colors"
+          className="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 bg-[#15803d] text-white text-[11px] font-semibold hover:bg-[#166534] transition-colors"
         >
-          <MessageSquare className="w-4 h-4 shrink-0" />
-          {isBelowMoq ? "Custom Quote" : "Get WhatsApp Quote"}
+          <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+          WhatsApp
         </a>
       </div>
     </div>
