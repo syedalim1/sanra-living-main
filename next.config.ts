@@ -18,9 +18,9 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net${isProduction ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${supabase} https://*.supabase.co https://images.unsplash.com https://www.google-analytics.com https://www.facebook.com`,
+  `img-src 'self' data: blob: ${supabase} https://*.supabase.co https://images.unsplash.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://stats.g.doubleclick.net https://www.facebook.com`,
   "font-src 'self' data:",
-  `connect-src 'self' ${supabase} https://*.supabase.co ${supabaseWs} wss://*.supabase.co https://wa.me https://www.google-analytics.com https://region1.google-analytics.com https://connect.facebook.net https://www.facebook.com${
+  `connect-src 'self' ${supabase} https://*.supabase.co ${supabaseWs} wss://*.supabase.co https://wa.me https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://stats.g.doubleclick.net https://connect.facebook.net https://www.facebook.com${
     isProduction ? "" : " ws: http: https:"
   }`,
   "frame-ancestors 'none'",

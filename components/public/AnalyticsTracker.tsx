@@ -1,8 +1,42 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import Script from "next/script";
-import { captureAttribution, trackEvent } from "@/lib/analytics";
+import {
+  captureAttribution,
+  isPrivateTrackingPath,
+  isValidGa4MeasurementId,
+  trackEvent,
+  trackPageView,
+} from "@/lib/analytics";
+
+function RoutePageViewTracker({
+  gaEnabled,
+  metaEnabled,
+}: {
+  gaEnabled: boolean;
+  metaEnabled: boolean;
+}) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const lastTrackedRef = useRef<string>("");
+
+  useEffect(() => {
+    if (!pathname || isPrivateTrackingPath(pathname)) return;
+    const qs = searchParams?.toString() ?? "";
+    const fullPath = qs ? `${pathname}?${qs}` : pathname;
+    if (lastTrackedRef.current === fullPath) return;
+    lastTrackedRef.current = fullPath;
+
+    captureAttribution();
+    if (gaEnabled || metaEnabled) {
+      trackPageView(fullPath);
+    }
+  }, [pathname, searchParams, gaEnabled, metaEnabled]);
+
+  return null;
+}
 
 export default function AnalyticsTracker({
   gaId,
@@ -11,11 +45,30 @@ export default function AnalyticsTracker({
   gaId?: string;
   metaPixelId?: string;
 }) {
+  const pathname = usePathname();
+  const isPrivateRoute = isPrivateTrackingPath(pathname);
+
+  const safeGaId = isValidGa4MeasurementId(gaId) ? gaId.trim() : undefined;
+  const safeMetaId =
+    metaPixelId && /^[0-9A-Za-z_-]{4,32}$/.test(metaPixelId.trim())
+      ? metaPixelId.trim()
+      : undefined;
+
   useEffect(() => {
+    if (safeGaId && !isPrivateRoute) {
+      document.documentElement.dataset.sanraGa4 = "true";
+    } else {
+      delete document.documentElement.dataset.sanraGa4;
+    }
+  }, [safeGaId, isPrivateRoute]);
+
+  useEffect(() => {
+    if (isPrivateRoute) return;
     captureAttribution();
 
     // Privacy-safe delegated click tracking (keeps Server Components pure)
     function onDocumentClick(event: MouseEvent) {
+      if (isPrivateTrackingPath(window.location.pathname)) return;
       const target = event.target as HTMLElement | null;
       const anchor = target?.closest("a");
       if (!anchor) return;
@@ -38,26 +91,25 @@ export default function AnalyticsTracker({
 
     document.addEventListener("click", onDocumentClick, { passive: true });
     return () => document.removeEventListener("click", onDocumentClick);
-  }, []);
+  }, [isPrivateRoute]);
 
-  const safeMetaId =
-    metaPixelId && /^[0-9A-Za-z_-]{4,32}$/.test(metaPixelId) ? metaPixelId : undefined;
-
-  if (!gaId && !safeMetaId) return null;
+  if (isPrivateRoute || (!safeGaId && !safeMetaId)) return null;
 
   return (
     <>
-      {gaId ? (
+      {safeGaId ? (
         <>
           <Script
-            src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
+            src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(safeGaId)}`}
             strategy="afterInteractive"
           />
           <Script id="sanra-ga4-init" strategy="afterInteractive">
             {`window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
+window.gtag = window.gtag || gtag;
+var _dbg = /[?&](ga_debug|debug_mode)=1/.test(window.location.search);
 gtag('js', new Date());
-gtag('config', '${gaId}', { anonymize_ip: true });`}
+gtag('config', '${safeGaId}', { anonymize_ip: true, send_page_view: false, debug_mode: _dbg });`}
           </Script>
         </>
       ) : null}
@@ -71,10 +123,15 @@ n.queue=[];t=b.createElement(e);t.async=!0;
 t.src=v;s=b.getElementsByTagName(e)[0];
 s.parentNode.insertBefore(t,s)}(window, document,'script',
 'https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '${safeMetaId}');
-fbq('track', 'PageView');`}
+fbq('init', '${safeMetaId}');`}
         </Script>
       ) : null}
+      <Suspense fallback={null}>
+        <RoutePageViewTracker
+          gaEnabled={Boolean(safeGaId)}
+          metaEnabled={Boolean(safeMetaId)}
+        />
+      </Suspense>
     </>
   );
 }

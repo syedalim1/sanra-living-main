@@ -680,19 +680,41 @@ export default function VariantConfigurator({
       variant_code: activeVariant.variant_code,
       quantity,
       below_moq: isBelowMoq,
+      currency: "INR",
+      items: [
+        {
+          item_id: product.sku,
+          item_name: displayTitle,
+          item_category: product.category,
+          item_variant: activeVariant.variant_code,
+          quantity,
+        },
+      ],
     });
     setAddedToList(true);
     setTimeout(() => setAddedToList(false), 2500);
   }
 
+  const lastViewedSkuRef = useRef<string | null>(null);
   const lastTrackedVariantRef = useRef<string | null>(null);
   useEffect(() => {
+    if (lastViewedSkuRef.current === product.sku) return;
+    lastViewedSkuRef.current = product.sku;
     trackEvent("view_item", {
       sku: product.sku,
       category: product.category,
       material: effectiveMaterial,
+      currency: "INR",
+      items: [
+        {
+          item_id: product.sku,
+          item_name: displayTitle,
+          item_category: product.category,
+          item_variant: activeVariant?.variant_code ?? effectiveMaterial,
+        },
+      ],
     });
-  }, [product.sku, product.category, effectiveMaterial]);
+  }, [product.sku, product.category, displayTitle, effectiveMaterial, activeVariant?.variant_code]);
 
   useEffect(() => {
     if (!activeVariant) return;
