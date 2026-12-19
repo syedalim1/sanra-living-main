@@ -17,6 +17,9 @@ export type PricingIssueFilter =
   | ""
   | "missing_price"
   | "zero_price"
+  | "negative_price"
+  | "below_cost"
+  | "low_price"
   | "identical_material_price"
   | "incomplete_variant"
   | "missing_image"
@@ -65,15 +68,21 @@ export interface PricingManagerResult {
     totalVariants: number;
     missingPrice: number;
     zeroPrice: number;
+    negativePrice: number;
+    belowCost: number;
+    lowPrice: number;
     identicalMaterialPrice: number;
     incompleteVariant: number;
     missingImage: number;
     duplicateDesign: number;
   };
+  lowPriceThreshold: number;
   duplicateGroups: Array<{ normalizedName: string; skus: string[] }>;
+  duplicateBuildGroups: Array<{ frame_material: string; level: string; count: number; labels: string[] }>;
   filterOptions: PricingManagerFilterOptions;
   recentHistory: Array<{
     id: string;
+    product_id: string | null;
     sku: string;
     actor_email: string;
     summary: string;
@@ -116,11 +125,16 @@ export async function loadPricingManagerData(
     size?: string;
     build?: string;
     issue?: string;
+    lowPriceThreshold?: number;
     page?: number;
     pageSize?: number;
     exportAll?: boolean;
   }
 ): Promise<PricingManagerResult> {
+  const lowPriceThreshold =
+    filters.lowPriceThreshold != null && Number.isFinite(filters.lowPriceThreshold) && filters.lowPriceThreshold > 0
+      ? Math.round(filters.lowPriceThreshold)
+      : 500;
   const [
     products,
     variants,
@@ -176,7 +190,7 @@ export async function loadPricingManagerData(
     getCatalogCategories(),
     db
       .from("product_revisions")
-      .select("id, sku, actor_email, summary, created_at")
+      .select("id, product_id, sku, actor_email, summary, created_at")
       .order("created_at", { ascending: false })
       .limit(20),
   ]);
@@ -204,6 +218,22 @@ export async function loadPricingManagerData(
     ])
   );
   const vpById = new Map(vpRows.map((r) => [String(r.variant_id), r]));
+
+  // Detect duplicate active build_categories rows (non-destructive review flag)
+  const buildKeyGroups = new Map<string, { frame_material: string; level: string; labels: string[] }>();
+  for (const b of buildCats) {
+    if (!b.is_active) continue;
+    const fm = String(b.frame_material ?? "");
+    const lvl = String(b.level ?? "");
+    const k = `${fm}|${lvl}`;
+    if (!buildKeyGroups.has(k)) {
+      buildKeyGroups.set(k, { frame_material: fm, level: lvl, labels: [] });
+    }
+    buildKeyGroups.get(k)!.labels.push(String(b.public_label ?? ""));
+  }
+  const duplicateBuildGroups = [...buildKeyGroups.values()]
+    .filter((g) => g.labels.length > 1)
+    .map((g) => ({ ...g, count: g.labels.length }));
 
   // Detect potential duplicate furniture designs by normalized name (never auto-merged)
   const normGroups = new Map<string, Array<{ id: string; sku: string }>>();
@@ -321,6 +351,11 @@ export async function loadPricingManagerData(
     const issues: PricingIssueFilter[] = [];
 
     if (
+      (pricing?.price_override_ex_gst != null && pricing.price_override_ex_gst < 0) ||
+      (pricing?.price_override_inc_gst != null && pricing.price_override_inc_gst < 0)
+    ) {
+      issues.push("negative_price");
+    } else if (
       pricing?.price_override_ex_gst === 0 ||
       pricing?.price_override_inc_gst === 0
     ) {
@@ -331,6 +366,26 @@ export async function loadPricingManagerData(
       calcPrice == null
     ) {
       issues.push("missing_price");
+    }
+
+    if (
+      v.is_active &&
+      calcPrice != null &&
+      calcPrice > 0 &&
+      pricing?.manufacturing_cost != null &&
+      pricing.manufacturing_cost > 0 &&
+      calcPrice < pricing.manufacturing_cost
+    ) {
+      issues.push("below_cost");
+    }
+
+    if (
+      v.is_active &&
+      calcPrice != null &&
+      calcPrice > 0 &&
+      calcPrice < lowPriceThreshold
+    ) {
+      issues.push("low_price");
     }
 
     if (
@@ -436,6 +491,9 @@ export async function loadPricingManagerData(
     totalVariants: allRows.length,
     missingPrice: allRows.filter((r) => r.issues.includes("missing_price")).length,
     zeroPrice: allRows.filter((r) => r.issues.includes("zero_price")).length,
+    negativePrice: allRows.filter((r) => r.issues.includes("negative_price")).length,
+    belowCost: allRows.filter((r) => r.issues.includes("below_cost")).length,
+    lowPrice: allRows.filter((r) => r.issues.includes("low_price")).length,
     identicalMaterialPrice: allRows.filter((r) =>
       r.issues.includes("identical_material_price")
     ).length,
@@ -489,7 +547,9 @@ export async function loadPricingManagerData(
     pageSize,
     totalPages,
     counts,
+    lowPriceThreshold,
     duplicateGroups,
+    duplicateBuildGroups,
     filterOptions: {
       categories: [...catSet].sort(),
       surfaces: surfaces.map((s) => ({ code: String(s.code), label: String(s.label) })),
@@ -504,6 +564,7 @@ export async function loadPricingManagerData(
       ? []
       : ((revisionsRes.data ?? []) as Array<{
           id: string;
+          product_id: string | null;
           sku: string;
           actor_email: string;
           summary: string;

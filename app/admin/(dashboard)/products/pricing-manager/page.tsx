@@ -74,6 +74,8 @@ export default async function UniversalPricingManagerPage({
     { key: "", label: "All Variants", count: data.counts.totalVariants },
     { key: "missing_price", label: "Missing Price", count: data.counts.missingPrice },
     { key: "zero_price", label: "₹0 Price", count: data.counts.zeroPrice },
+    { key: "below_cost", label: "Below Cost", count: data.counts.belowCost },
+    { key: "low_price", label: `Below ₹${data.lowPriceThreshold}`, count: data.counts.lowPrice },
     { key: "identical_material_price", label: "Identical Mat. Price", count: data.counts.identicalMaterialPrice },
     { key: "incomplete_variant", label: "Incomplete", count: data.counts.incompleteVariant },
     { key: "missing_image", label: "Missing MS/SS Photo", count: data.counts.missingImage },
@@ -99,7 +101,7 @@ export default async function UniversalPricingManagerPage({
       </div>
 
       {/* Clickable Issue Summary Filters */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-2.5">
         {issueCards.map((c) => {
           const active = (sp.issue ?? "") === c.key;
           return (

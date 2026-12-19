@@ -16,6 +16,7 @@ import ProductOptionsAvailability from "@/app/admin/(dashboard)/products/[id]/Pr
 import VariantCostingPanel, {
   type AdminVariantRowView,
 } from "@/app/admin/(dashboard)/products/[id]/VariantCostingPanel";
+import PricingMatrixEditor from "@/app/admin/(dashboard)/products/[id]/PricingMatrixEditor";
 import ProductSeoPanel from "@/app/admin/(dashboard)/products/[id]/ProductSeoPanel";
 import ProductRevisionsPanel from "@/app/admin/(dashboard)/products/[id]/ProductRevisionsPanel";
 import SaveAllChangesBar from "@/app/admin/(dashboard)/products/[id]/SaveAllChangesBar";
@@ -590,6 +591,7 @@ export default async function AdminProductPage({ params, searchParams }: Product
       {product && (
         <SaveAllChangesBar
           previewUrl={product.is_active ? productPath(product.sku) : `/admin/products/${product.id}/preview`}
+          sticky
         />
       )}
 
@@ -604,24 +606,17 @@ export default async function AdminProductPage({ params, searchParams }: Product
 
       {product && checklist && (
         <>
-          <VariantCostingPanel
+          <PricingMatrixEditor
             productId={product.id}
-            category={product.category}
             productType={product.product_type}
-            allowedTopCategories={product.allowed_top_categories}
-            primaryMaterial={product.frame_material === "SS" ? "SS" : "MS"}
             availableMaterials={product.available_frame_materials ?? [product.frame_material === "SS" ? "SS" : "MS"]}
-            materialTags={product.material_tags}
-            dimensions={dimensions}
             defaultDimensionUnit={product.dimension_units?.length ?? "ft"}
             variants={adminEconomicVariants}
-            surfaces={adminSurfaces.map(({ id, code, kind, label, material_family, applicable_product_types }) => ({
+            surfaces={adminSurfaces.map(({ id, code, kind, label }) => ({
               id,
               code,
               kind,
               label,
-              material_family,
-              applicable_product_types,
             }))}
             profiles={adminProfiles.map(({ id, name, default_margin_pct, margin_type, rounding_rule }) => ({
               id,
@@ -632,17 +627,43 @@ export default async function AdminProductPage({ params, searchParams }: Product
             }))}
           />
 
-          <EditorSection id="publication" title="Save and publish">
+          <EditorSection id="publication" title="4. Availability &amp; Publish">
             <ProductLifecycleActions product={product} checklist={checklist} />
           </EditorSection>
 
-          <SaveAllChangesBar
-            previewUrl={product.is_active ? productPath(product.sku) : `/admin/products/${product.id}/preview`}
-          />
-
           <details id="advanced" className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 sm:px-5">
-            <summary className="cursor-pointer py-1 text-sm font-semibold">Advanced Settings (SEO, History &amp; Restore, Swatches, Visual Variants)</summary>
+            <summary className="cursor-pointer py-1 text-sm font-semibold">
+              Advanced Settings (Auto-Costing, Bulk Generator, SEO, History &amp; Restore, Swatches)
+            </summary>
             <div className="mt-4 space-y-6">
+              <VariantCostingPanel
+                productId={product.id}
+                category={product.category}
+                productType={product.product_type}
+                allowedTopCategories={product.allowed_top_categories}
+                primaryMaterial={product.frame_material === "SS" ? "SS" : "MS"}
+                availableMaterials={product.available_frame_materials ?? [product.frame_material === "SS" ? "SS" : "MS"]}
+                materialTags={product.material_tags}
+                dimensions={dimensions}
+                defaultDimensionUnit={product.dimension_units?.length ?? "ft"}
+                variants={adminEconomicVariants}
+                surfaces={adminSurfaces.map(({ id, code, kind, label, material_family, applicable_product_types }) => ({
+                  id,
+                  code,
+                  kind,
+                  label,
+                  material_family,
+                  applicable_product_types,
+                }))}
+                profiles={adminProfiles.map(({ id, name, default_margin_pct, margin_type, rounding_rule }) => ({
+                  id,
+                  name,
+                  default_margin_pct,
+                  margin_type,
+                  rounding_rule,
+                }))}
+              />
+
               <ProductRevisionsPanel productId={product.id} revisions={productRevisions} />
               <div className="rounded-xl border border-neutral-200 p-4">
                 <h3 className="text-sm font-bold text-neutral-900 mb-2">SEO &amp; Social Metadata</h3>

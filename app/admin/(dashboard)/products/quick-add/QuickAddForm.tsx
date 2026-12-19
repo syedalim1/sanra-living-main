@@ -445,10 +445,42 @@ export default function QuickAddForm({
         </div>
       )}
 
-      {/* Section A — Basic Information */}
+      {/* Step 1 — Upload Product Photos */}
+      <section className="rounded-xl border border-neutral-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
+            Step 1 — Upload Product Photos
+          </h2>
+          <span className="text-[11px] text-neutral-500">
+            Android Gallery, camera, or desktop drag &amp; drop
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {frameMaterials.includes("MS") && (
+            <QuickImageBox
+              label="Mild Steel (MS) Product Image"
+              sku={sku}
+              kind="ms-main"
+              value={msImage}
+              onChange={setMsImage}
+            />
+          )}
+          {frameMaterials.includes("SS") && (
+            <QuickImageBox
+              label="Stainless Steel (SS) Product Image"
+              sku={sku}
+              kind="ss-main"
+              value={ssImage}
+              onChange={setSsImage}
+            />
+          )}
+        </div>
+      </section>
+
+      {/* Step 2 — Basic Information */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5 space-y-4">
         <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
-          Section A — Basic Information
+          Step 2 — Basic Information
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="sm:col-span-2">
@@ -573,33 +605,6 @@ export default function QuickAddForm({
               className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-xs"
             />
           </div>
-        </div>
-      </section>
-
-      {/* Section B — Product Photos */}
-      <section className="rounded-xl border border-neutral-200 bg-white p-5 space-y-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
-          Section B — Product Photos
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {frameMaterials.includes("MS") && (
-            <QuickImageBox
-              label="Mild Steel (MS) Product Image"
-              sku={sku}
-              kind="ms-main"
-              value={msImage}
-              onChange={setMsImage}
-            />
-          )}
-          {frameMaterials.includes("SS") && (
-            <QuickImageBox
-              label="Stainless Steel (SS) Product Image"
-              sku={sku}
-              kind="ss-main"
-              value={ssImage}
-              onChange={setSsImage}
-            />
-          )}
         </div>
       </section>
 

@@ -8,6 +8,7 @@ import { getActiveCatalogCategories } from "@/lib/catalogCategoriesServer";
 import { getProductConfigTemplates } from "@/lib/productTemplatesServer";
 import { createServerClient } from "@/lib/supabase/server";
 import QuickAddForm from "./QuickAddForm";
+import QuickAddAiIntakeHelper from "./QuickAddAiIntakeHelper";
 
 export const metadata = {
   title: "Quick Add Product | SANRA Internal",
@@ -31,7 +32,7 @@ export default async function QuickAddProductPage() {
       .select("id, name, default_margin_pct, margin_type, rounding_rule")
       .eq("is_active", true)
       .order("name"),
-    db.from("products").select("sku"),
+    db.from("products").select("id, sku, name, category"),
     getActiveCatalogCategories(),
     getProductConfigTemplates(),
   ]);
@@ -55,10 +56,16 @@ export default async function QuickAddProductPage() {
     rounding_rule: (p.rounding_rule as string | null) ?? "UP_10",
   }));
 
-  const existingSkus = (skusRes.data ?? []).map((r) => String(r.sku).toUpperCase());
+  const existingProducts = (skusRes.data ?? []).map((r) => ({
+    id: String(r.id),
+    sku: String(r.sku),
+    name: String(r.name),
+    category: String(r.category ?? ""),
+  }));
+  const existingSkus = existingProducts.map((r) => r.sku.toUpperCase());
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-5 pb-12">
       <div>
         <Link
           href="/admin/products"
@@ -71,9 +78,14 @@ export default async function QuickAddProductPage() {
           Quick Add Product
         </h1>
         <p className="text-xs text-neutral-500 mt-1">
-          Upload photos, select available materials, set prices, and publish in one streamlined screen.
+          Step 1: Upload MS/SS photos · Step 2: Enter basic details &amp; prices · Step 3: Review and save as Draft or Publish.
         </p>
       </div>
+
+      <QuickAddAiIntakeHelper
+        categories={categories.map((c) => c.name)}
+        existingProducts={existingProducts}
+      />
 
       <QuickAddForm
         surfaces={surfaces}
