@@ -21,6 +21,7 @@ export interface BulkQuotePdfInput {
   grandTotal: number;
   hasQuoteRows: boolean;
   gstAmount?: number;
+  gstToAdd?: number;
   priceBasis?: string | null;
   customerName?: string;
   company?: string;
@@ -392,26 +393,52 @@ export async function buildBulkQuotePdf(
   });
   y -= 24;
 
-  if (typeof input.gstAmount === "number" && input.gstAmount > 0 && input.priceBasis === "GST_EXCLUSIVE") {
-    page.drawText("SUBTOTAL (EXCL. GST)", {
-      x: MARGIN + 240,
-      y,
-      size: 9,
-      font: regular,
-      color: GREY,
-    });
+  const explicitGstToAdd =
+    typeof input.gstToAdd === "number" && input.gstToAdd >= 0
+      ? input.gstToAdd
+      : typeof input.gstAmount === "number" && input.priceBasis === "GST_EXCLUSIVE"
+        ? input.gstAmount
+        : 0;
+  const showGstBreakdown =
+    (typeof input.gstAmount === "number" && input.gstAmount > 0 && input.priceBasis === "GST_EXCLUSIVE") ||
+    explicitGstToAdd > 0;
+
+  if (showGstBreakdown) {
+    page.drawText(
+      input.priceBasis === "MIXED" ? "SUBTOTAL (BEFORE EXCL. GST)" : "SUBTOTAL (EXCL. GST)",
+      {
+        x: MARGIN + 240,
+        y,
+        size: 9,
+        font: regular,
+        color: GREY,
+      }
+    );
     drawRight(page, formatINRExact(input.grandTotal), RIGHT, y, regular, 10, BLACK);
     y -= 16;
 
-    page.drawText("ESTIMATED GST", {
+    page.drawText(
+      input.priceBasis === "MIXED" ? "GST TO ADD (EX-GST ITEMS)" : "ESTIMATED GST",
+      {
+        x: MARGIN + 240,
+        y,
+        size: 9,
+        font: regular,
+        color: GREY,
+      }
+    );
+    drawRight(page, formatINRExact(explicitGstToAdd), RIGHT, y, regular, 10, BLACK);
+    y -= 18;
+  } else if (typeof input.gstAmount === "number" && input.gstAmount > 0 && input.priceBasis === "GST_INCLUSIVE") {
+    page.drawText(`INCLUDED GST COMPONENT`, {
       x: MARGIN + 240,
       y,
-      size: 9,
+      size: 8.5,
       font: regular,
       color: GREY,
     });
-    drawRight(page, formatINRExact(input.gstAmount), RIGHT, y, regular, 10, BLACK);
-    y -= 18;
+    drawRight(page, formatINRExact(input.gstAmount), RIGHT, y, regular, 9, GREY);
+    y -= 16;
   }
 
   page.drawText("GRAND TOTAL", {
@@ -421,10 +448,7 @@ export async function buildBulkQuotePdf(
     font: bold,
     color: BLACK,
   });
-  const finalDisplayTotal =
-    typeof input.gstAmount === "number" && input.priceBasis === "GST_EXCLUSIVE"
-      ? input.grandTotal + input.gstAmount
-      : input.grandTotal;
+  const finalDisplayTotal = input.grandTotal + explicitGstToAdd;
   drawRight(
     page,
     formatINRExact(finalDisplayTotal),

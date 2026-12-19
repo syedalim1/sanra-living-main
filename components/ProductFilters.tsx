@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SlidersHorizontal, X, RotateCcw, Search, ChevronDown } from "lucide-react";
 import type { CatalogFilterState } from "@/lib/catalog/filterCatalog";
@@ -86,6 +86,13 @@ export default function ProductFilters({
   });
   const searchInput =
     searchDraft.base === currentQuery ? searchDraft.value : currentQuery;
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, []);
 
   const updateFilter = (key: keyof CatalogFilterState, val: string | null) => {
     if (onFilterChange) {
@@ -134,6 +141,7 @@ export default function ProductFilters({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
             updateFilter("q", searchInput.trim() || null);
           }}
           className="relative flex-1 min-w-[180px]"
@@ -145,7 +153,15 @@ export default function ProductFilters({
             onChange={(e) => {
               const val = e.target.value;
               setSearchDraft({ base: currentQuery, value: val });
-              if (val === "") updateFilter("q", null);
+              if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+              const trimmed = val.trim();
+              if (trimmed === "") {
+                if (currentQuery) updateFilter("q", null);
+                return;
+              }
+              searchDebounceRef.current = setTimeout(() => {
+                updateFilter("q", trimmed);
+              }, 280);
             }}
             placeholder="Search model, SKU, category, size..."
             className="w-full min-h-[42px] text-xs sm:text-sm pl-9 pr-3 py-2 bg-white border border-[var(--line)] text-[var(--ink)] focus:outline-hidden focus:border-[#111111]"

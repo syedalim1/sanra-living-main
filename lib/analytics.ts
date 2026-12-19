@@ -44,19 +44,37 @@ export interface AttributionData {
 export function captureAttribution(): AttributionData | null {
   if (typeof window === "undefined") return null;
   try {
-    const existing = window.sessionStorage.getItem(ATTRIBUTION_KEY);
-    if (existing) return JSON.parse(existing) as AttributionData;
-
     const params = new URLSearchParams(window.location.search);
+    const incomingUtmSource = params.get("utm_source") || undefined;
+    const incomingUtmMedium = params.get("utm_medium") || undefined;
+    const incomingUtmCampaign = params.get("utm_campaign") || undefined;
+    const incomingUtmTerm = params.get("utm_term") || undefined;
+    const incomingUtmContent = params.get("utm_content") || undefined;
+    const incomingFbclid = params.get("fbclid") || undefined;
+    const hasIncomingCampaign = Boolean(
+      incomingUtmSource ||
+        incomingUtmMedium ||
+        incomingUtmCampaign ||
+        incomingUtmTerm ||
+        incomingUtmContent ||
+        incomingFbclid
+    );
+
+    const existingRaw = window.sessionStorage.getItem(ATTRIBUTION_KEY);
+    if (existingRaw && !hasIncomingCampaign) {
+      return JSON.parse(existingRaw) as AttributionData;
+    }
+
+    const existing = existingRaw ? (JSON.parse(existingRaw) as AttributionData) : undefined;
     const data: AttributionData = {
-      utm_source: params.get("utm_source") || undefined,
-      utm_medium: params.get("utm_medium") || undefined,
-      utm_campaign: params.get("utm_campaign") || undefined,
-      utm_term: params.get("utm_term") || undefined,
-      utm_content: params.get("utm_content") || undefined,
-      fbclid: params.get("fbclid") || undefined,
-      referrer: document.referrer || undefined,
-      landing_page: window.location.pathname,
+      utm_source: incomingUtmSource ?? existing?.utm_source,
+      utm_medium: incomingUtmMedium ?? existing?.utm_medium,
+      utm_campaign: incomingUtmCampaign ?? existing?.utm_campaign,
+      utm_term: incomingUtmTerm ?? existing?.utm_term,
+      utm_content: incomingUtmContent ?? existing?.utm_content,
+      fbclid: incomingFbclid ?? existing?.fbclid,
+      referrer: existing?.referrer || document.referrer || undefined,
+      landing_page: hasIncomingCampaign ? window.location.pathname : existing?.landing_page || window.location.pathname,
     };
     window.sessionStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(data));
     return data;

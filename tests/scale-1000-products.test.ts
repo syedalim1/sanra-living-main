@@ -67,12 +67,52 @@ describe("1,000+ product wholesale scale, grouping, filters & quote PDF", () => 
     expect(availableSizes).toContain("4x2 ft");
   });
 
-  it("consolidates shared model_group designs cleanly while preserving standalone models", () => {
+  it("consolidates shared model_group designs cleanly while preserving standalone models and member SKU search", () => {
     const simulated = generateSimulatedCatalog(1000);
     const grouped = groupCatalogModels(simulated);
     expect(grouped.length).toBe(1000 - 30);
     const groupedSample = grouped.find((p) => p.model_group === "MG-1");
     expect(groupedSample?.grouped_variants_count).toBe(2);
+    expect(groupedSample?.member_skus).toContain("SANRA-SIM-0001");
+    expect(groupedSample?.member_skus).toContain("SANRA-SIM-0002");
+
+    // Searching by either member SKU of a grouped model must still match
+    const matchPrimary = filterAndSortCatalog(simulated, { q: "SANRA-SIM-0001", grouped: true });
+    const matchSecondary = filterAndSortCatalog(simulated, { q: "SANRA-SIM-0002", grouped: true });
+    expect(matchPrimary).toHaveLength(1);
+    expect(matchSecondary).toHaveLength(1);
+    expect(matchPrimary[0].model_group).toBe("MG-1");
+    expect(matchSecondary[0].model_group).toBe("MG-1");
+  });
+
+  it("generates mixed-GST bulk quotation PDF without dropping ex-GST tax portion", async () => {
+    const bytes = await buildBulkQuotePdf({
+      reference: "SLQ-20261219-MIX",
+      issueDate: new Date("2026-12-19T00:00:00Z"),
+      validUntil: new Date("2026-12-26T00:00:00Z"),
+      gstAmount: 3600,
+      gstToAdd: 1800,
+      priceBasis: "MIXED",
+      lines: [
+        {
+          item: "Table A (SANRA-TBL-001)",
+          configuration: "Mild Steel · Standard · Rubberwood",
+          quantity: 10,
+          unitPrice: 1000,
+          lineTotal: 10000,
+        },
+        {
+          item: "Chair B (SANRA-CH-002)",
+          configuration: "Stainless Steel · Standard · Particle Board",
+          quantity: 10,
+          unitPrice: 1180,
+          lineTotal: 11800,
+        },
+      ],
+      grandTotal: 21800,
+      hasQuoteRows: false,
+    });
+    expect(bytes.byteLength).toBeGreaterThan(2000);
   });
 
   it("formats WhatsApp messages cleanly with below-MOQ custom quotation indication", () => {

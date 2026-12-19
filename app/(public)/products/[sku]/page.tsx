@@ -369,6 +369,11 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
   let typeGroups: OptionGroupRow[] = [];
 
   let relatedSets: Array<{ sku: string; name: string }> = [];
+  let modelGroupSiblings: Array<{
+    sku: string;
+    name: string;
+    from_price: number | null;
+  }> = [];
   let publishedVariants: Awaited<ReturnType<typeof getCachedPublicVariantsForProduct>> = [];
   const initialVariantPrices: Record<string, PublicVariantPriceResult> = {};
   let initialVariantSchedules: Record<string, PublicVariantPriceSchedule> = {};
@@ -406,6 +411,23 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
       const availMats = Array.isArray(prodData.available_frame_materials)
         ? (prodData.available_frame_materials as string[]).filter((m): m is "MS" | "SS" => m === "MS" || m === "SS")
         : [];
+      const currentCatalogEntry = catalogSnapshot.products.find(
+        (cp) => cp.id === prodData.id
+      );
+      if (currentCatalogEntry?.model_group) {
+        const targetGroup = currentCatalogEntry.model_group.trim().toLowerCase();
+        modelGroupSiblings = catalogSnapshot.products
+          .filter(
+            (cp) =>
+              cp.id !== prodData.id &&
+              cp.model_group?.trim().toLowerCase() === targetGroup
+          )
+          .map((cp) => ({
+            sku: cp.sku,
+            name: cp.name,
+            from_price: cp.from_price,
+          }));
+      }
       product = {
         id: prodData.id,
         sku: prodData.sku,
@@ -637,6 +659,33 @@ export default async function SkuPage({ params, searchParams }: SkuPageProps) {
           seoH1={seoH1}
           imageAltText={imageAltText}
         />
+
+        {modelGroupSiblings.length > 0 && (
+          <section className="mt-10 border-t border-[var(--line)] pt-6">
+            <h2 className="text-sm sm:text-base font-bold text-[#111111] tracking-tight">
+              More Models in This Series
+            </h2>
+            <p className="text-xs text-[var(--muted)] mt-1">
+              Alternate SKUs grouped under the same design series.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {modelGroupSiblings.map((sib) => (
+                <Link
+                  key={sib.sku}
+                  href={productPath(sib.sku)}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 border border-[var(--line)] bg-white text-xs font-semibold text-[#111111] hover:border-[#111111] transition-colors"
+                >
+                  <span>{sib.name}</span>
+                  {sib.from_price != null && (
+                    <span className="text-[var(--muted)] font-normal">
+                      From ₹{sib.from_price.toLocaleString("en-IN")}
+                    </span>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {relatedSets.length > 0 && (
           <section className="mt-12 border-t border-neutral-200 pt-8">

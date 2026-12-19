@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   Trash2,
@@ -30,6 +30,7 @@ interface SiblingVariantOption {
   surface_code: string | null;
   size_label: string;
   finish_label: string | null;
+  image_url?: string | null;
 }
 
 interface RepricedItem {
@@ -65,11 +66,17 @@ interface QuoteResponse {
   items: RepricedItem[];
 }
 
+const EMPTY_SUBSCRIBE = () => () => {};
+
 export default function EnquiryBasketClient() {
+  const hydrated = useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    () => true,
+    () => false
+  );
   const [basket, setBasket] = useState<EnquiryBasketItem[]>(() =>
     typeof window !== "undefined" ? readEnquiryBasket() : []
   );
-  const hydrated = typeof window !== "undefined";
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState<"whatsapp" | "submit" | "pdf" | null>(null);
@@ -158,7 +165,9 @@ export default function EnquiryBasketClient() {
                 frame_material: option.frame_material,
                 build_category: option.build_category,
                 surface: option.surface,
+                surface_code: option.surface_code,
                 size: option.size_label,
+                image_url: option.image_url ?? item.image_url,
               }
             : item
         );
@@ -344,7 +353,7 @@ export default function EnquiryBasketClient() {
                   <p className="text-xs text-neutral-600">
                     {item.frame_material} · {item.build_category}
                     {item.surface
-                      ? ` · ${formatQualityOptionLabel(undefined, item.surface)}`
+                      ? ` · ${formatQualityOptionLabel(item.surface_code, item.surface)}`
                       : ""}
                     {" · "}
                     {item.size}
@@ -362,7 +371,7 @@ export default function EnquiryBasketClient() {
                       >
                         {siblings.map((opt) => (
                           <option key={opt.id} value={opt.id}>
-                            {opt.size_label} · {opt.frame_material}
+                            {opt.size_label} · {opt.frame_material} · {opt.build_category}
                             {opt.surface
                               ? ` · ${formatQualityOptionLabel(opt.surface_code, opt.surface)}`
                               : ""}
@@ -475,7 +484,7 @@ export default function EnquiryBasketClient() {
               </span>
             </div>
             <p className="text-[11px] text-neutral-500">
-              Validity: 7 days · Freight / transport quoted based on city &amp; PIN code.
+              {quote.valid_until ? `Valid until: ${quote.valid_until}` : "Validity: 7 days"} · Freight / transport quoted based on city &amp; PIN code.
             </p>
           </div>
         ) : null}

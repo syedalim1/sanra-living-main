@@ -65,13 +65,49 @@ const getCachedSitemapPayload = unstable_cache(
       throw new Error("Sitemap database query failed");
     }
 
+    const safeProducts = products ?? [];
+    const matsByProd = new Map<string, Set<string>>();
+    for (const v of pvRows ?? []) {
+      const pid = v.product_id as string;
+      if (!matsByProd.has(pid)) matsByProd.set(pid, new Set());
+      matsByProd.get(pid)!.add(v.frame_material as string);
+    }
+
+    const nonEmptyCategorySlugs = SEO_CATEGORIES.filter((cat) =>
+      safeProducts.some((p) => {
+        if (!cat.productTypes.includes(p.product_type as string)) return false;
+        const tags = Array.isArray(p.material_tags)
+          ? (p.material_tags as string[]).map((t) => t.toUpperCase())
+          : [];
+        const mats = matsByProd.get(p.id as string);
+        if (cat.requiredMaterial) {
+          if (!mats?.has(cat.requiredMaterial) && !tags.includes(cat.requiredMaterial)) {
+            return false;
+          }
+        }
+        if (cat.requiredKeyword) {
+          const hay = `${p.name} ${p.category} ${tags.join(" ")}`.toLowerCase();
+          if (!hay.includes(cat.requiredKeyword.toLowerCase())) return false;
+        }
+        return true;
+      })
+    ).map((cat) => cat.slug);
+
+    // Strip heavy variant & unused fields before storing in Next.js unstable_cache (2 MB limit)
     return {
-      products: products ?? [],
-      sets: sets ?? [],
-      pvRows: pvRows ?? [],
+      products: safeProducts.map((p) => ({
+        sku: p.sku as string,
+        main_image_url: (p.main_image_url as string | null) ?? null,
+        created_at: (p.created_at as string | null) ?? null,
+      })),
+      sets: (sets ?? []).map((s) => ({
+        sku: s.sku as string,
+        created_at: (s.created_at as string | null) ?? null,
+      })),
+      nonEmptyCategorySlugs,
     };
   },
-  ["sanra-sitemap-data"],
+  ["sanra-sitemap-data-v2"],
   {
     revalidate: 300,
     tags: ["sanra-sitemap", "sanra-public-catalog", "sanra-public-sets"],
@@ -110,20 +146,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   try {
-    const { products, sets, pvRows } = await getCachedSitemapPayload();
+    const { products, sets, nonEmptyCategorySlugs } = await getCachedSitemapPayload();
 
-    const matsByProd = new Map<string, Set<string>>();
     let latestCatalogMod = STATIC_CONTENT_LAST_MODIFIED;
     for (const p of products) {
       if (p.created_at) {
         const d = new Date(p.created_at);
         if (d > latestCatalogMod) latestCatalogMod = d;
       }
-    }
-    for (const v of pvRows) {
-      const pid = v.product_id as string;
-      if (!matsByProd.has(pid)) matsByProd.set(pid, new Set());
-      matsByProd.get(pid)!.add(v.frame_material as string);
     }
 
     const base: MetadataRoute.Sitemap = [
@@ -140,25 +170,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { url: `${SITE_URL}/contact`, lastModified: STATIC_CONTENT_LAST_MODIFIED, changeFrequency: "monthly", priority: 0.6 },
     ];
 
-    // Only include non-empty category pages in the sitemap
+    const nonEmptyCategorySet = new Set(nonEmptyCategorySlugs);
     const nonEmptyCategories: MetadataRoute.Sitemap = SEO_CATEGORIES.filter((cat) =>
-      products.some((p) => {
-        if (!cat.productTypes.includes(p.product_type as string)) return false;
-        const tags = Array.isArray(p.material_tags)
-          ? (p.material_tags as string[]).map((t) => t.toUpperCase())
-          : [];
-        const mats = matsByProd.get(p.id as string);
-        if (cat.requiredMaterial) {
-          if (!mats?.has(cat.requiredMaterial) && !tags.includes(cat.requiredMaterial)) {
-            return false;
-          }
-        }
-        if (cat.requiredKeyword) {
-          const hay = `${p.name} ${p.category} ${tags.join(" ")}`.toLowerCase();
-          if (!hay.includes(cat.requiredKeyword.toLowerCase())) return false;
-        }
-        return true;
-      })
+      nonEmptyCategorySet.has(cat.slug)
     ).map((cat) => ({
       url: `${SITE_URL}/collections/${cat.slug}`,
       lastModified: latestCatalogMod,

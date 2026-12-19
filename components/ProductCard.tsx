@@ -55,8 +55,13 @@ const ProductCard = memo(function ProductCard({
   const baseHref = productPath(product.sku);
   const href = preferredMaterial ? `${baseHref}?material=${selectedMaterial}` : baseHref;
 
-  const variantHint = materials
-    .map((m) => (m === "SS" ? "Stainless Steel" : "Mild Steel"))
+  const variantHint = [
+    product.grouped_variants_count && product.grouped_variants_count > 1
+      ? `${product.grouped_variants_count} designs`
+      : null,
+    ...materials.map((m) => (m === "SS" ? "Stainless Steel" : "Mild Steel")),
+  ]
+    .filter(Boolean)
     .join(" · ");
 
   return (

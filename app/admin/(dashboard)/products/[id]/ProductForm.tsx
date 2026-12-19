@@ -690,6 +690,13 @@ export default function ProductForm({
         setIsDirty(false);
         router.refresh();
       }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("sanra:product-save-result", {
+            detail: { ok: Boolean(result.ok), error: result.error },
+          })
+        );
+      }
       return result;
     },
     initialState
@@ -852,7 +859,15 @@ export default function ProductForm({
       onChange={() => setIsDirty(true)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (pending || submittingRef.current || activeUploads > 0) return;
+        if (pending || submittingRef.current) return;
+        if (activeUploads > 0) {
+          window.dispatchEvent(
+            new CustomEvent("sanra:product-save-result", {
+              detail: { ok: false, error: "Wait for image uploads to finish before saving." },
+            })
+          );
+          return;
+        }
         submittingRef.current = true;
         const { submitter } = event.nativeEvent as SubmitEvent;
         const data = new FormData(event.currentTarget, submitter);

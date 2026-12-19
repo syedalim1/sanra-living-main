@@ -9,6 +9,7 @@ export interface EnquiryBasketItem {
   frame_material: string;
   build_category: string;
   surface: string | null;
+  surface_code?: string | null;
   size: string;
   quantity: number;
   image_url?: string | null;

@@ -20,6 +20,10 @@ export default async function AdminDashboardPage() {
     productsRes,
     variantsRes,
     quotesRes,
+    quotesCountRes,
+    whatsappQuotesCountRes,
+    quotationsSentQuotesCountRes,
+    pendingQuotesCountRes,
     ordersRes,
     leadsRes,
     projectEnqRes,
@@ -34,11 +38,23 @@ export default async function AdminDashboardPage() {
       .eq("is_active", true),
     db
       .from("quotes")
-      .select("id, reference, customer_name, lead_source, status, whatsapp_clicked_at, total_amount, created_at", {
-        count: "exact",
-      })
+      .select("id, reference, customer_name, lead_source, status, whatsapp_clicked_at, total_amount, created_at")
+      .in("status", ["NEW_ENQUIRY", "QUOTATION_SENT", "NEGOTIATION"])
       .order("created_at", { ascending: false })
-      .limit(200),
+      .limit(10),
+    db.from("quotes").select("*", { count: "exact", head: true }),
+    db
+      .from("quotes")
+      .select("*", { count: "exact", head: true })
+      .or("lead_source.eq.WHATSAPP_ENQUIRY,whatsapp_clicked_at.not.is.null"),
+    db
+      .from("quotes")
+      .select("*", { count: "exact", head: true })
+      .in("status", ["QUOTATION_SENT", "NEGOTIATION"]),
+    db
+      .from("quotes")
+      .select("*", { count: "exact", head: true })
+      .in("status", ["NEW_ENQUIRY", "QUOTATION_SENT", "NEGOTIATION"]),
     db
       .from("orders")
       .select("*", { count: "exact", head: true })
@@ -67,7 +83,7 @@ export default async function AdminDashboardPage() {
 
   const legacyLeads = leadsRes.data ?? [];
   const projectEnquiries = projectEnqRes.error ? [] : (projectEnqRes.data ?? []);
-  const quotes = quotesRes.data ?? [];
+  const pendingQuotes = quotesRes.data ?? [];
 
   const totalEnquiries = legacyLeads.length + projectEnquiries.length;
   const qualifiedLeads = projectEnquiries.filter((e) =>
@@ -77,15 +93,12 @@ export default async function AdminDashboardPage() {
   ).length;
   const quotationsSent =
     projectEnquiries.filter((e) => e.lead_status === "Quotation Sent").length +
-    quotes.filter((q) => ["QUOTATION_SENT", "NEGOTIATION"].includes(String(q.status))).length;
-  const whatsappClicksCount = quotes.filter(
-    (q) => q.lead_source === "WHATSAPP_ENQUIRY" || Boolean(q.whatsapp_clicked_at)
-  ).length;
+    (quotationsSentQuotesCountRes.count ?? 0);
+  const whatsappClicksCount = whatsappQuotesCountRes.count ?? 0;
+  const totalQuotesCount = quotesCountRes.count ?? 0;
   const submittedEnquiriesCount =
-    quotes.filter((q) => q.lead_source !== "WHATSAPP_ENQUIRY").length + totalEnquiries;
-  const pendingQuotes = quotes.filter((q) =>
-    ["NEW_ENQUIRY", "QUOTATION_SENT", "NEGOTIATION"].includes(String(q.status))
-  );
+    Math.max(0, totalQuotesCount - whatsappClicksCount) + totalEnquiries;
+  const pendingQuotesCount = pendingQuotesCountRes.count ?? pendingQuotes.length;
   const confirmedProjects = projectEnquiries.filter((e) =>
     ["Confirmed", "In Production", "Completed"].includes(String(e.lead_status))
   ).length;
@@ -123,7 +136,7 @@ export default async function AdminDashboardPage() {
   const b2bMetricCards = [
     { label: "Total Enquiries", value: submittedEnquiriesCount, href: "/admin/leads" },
     { label: "WhatsApp Enquiries", value: whatsappClicksCount, href: "/admin/leads" },
-    { label: "Pending Quotes", value: pendingQuotes.length, href: "/admin/leads" },
+    { label: "Pending Quotes", value: pendingQuotesCount, href: "/admin/leads" },
     { label: "Quotations Sent", value: quotationsSent, href: "/admin/leads" },
     { label: "Confirmed Projects", value: confirmedProjects, href: "/admin/pipeline" },
     { label: "Active Orders", value: ordersRes.count ?? 0, href: "/admin/orders" },
@@ -186,7 +199,7 @@ export default async function AdminDashboardPage() {
       </div>
 
       {/* Sources, Upcoming Follow-Ups & Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl border border-neutral-200 p-5 space-y-3">
           <h2 className="text-sm font-bold text-[#111111]">Enquiry Sources</h2>
           {sourceCounts.size === 0 ? (

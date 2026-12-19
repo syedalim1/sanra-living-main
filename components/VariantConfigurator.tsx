@@ -668,6 +668,7 @@ export default function VariantConfigurator({
       frame_material: materialLabel,
       build_category: activeVariant.build_category_label,
       surface: activeVariant.surface_label,
+      surface_code: activeVariant.surface_code ?? null,
       size: activeVariant.size_label,
       quantity,
       image_url: activeImage,
@@ -1041,6 +1042,7 @@ export default function VariantConfigurator({
               href={whatsappUrl()}
               target="_blank"
               rel="noopener noreferrer"
+              data-analytics-handled="true"
               onClick={() =>
                 trackEvent("whatsapp_click", {
                   sku: product.sku,
@@ -1282,6 +1284,7 @@ export default function VariantConfigurator({
           href={whatsappUrl()}
           target="_blank"
           rel="noopener noreferrer"
+          data-analytics-handled="true"
           onClick={() =>
             trackEvent("whatsapp_click", {
               sku: product.sku,

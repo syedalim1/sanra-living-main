@@ -145,13 +145,17 @@ async function fetchAllActiveCatalogRows(
 async function fetchOptionalModelGroups(): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   try {
-    const { data, error } = await supabaseServer
-      .from("products")
-      .select("id, model_group")
-      .not("model_group", "is", null)
-      .limit(1000);
-    if (!error && Array.isArray(data)) {
-      for (const row of data as Array<{ id: string; model_group?: string | null }>) {
+    const res = await fetchAllActiveCatalogRows((from, to) =>
+      supabaseServer
+        .from("products")
+        .select("id, model_group")
+        .eq("is_active", true)
+        .not("model_group", "is", null)
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    if (!res.error && Array.isArray(res.data)) {
+      for (const row of res.data as Array<{ id: string; model_group?: string | null }>) {
         if (row.id && row.model_group?.trim()) {
           map.set(row.id, row.model_group.trim());
         }
@@ -161,6 +165,13 @@ async function fetchOptionalModelGroups(): Promise<Map<string, string>> {
     // Migration column may not be applied yet; ignore safely.
   }
   return map;
+}
+
+interface AggregatedVariantMeta {
+  materials: Array<"SS" | "MS">;
+  builds: string[];
+  surfaces: string[];
+  sizes: string[];
 }
 
 const getCachedCatalogBase = unstable_cache(
@@ -220,18 +231,10 @@ const getCachedCatalogBase = unstable_cache(
 
     if (products.length === 0) {
       return {
-        revision: `rev4-${Date.now()}`,
+        revision: `rev5-${Date.now()}`,
         products: [] as Array<CatalogRow & { created_at?: string | null; model_group?: string | null }>,
-        variants: [] as Array<{
-          product_id: string;
-          frame_material: string;
-          build_category_id: string;
-          surface_option_id: string | null;
-          size_code?: string | null;
-        }>,
-        buildCategories: [] as Array<{ id: string; public_label: string }>,
-        surfaces: [] as Array<{ id: string; code: string }>,
-        bulkRules: [] as Array<{ product_type: string; min_qty: number }>,
+        variantMetaByProduct: {} as Record<string, AggregatedVariantMeta>,
+        bulkMoqByType: {} as Record<string, number>,
         categories,
       };
     }
@@ -255,33 +258,87 @@ const getCachedCatalogBase = unstable_cache(
         .eq("is_active", true),
     ]);
 
-    const filteredVariants = (
-      (pvRes.data ?? []) as Array<{
-        product_id: string;
-        frame_material: string;
-        build_category_id: string;
-        surface_option_id: string | null;
-        size_code?: string | null;
-      }>
-    ).filter((v) => activeProductIds.has(v.product_id));
+    // Aggregate per-product variant sets INSIDE unstable_cache to stay well under
+    // Next.js's 2 MB cache entry limit at 1,000–10,000 product scale.
+    const bcLabel = new Map(
+      ((bcRes.data ?? []) as Array<{ id: string; public_label: string }>).map((b) => [
+        b.id,
+        b.public_label,
+      ])
+    );
+    const surfCode = new Map(
+      ((surfRes.data ?? []) as Array<{ id: string; code: string }>).map((s) => [
+        s.id,
+        s.code,
+      ])
+    );
+    const bulkMoqByType: Record<string, number> = {};
+    for (const b of (bulkRes.data ?? []) as Array<{ product_type: string; min_qty: number }>) {
+      bulkMoqByType[b.product_type] = Number(b.min_qty);
+    }
+
+    const metaAccum = new Map<
+      string,
+      {
+        materials: Set<"SS" | "MS">;
+        builds: Set<string>;
+        surfaces: Set<string>;
+        sizes: Set<string>;
+      }
+    >();
+
+    for (const v of (pvRes.data ?? []) as Array<{
+      product_id: string;
+      frame_material: string;
+      build_category_id: string;
+      surface_option_id: string | null;
+      size_code?: string | null;
+    }>) {
+      if (!activeProductIds.has(v.product_id)) continue;
+      let acc = metaAccum.get(v.product_id);
+      if (!acc) {
+        acc = {
+          materials: new Set<"SS" | "MS">(),
+          builds: new Set<string>(),
+          surfaces: new Set<string>(),
+          sizes: new Set<string>(),
+        };
+        metaAccum.set(v.product_id, acc);
+      }
+      if (v.frame_material === "SS" || v.frame_material === "MS") {
+        acc.materials.add(v.frame_material);
+      }
+      const build = bcLabel.get(v.build_category_id);
+      if (build) acc.builds.add(build);
+      if (v.surface_option_id) {
+        const sc = surfCode.get(v.surface_option_id);
+        if (sc) acc.surfaces.add(sc);
+      }
+      if (v.size_code) {
+        const formattedSize = formatSizeCodeForFilter(v.size_code);
+        if (formattedSize) acc.sizes.add(formattedSize);
+      }
+    }
+
+    const variantMetaByProduct: Record<string, AggregatedVariantMeta> = {};
+    for (const [pid, acc] of metaAccum.entries()) {
+      variantMetaByProduct[pid] = {
+        materials: [...acc.materials],
+        builds: [...acc.builds],
+        surfaces: [...acc.surfaces],
+        sizes: [...acc.sizes],
+      };
+    }
 
     return {
-      revision: `rev4-${Date.now()}-${products.length}`,
+      revision: `rev5-${Date.now()}-${products.length}`,
       products,
-      variants: filteredVariants,
-      buildCategories: (bcRes.data ?? []) as Array<{
-        id: string;
-        public_label: string;
-      }>,
-      surfaces: (surfRes.data ?? []) as Array<{ id: string; code: string }>,
-      bulkRules: (bulkRes.data ?? []) as Array<{
-        product_type: string;
-        min_qty: number;
-      }>,
+      variantMetaByProduct,
+      bulkMoqByType,
       categories,
     };
   },
-  ["sanra-public-products-catalog-v4"],
+  ["sanra-public-products-catalog-v5"],
   { revalidate: 60, tags: ["sanra-public-catalog", "sanra-catalog-categories"] }
 );
 
@@ -303,46 +360,9 @@ export const getPublicCatalogSnapshot = cache(
         }),
       ]);
 
-      const variantMaterialsMap = new Map<string, Set<"SS" | "MS">>();
-      const variantBuildsMap = new Map<string, Set<string>>();
-      const variantSurfacesMap = new Map<string, Set<string>>();
-      const variantSizesMap = new Map<string, Set<string>>();
-      const bulkMoqByType = new Map<string, number>();
-
-      const bcLabel = new Map(base.buildCategories.map((b) => [b.id, b.public_label]));
-      const surfCode = new Map(base.surfaces.map((s) => [s.id, s.code]));
-      for (const b of base.bulkRules) {
-        bulkMoqByType.set(b.product_type, Number(b.min_qty));
-      }
-      for (const v of base.variants) {
-        const pid = v.product_id;
-        if (!variantMaterialsMap.has(pid)) variantMaterialsMap.set(pid, new Set());
-        variantMaterialsMap.get(pid)!.add(v.frame_material as "SS" | "MS");
-
-        const build = bcLabel.get(v.build_category_id);
-        if (build) {
-          if (!variantBuildsMap.has(pid)) variantBuildsMap.set(pid, new Set());
-          variantBuildsMap.get(pid)!.add(build);
-        }
-        if (v.surface_option_id) {
-          const sc = surfCode.get(v.surface_option_id);
-          if (sc) {
-            if (!variantSurfacesMap.has(pid)) variantSurfacesMap.set(pid, new Set());
-            variantSurfacesMap.get(pid)!.add(sc);
-          }
-        }
-        if (v.size_code) {
-          const formattedSize = formatSizeCodeForFilter(v.size_code);
-          if (formattedSize) {
-            if (!variantSizesMap.has(pid)) variantSizesMap.set(pid, new Set());
-            variantSizesMap.get(pid)!.add(formattedSize);
-          }
-        }
-      }
-
       const products = base.products.map((p) => {
-        const mats = variantMaterialsMap.get(p.id);
-        const variantMats = mats && mats.size > 0 ? [...mats] : [];
+        const vMeta = base.variantMetaByProduct[p.id];
+        const variantMats = vMeta?.materials ?? [];
         const productMats = Array.isArray(p.available_frame_materials)
           ? p.available_frame_materials.filter(
               (m): m is "SS" | "MS" => m === "SS" || m === "MS"
@@ -361,9 +381,6 @@ export const getPublicCatalogSnapshot = cache(
                 : p.frame_material === "SS"
                   ? ["SS"]
                   : ["MS"];
-        const builds = variantBuildsMap.get(p.id);
-        const surfs = variantSurfacesMap.get(p.id);
-        const sizes = variantSizesMap.get(p.id);
         const defaultMat: "MS" | "SS" =
           p.frame_material === "SS" && combinedMats.includes("SS")
             ? "SS"
@@ -404,11 +421,11 @@ export const getPublicCatalogSnapshot = cache(
           use_cases: p.use_cases || [],
           material_tags: p.material_tags || [],
           available_materials: combinedMats,
-          available_builds: builds ? [...builds] : [],
-          available_sizes: sizes ? [...sizes] : [],
-          surface_codes: surfs ? [...surfs] : [],
-          ...(bulkMoqByType.has(p.product_type)
-            ? { moq_qty: bulkMoqByType.get(p.product_type) ?? null }
+          available_builds: vMeta?.builds ?? [],
+          available_sizes: vMeta?.sizes ?? [],
+          surface_codes: vMeta?.surfaces ?? [],
+          ...(p.product_type in base.bulkMoqByType
+            ? { moq_qty: base.bulkMoqByType[p.product_type] ?? null }
             : {}),
           created_at: p.created_at ?? null,
         };
@@ -865,11 +882,14 @@ export const getCachedB2BCatalogData = unstable_cache(
 
     const [productResult, groupResult, optionResult, cadResult, fromPrices] =
       await Promise.all([
-        supabaseServer
-          .from("products")
-          .select("id, sku, name, product_type, allowed_top_categories")
-          .eq("is_active", true)
-          .order("sort_order"),
+        fetchAllActiveCatalogRows((from, to) =>
+          supabaseServer
+            .from("products")
+            .select("id, sku, name, product_type, allowed_top_categories")
+            .eq("is_active", true)
+            .order("sort_order")
+            .range(from, to)
+        ),
         getCachedTypeOptionGroups(),
         getCachedConfiguratorOptions(),
         supabaseServer
@@ -880,10 +900,11 @@ export const getCachedB2BCatalogData = unstable_cache(
         getCachedFromPrices().catch(() => ({} as Record<string, number | null>)),
       ]);
 
+    const rawB2BRows = (productResult.data ?? []) as Array<Record<string, unknown>>;
     const products: B2BProduct[] =
-      productResult.data && productResult.data.length > 0
-        ? productResult.data
-            .filter((row) => isProductType(row.product_type))
+      rawB2BRows.length > 0
+        ? rawB2BRows
+            .filter((row) => isProductType(String(row.product_type ?? "")))
             .map((row) => ({
               id: row.id as string,
               sku: row.sku as string,
@@ -901,7 +922,7 @@ export const getCachedB2BCatalogData = unstable_cache(
         .map(([id]) => id)
     );
     const bulkProducts =
-      pricedIds.size > 0 && productResult.data && productResult.data.length > 0
+      pricedIds.size > 0 && rawB2BRows.length > 0
         ? products.filter((p) => pricedIds.has(p.id))
         : products;
 

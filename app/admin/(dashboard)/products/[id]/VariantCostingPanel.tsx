@@ -782,6 +782,13 @@ export default function VariantCostingPanel({
     startBatchTransition(async () => {
       const res = await saveBatchVariantPricesAction(productId, items);
       setBatchState(res);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("sanra:variants-save-result", {
+            detail: { ok: Boolean(res.ok), error: res.error, message: res.message },
+          })
+        );
+      }
       if (res.ok) {
         router.refresh();
       }

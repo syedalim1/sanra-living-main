@@ -102,22 +102,31 @@ export async function POST(req: NextRequest) {
     const lines: BulkQuoteLine[] = [];
     let grandTotal = 0;
     let totalGst = 0;
+    let gstToAdd = 0;
     let hasQuoteRows = false;
     const bases = new Set<string>();
 
-    for (const item of parsed.data.items) {
+    const validItems = parsed.data.items.flatMap((item) => {
       const v = variantMap.get(item.variant_id);
-      if (!v) continue;
+      if (!v) return [];
       const prod = productMap.get(v.product_id as string);
-      if (!prod) continue;
+      if (!prod) return [];
+      return [{ item, v, prod }];
+    });
 
-      const price = await calculateVariantPrice({
-        variantId: item.variant_id,
-        quantity: item.quantity,
-        productType: prod.product_type as string,
-      });
+    const calculated = await Promise.all(
+      validItems.map(({ item, prod }) =>
+        calculateVariantPrice({
+          variantId: item.variant_id,
+          quantity: item.quantity,
+          productType: prod.product_type as string,
+        })
+      )
+    );
 
-      if (price.quote_reason === "VARIANT_NOT_PUBLISHED") continue;
+    validItems.forEach(({ item, v, prod }, index) => {
+      const price = calculated[index];
+      if (!price || price.quote_reason === "VARIANT_NOT_PUBLISHED") return;
 
       const configParts = [
         v.frame_material === "SS" ? "Stainless Steel" : "Mild Steel",
@@ -135,12 +144,14 @@ export async function POST(req: NextRequest) {
         grandTotal += price.total_price;
         if (price.price_basis) {
           bases.add(price.price_basis);
+          const inclusive = price.price_basis === "GST_INCLUSIVE";
           const { gstAmount } = applyGstCalculation(
             price.total_price,
             price.gst_rate ?? 18,
-            price.price_basis === "GST_INCLUSIVE" ? "INCLUSIVE" : "EXCLUSIVE"
+            inclusive ? "INCLUSIVE" : "EXCLUSIVE"
           );
           totalGst += gstAmount;
+          if (!inclusive) gstToAdd += gstAmount;
         }
       }
 
@@ -151,7 +162,7 @@ export async function POST(req: NextRequest) {
         unitPrice: price.requires_quote ? null : price.unit_price,
         lineTotal: price.requires_quote ? null : price.total_price,
       });
-    }
+    });
 
     if (lines.length === 0) {
       return NextResponse.json(
@@ -174,7 +185,8 @@ export async function POST(req: NextRequest) {
       grandTotal,
       hasQuoteRows,
       gstAmount: Math.round(totalGst * 100) / 100,
-      priceBasis: bases.size === 1 ? [...bases][0] : null,
+      gstToAdd: Math.round(gstToAdd * 100) / 100,
+      priceBasis: bases.size > 1 ? "MIXED" : bases.size === 1 ? [...bases][0] : null,
       customerName: parsed.data.customer_name,
       company: parsed.data.company,
       phone: parsed.data.phone,

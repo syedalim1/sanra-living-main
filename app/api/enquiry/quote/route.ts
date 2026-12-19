@@ -5,6 +5,7 @@ import { applyGstCalculation, calculateVariantPrice } from "@/lib/pricing/varian
 import { checkSharedRateLimit } from "@/lib/rateLimit";
 import { whatsappHref } from "@/lib/company";
 import { SITE_URL, productPath } from "@/lib/site";
+import { publicImageUrl } from "@/lib/media/paths";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -100,13 +101,13 @@ export async function POST(req: NextRequest) {
         ? await Promise.all([
             supabaseServer
               .from("products")
-              .select("id, sku, name, product_type")
+              .select("id, sku, name, product_type, main_image_url, ms_main_image_url, ss_main_image_url")
               .in("id", productIds)
               .eq("is_active", true),
             supabaseServer
               .from("product_variants")
               .select(
-                "id, product_id, variant_code, frame_material, build_category_id, surface_option_id, size_code, size_label, finish_label"
+                "id, product_id, variant_code, frame_material, build_category_id, surface_option_id, size_code, size_label, finish_label, variant_image_url"
               )
               .in("product_id", productIds)
               .eq("is_active", true)
@@ -141,14 +142,39 @@ export async function POST(req: NextRequest) {
         surface_code: string | null;
         size_label: string;
         finish_label: string | null;
+        image_url: string | null;
       }>
     >();
+    const hasRealSurfaceByProduct = new Set<string>();
+    for (const sv of (siblingVariantsRes.data ?? []) as Array<Record<string, unknown>>) {
+      const surfaceLabel = sv.surface_option_id
+        ? surfaceLabelMap.get(sv.surface_option_id as string) ?? null
+        : null;
+      if (surfaceLabel && surfaceLabel.trim().toLowerCase() !== "standard") {
+        hasRealSurfaceByProduct.add(sv.product_id as string);
+      }
+    }
     for (const sv of (siblingVariantsRes.data ?? []) as Array<Record<string, unknown>>) {
       const pid = sv.product_id as string;
       const surfaceLabel = sv.surface_option_id
         ? surfaceLabelMap.get(sv.surface_option_id as string) ?? null
         : null;
-      if (surfaceLabel && surfaceLabel.trim().toLowerCase() === "standard") continue;
+      if (
+        hasRealSurfaceByProduct.has(pid) &&
+        (!surfaceLabel || surfaceLabel.trim().toLowerCase() === "standard")
+      ) {
+        continue;
+      }
+      const prod = productMap.get(pid);
+      const matImg =
+        sv.frame_material === "SS"
+          ? (prod?.ss_main_image_url as string | null | undefined)
+          : (prod?.ms_main_image_url as string | null | undefined);
+      const imageUrl =
+        publicImageUrl(sv.variant_image_url as string | null | undefined) ??
+        publicImageUrl(matImg) ??
+        publicImageUrl(prod?.main_image_url as string | null | undefined) ??
+        null;
       if (!siblingsByProduct.has(pid)) siblingsByProduct.set(pid, []);
       siblingsByProduct.get(pid)!.push({
         id: sv.id as string,
@@ -161,6 +187,7 @@ export async function POST(req: NextRequest) {
           : null,
         size_label: (sv.size_label as string) || "Standard",
         finish_label: (sv.finish_label as string | null) ?? null,
+        image_url: imageUrl,
       });
     }
 
@@ -191,19 +218,27 @@ export async function POST(req: NextRequest) {
     let hasQuoteOnly = false;
     const bases = new Set<string>();
 
-    for (const reqItem of d.items) {
+    const validReqItems = d.items.flatMap((reqItem) => {
       const v = variantMap.get(reqItem.variant_id);
-      if (!v) continue;
+      if (!v) return [];
       const prod = productMap.get(v.product_id as string);
-      if (!prod) continue;
+      if (!prod) return [];
+      return [{ reqItem, v, prod }];
+    });
 
-      const calc = await calculateVariantPrice({
-        variantId: reqItem.variant_id,
-        quantity: reqItem.quantity,
-        productType: prod.product_type as string,
-      });
+    const calculatedResults = await Promise.all(
+      validReqItems.map(({ reqItem, prod }) =>
+        calculateVariantPrice({
+          variantId: reqItem.variant_id,
+          quantity: reqItem.quantity,
+          productType: prod.product_type as string,
+        })
+      )
+    );
 
-      if (calc.quote_reason === "VARIANT_NOT_PUBLISHED") continue;
+    validReqItems.forEach(({ reqItem, v, prod }, index) => {
+      const calc = calculatedResults[index];
+      if (!calc || calc.quote_reason === "VARIANT_NOT_PUBLISHED") return;
 
       const sku = prod.sku as string;
       const canonicalUrl = `${SITE_URL}${productPath(sku)}`;
@@ -248,7 +283,7 @@ export async function POST(req: NextRequest) {
         quote_reason: calc.quote_reason,
         lead_time_days: calc.lead_time_days,
       });
-    }
+    });
 
     if (pricedLines.length === 0) {
       return NextResponse.json(

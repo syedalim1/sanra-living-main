@@ -9,6 +9,8 @@ export interface CatalogProduct {
   product_type: string;
   model_group?: string | null;
   grouped_variants_count?: number;
+  member_skus?: string[];
+  member_names?: string[];
   base_length_ft: number | null;
   base_width_ft: number | null;
   base_height_ft?: number | null;
@@ -106,9 +108,13 @@ export function groupCatalogModels(products: CatalogProduct[]): CatalogProduct[]
     const surfaces = new Set<string>();
     const sizes = new Set<string>();
     const builds = new Set<string>();
+    const memberSkus = new Set<string>();
+    const memberNames = new Set<string>();
     const prices: number[] = [];
 
     for (const item of members) {
+      memberSkus.add(item.sku);
+      memberNames.add(item.name);
       for (const m of item.available_materials ?? []) materials.add(m);
       for (const s of item.surface_codes ?? []) surfaces.add(s);
       for (const sz of item.available_sizes ?? []) sizes.add(sz);
@@ -126,6 +132,8 @@ export function groupCatalogModels(products: CatalogProduct[]): CatalogProduct[]
       available_sizes: sizes.size > 0 ? [...sizes] : primary.available_sizes,
       available_builds: builds.size > 0 ? [...builds] : primary.available_builds,
       grouped_variants_count: members.length,
+      member_skus: [...memberSkus],
+      member_names: [...memberNames],
     };
   });
 }
@@ -168,7 +176,10 @@ export function filterAndSortCatalog(
       if (
         p.name.toLowerCase().includes(queryLower) ||
         p.sku.toLowerCase().includes(queryLower) ||
-        p.category.toLowerCase().includes(queryLower)
+        p.category.toLowerCase().includes(queryLower) ||
+        Boolean(p.model_group && p.model_group.toLowerCase().includes(queryLower)) ||
+        Boolean(p.member_skus?.some((s) => s.toLowerCase().includes(queryLower))) ||
+        Boolean(p.member_names?.some((n) => n.toLowerCase().includes(queryLower)))
       ) {
         return true;
       }

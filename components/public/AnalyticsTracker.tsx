@@ -25,7 +25,7 @@ export default function AnalyticsTracker({
         trackEvent("call_click", { placement: window.location.pathname });
       } else if (href.startsWith("mailto:")) {
         trackEvent("email_click", { placement: window.location.pathname });
-      } else if (href.includes("wa.me")) {
+      } else if (href.includes("wa.me") && !anchor.hasAttribute("data-analytics-handled")) {
         trackEvent("whatsapp_click", { placement: window.location.pathname });
       } else if (href.includes("company-profile")) {
         trackEvent("company_profile_download", { placement: window.location.pathname });

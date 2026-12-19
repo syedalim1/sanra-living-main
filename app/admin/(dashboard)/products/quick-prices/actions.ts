@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createServerClient } from "@/lib/supabase/server";
 import { writeAudit } from "@/lib/admin/audit";
+import { recordProductSnapshot } from "@/lib/admin/productRevisions";
 import { invalidateCatalogCategoriesCache } from "@/lib/catalogCategoriesServer";
 import { invalidatePricingCaches } from "@/lib/pricing/costImport";
 import { NonNegativeMoney } from "@/lib/admin/validation";
@@ -53,51 +54,117 @@ export async function saveQuickPricesAction(payload: {
 
   try {
     const db = createServerClient();
+    const nowIso = new Date().toISOString();
 
-    for (const item of parsedVariants.data) {
-      const { error: varErr } = await db
-        .from("product_variants")
-        .update({
-          availability: item.availability,
-          status: item.status,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", item.variant_id)
-        .eq("product_id", item.product_id);
+    // 1. Capture pre-edit revision snapshots for every affected product
+    const affectedProductIds = [
+      ...new Set([
+        ...parsedVariants.data.map((v) => v.product_id),
+        ...parsedProducts.data.map((p) => p.product_id),
+      ]),
+    ];
+    for (let i = 0; i < affectedProductIds.length; i += 10) {
+      await Promise.all(
+        affectedProductIds
+          .slice(i, i + 10)
+          .map((pid) =>
+            recordProductSnapshot(db, pid, session.email, "Pre-edit snapshot (Quick Price Editor)")
+          )
+      );
+    }
 
-      if (varErr) {
-        return { ok: false, error: `Variant update failed: ${varErr.message}` };
+    // 2. Load existing variant_pricing_private rows in chunks so we only overwrite
+    //    cost_source when price or manufacturing cost actually changed.
+    const existingVpById = new Map<
+      string,
+      {
+        price_override_ex_gst: number | null;
+        manufacturing_cost: number | null;
+        cost_source: string | null;
       }
-
-      const { error: vpErr } = await db
+    >();
+    const editedVarIds = parsedVariants.data.map((v) => v.variant_id);
+    for (let i = 0; i < editedVarIds.length; i += 100) {
+      const { data: chunkRows } = await db
         .from("variant_pricing_private")
-        .upsert(
-          {
-            variant_id: item.variant_id,
-            price_override_ex_gst: item.price_override_ex_gst,
-            manufacturing_cost: item.manufacturing_cost,
-            cost_source: "ADMIN_MANUAL",
-            updated_by: session.email,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "variant_id" }
-        );
-
-      if (vpErr) {
-        return { ok: false, error: `Price update failed: ${vpErr.message}` };
+        .select("variant_id, price_override_ex_gst, manufacturing_cost, cost_source")
+        .in("variant_id", editedVarIds.slice(i, i + 100));
+      for (const row of chunkRows ?? []) {
+        existingVpById.set(String(row.variant_id), {
+          price_override_ex_gst:
+            row.price_override_ex_gst != null ? Number(row.price_override_ex_gst) : null,
+          manufacturing_cost:
+            row.manufacturing_cost != null ? Number(row.manufacturing_cost) : null,
+          cost_source: (row.cost_source as string | null) ?? null,
+        });
       }
     }
 
-    for (const prod of parsedProducts.data) {
-      const { error: prodErr } = await db
-        .from("products")
-        .update({ is_active: prod.is_active })
-        .eq("id", prod.product_id);
-      if (prodErr) {
-        return { ok: false, error: `Product publish update failed: ${prodErr.message}` };
-      }
+    // 3. Apply variant & pricing updates in bounded parallel chunks (avoids 1,000 sequential awaits)
+    for (let i = 0; i < parsedVariants.data.length; i += 15) {
+      const chunk = parsedVariants.data.slice(i, i + 15);
+      const results = await Promise.all(
+        chunk.map(async (item) => {
+          const { error: varErr } = await db
+            .from("product_variants")
+            .update({
+              availability: item.availability,
+              status: item.status,
+              updated_at: nowIso,
+            })
+            .eq("id", item.variant_id)
+            .eq("product_id", item.product_id);
+          if (varErr) return `Variant update failed: ${varErr.message}`;
+
+          const prev = existingVpById.get(item.variant_id);
+          const priceChanged =
+            (prev?.price_override_ex_gst ?? null) !== item.price_override_ex_gst;
+          const costChanged =
+            (prev?.manufacturing_cost ?? null) !== item.manufacturing_cost;
+
+          if (priceChanged || costChanged || !prev) {
+            const { error: vpErr } = await db
+              .from("variant_pricing_private")
+              .upsert(
+                {
+                  variant_id: item.variant_id,
+                  price_override_ex_gst: item.price_override_ex_gst,
+                  manufacturing_cost: item.manufacturing_cost,
+                  cost_source:
+                    priceChanged || costChanged
+                      ? "ADMIN_MANUAL"
+                      : (prev?.cost_source ?? "ADMIN_MANUAL"),
+                  updated_by: session.email,
+                  updated_at: nowIso,
+                },
+                { onConflict: "variant_id" }
+              );
+            if (vpErr) return `Price update failed: ${vpErr.message}`;
+          }
+          return null;
+        })
+      );
+      const firstError = results.find(Boolean);
+      if (firstError) return { ok: false, error: firstError };
     }
 
+    // 4. Product publish toggles in bounded parallel chunks
+    for (let i = 0; i < parsedProducts.data.length; i += 15) {
+      const chunk = parsedProducts.data.slice(i, i + 15);
+      const results = await Promise.all(
+        chunk.map(async (prod) => {
+          const { error: prodErr } = await db
+            .from("products")
+            .update({ is_active: prod.is_active })
+            .eq("id", prod.product_id);
+          return prodErr ? `Product publish update failed: ${prodErr.message}` : null;
+        })
+      );
+      const firstError = results.find(Boolean);
+      if (firstError) return { ok: false, error: firstError };
+    }
+
+    // 5. MOQ rules
     for (const rule of parsedMoqs.data) {
       const { error: moqErr } = await db
         .from("bulk_rules")

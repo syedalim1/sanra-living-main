@@ -105,7 +105,7 @@ export default function CatalogExplorer({
   const [serverTotalCount, setServerTotalCount] = useState<number>(
     totalMatchingCount ?? initialProducts.length
   );
-  const [serverPage, setServerPage] = useState<number>(1);
+  const [serverPage, setServerPage] = useState<number>(Math.max(1, Math.ceil(initialProducts.length / 24)));
   const [serverHasMore, setServerHasMore] = useState<boolean>(
     (totalMatchingCount ?? initialProducts.length) > initialProducts.length
   );
@@ -116,6 +116,7 @@ export default function CatalogExplorer({
   });
   const [pageLimit, setPageLimit] = useState<number>(initialLimit);
   const fetchSeqRef = useRef(0);
+  const serverPageSize = 24;
 
   // Sync revision, restore scroll position when returning from a product page,
   // and hydrate compact catalog caches (<=250 products) without choking large 10k catalogs.
@@ -168,7 +169,7 @@ export default function CatalogExplorer({
       const seq = ++fetchSeqRef.current;
       setLoadingPage(true);
       try {
-        const res = await fetch(buildCatalogApiUrl(targetFilters, targetPage, initialLimit), {
+        const res = await fetch(buildCatalogApiUrl(targetFilters, targetPage, serverPageSize), {
           method: "GET",
         });
         if (!res.ok) return;
@@ -182,13 +183,18 @@ export default function CatalogExplorer({
         setServerTotalCount(json.totalCount);
         setServerPage(json.page);
         setServerHasMore(json.hasMore);
+        if (append && typeof window !== "undefined") {
+          const nextLimit = Math.min(120, targetPage * serverPageSize);
+          setPageLimit(nextLimit);
+          window.history.replaceState(null, "", buildProductsUrl(targetFilters, nextLimit));
+        }
       } finally {
         if (seq === fetchSeqRef.current) {
           setLoadingPage(false);
         }
       }
     },
-    [initialLimit]
+    []
   );
 
   // Sync browser back/forward navigation cleanly
@@ -228,14 +234,14 @@ export default function CatalogExplorer({
       } else {
         delete (nextFilters as Record<string, unknown>)[key];
       }
-      commitNavigation(nextFilters, initialLimit);
+      commitNavigation(nextFilters, serverPageSize);
     },
-    [filters, commitNavigation, initialLimit]
+    [filters, commitNavigation]
   );
 
   const handleResetAll = useCallback(() => {
-    commitNavigation({ sort: "recommended", grouped: true }, initialLimit);
-  }, [commitNavigation, initialLimit]);
+    commitNavigation({ sort: "recommended", grouped: true }, serverPageSize);
+  }, [commitNavigation]);
 
   const filteredCatalog = useMemo(
     () =>

@@ -80,15 +80,17 @@ export default async function QuickPriceEditorPage({
       : { data: [] as Array<Record<string, unknown>> };
 
   const variantIds = (variantsRes.data ?? []).map((v) => String(v.id));
-  const vpRes =
-    variantIds.length > 0
-      ? await db
-          .from("variant_pricing_private")
-          .select("variant_id, price_override_ex_gst, manufacturing_cost")
-          .in("variant_id", variantIds)
-      : { data: [] as Array<Record<string, unknown>> };
+  const vpRows: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < variantIds.length; i += 100) {
+    const chunk = variantIds.slice(i, i + 100);
+    const { data: chunkRows } = await db
+      .from("variant_pricing_private")
+      .select("variant_id, price_override_ex_gst, manufacturing_cost")
+      .in("variant_id", chunk);
+    if (chunkRows) vpRows.push(...(chunkRows as Array<Record<string, unknown>>));
+  }
 
-  const vpById = new Map((vpRes.data ?? []).map((r) => [String(r.variant_id), r]));
+  const vpById = new Map(vpRows.map((r) => [String(r.variant_id), r]));
   const surfById = new Map((surfacesRes.data ?? []).map((s) => [String(s.id), String(s.label)]));
 
   const variantsByProduct = new Map<string, QuickEditorProductGroup["variants"]>();
